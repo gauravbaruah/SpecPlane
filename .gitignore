@@ -11,7 +11,9 @@ legacy/initial_ideation_validation/
 legacy/specplane_viewer/test_cases/
 
 # Internal strategy, design notes, and working brand files. Not published.
-design-docs/
+# Match the directory and a symlink to the private repo. A trailing slash
+# ignores only a real directory, so `git add` could still record the symlink.
+design-docs
 
 .DS_Store
 **/__pycache__/
