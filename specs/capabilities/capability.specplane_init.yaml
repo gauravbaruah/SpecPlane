@@ -6,11 +6,15 @@ meta:
   tags: ["kernel", "cli", "init"]
   last_updated: "2026-12-03"
   status: "planned"
-  version: "1.13.3"
+  version: "1.13.4"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "cluster_b1_analytics_privacy_qa"
+    summary: "Initialize new SpecPlane projects with schemaVersion 9.2.1, the v9.2.1 schema kit and upgraded analytics/observability/privacy foundations, and a QA handshake pointer in generated AGENTS.md while preserving v9.1.0 and v9.2.0 compatibility."
+    breaking: false
   - date: "2026-12-03"
     author: "cluster_a1_schema_v92"
     summary: "Initialize new SpecPlane projects with schemaVersion 9.2.0 and the v9.2.0 schema kit while preserving v9.1.0 compatibility."
@@ -101,6 +105,7 @@ responsibilities:
   - "Consuming AGENTS.md and the dialect say promote is the change and accept --ids makes named inferred ids live."
   - "Auto-append **/.specplane/evidence/ alongside **/.specplane/view/ to consumer .gitignore on init and strip both cleanly on uninstall."
   - "Initialize new SpecPlane projects with schemaVersion 9.2.0 and the v9.2.0 schema kit while preserving v9.1.0 compatibility."
+  - "Initialize new SpecPlane projects with schemaVersion 9.2.1, the v9.2.1 schema kit and upgraded analytics/observability/privacy foundations, and a QA handshake pointer in generated AGENTS.md while preserving v9.1.0 and v9.2.0 compatibility."
 
 flows:
   - id: init_product_repo

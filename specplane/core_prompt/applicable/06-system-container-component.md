@@ -1,13 +1,13 @@
 ---
 section: 06-system-container-component
-canonical: ../specplane_schema_prompt_v9.2.0.md
+canonical: ../specplane_schema_prompt_v9.2.1.md
 ---
 
 # Applicable: System, container, and component specs: implements, uses, planning, implementation
 
 Load this file for the task in the [loading contract](README.md). Do not load the full master prompt unless you are changing the schema itself or the user asks for the complete reference.
 
-Canonical source: `../specplane_schema_prompt_v9.2.0.md` (same content, one file).
+Canonical source: `../specplane_schema_prompt_v9.2.1.md` (same content, one file).
 
 ---
 
@@ -187,7 +187,10 @@ planning:
     # ────────────────────────────────────────────────────────────────────
     #
     # When using foundation.analytics_conventions: single-source-of-truth applies — each event
-    # emitted exactly once by the owning component. Events here match capability.analytics_events.
+    # emitted exactly once by the owning component. Events here must align with a parent
+    # capability's analytics_events[] when the implemented capability declares them (v9.2.1).
+    # Sink-agnostic: declare logical destinations/sinks without coupling event semantics to a vendor SDK.
+    # For confidential/regulated components, declare pii_safe on each event or use foundation.privacy_consent.
     success_metric: ""      # Link to capability success_metrics.primary this component contributes to
     target: ""
     default_destinations: []
@@ -196,6 +199,8 @@ planning:
         when: ""
         properties: {}
         destinations: []
+        pii_safe: true      # Optional (v9.2.1): boolean; must not be true when pii_fields is non-empty
+        pii_fields: []      # Optional (v9.2.1): list of PII/PHI field names (prohibited when pii_safe: true)
 
   integrations:
     - name: ""
@@ -327,7 +332,8 @@ implementation:
                        # Must be the flag key as it appears in your flag management system
                        # (LaunchDarkly, Unleash, Statsig, etc.)
     rollback_trigger: ""  # Condition that triggers automated rollback
-                          # Link to an observability SLO for machine-readable enforcement
+                          # When non-empty alongside an observability block, declare at least one
+                          # slos, slis, metrics, or alerting signal in observability (v9.2.1)
                           # e.g., "error_rate > 1% sustained for 5min" or "p99_latency > 2s"
     # Note: per-environment config, traffic-split percentages, and flag variants
     # belong in the DevOps Pack extension — this captures intent and strategy only.

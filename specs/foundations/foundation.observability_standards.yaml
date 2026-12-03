@@ -6,11 +6,15 @@ meta:
   tags: ["observability", "cli", "kernel"]
   last_updated: "2026-12-03"
   status: "draft"
-  version: "1.3.1"
+  version: "1.3.2"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "cluster_b1_analytics_privacy_qa"
+    summary: "Upgrade the kit observability standards boilerplate to v9.2.1 with invariants, waivers, correlation.join_key, and rollback_trigger signal alignment."
+    breaking: false
   - date: "2026-12-03"
     author: "honest_kernel_v2"
     summary: "Record local blast target_id for local-only friction reporting while omitting identifiers from usage_report and retrieve events."

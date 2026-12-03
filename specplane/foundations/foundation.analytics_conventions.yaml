@@ -1,19 +1,23 @@
 # ============================================
-# FOUNDATION: Analytics Conventions
+# FOUNDATION: Analytics Conventions (v9.2.1)
 # ============================================
 meta:
   id: "foundation.analytics_conventions"
-  purpose: "Define how product analytics events are specified, implemented, and traced — ensuring a single source of truth and clear separation from observability"
+  purpose: "Define sink-agnostic product analytics event registry contracts, required envelope properties, no-PII-in-analytics invariants, and clear separation from observability"
   level: "foundation"
   owner: ""
-  tags: ["analytics", "events", "observability", "product-metrics", "traceability"]
+  tags: ["analytics", "events", "observability", "product-metrics", "privacy", "traceability"]
   status: "active"
   review_state: "approved"
-  version: "0.2.0"
+  version: "0.3.0"
   introduced_in: "0.6.0"
-  last_updated: "2026-02-26"
+  last_updated: "2026-12-03"
 
 changelog:
+  - date: "2026-12-03"
+    author: ""
+    summary: "v0.3.0 (v9.2.1) — sink-agnostic event registry contract, required envelope properties, explicit no-PII/PHI-in-analytics invariants, and structured invariants[]/waivers[]"
+    breaking: false
   - date: "2026-02-26"
     author: ""
     summary: "v0.2.0 — single-source-of-truth, capability vs component ownership, analytics vs observability, roll-up to success_metrics. Structure changed from v0.1; migration: naming→naming, required_properties→properties, destinations→default_destinations"
@@ -26,16 +30,69 @@ changelog:
 # ── WHAT THIS FOUNDATION PROVIDES ────────────────────────────────────────────
 
 provides:
-  - "Single-source-of-truth rule for analytics event implementation"
+  - "Sink-agnostic analytics event registry contract (decoupled from vendor SDKs)"
+  - "Single-source-of-truth rule for analytics event emission"
+  - "Required event envelope properties and schema conventions"
+  - "No-PII/PHI-in-analytics enforcement invariants and waiver contract"
   - "Analytics vs observability distinction (PM vs engineering ownership)"
-  - "Capability vs component event ownership model"
-  - "Event naming and property conventions"
-  - "Correlation between analytics and observability (join_key)"
-  - "Roll-up from analytics_events to success_metrics"
+  - "Correlation between analytics and observability via correlation.join_key"
+  - "Roll-up from capability analytics_events to success_metrics"
 
 used_by:
   containers: []
   components: []
+
+# ── ENFORCEABLE INVARIANTS & WAIVERS (v9.2.1) ────────────────────────────────
+
+invariants:
+  - id: "inv_analytics_single_emitter"
+    rule: "Each analytics event is emitted from exactly one owning component (the component that performs the action)"
+    enforcement: "ci"
+  - id: "inv_analytics_no_raw_pii"
+    rule: "Analytics event payloads must never contain raw PII or PHI; events must set pii_safe: true with empty pii_fields or apply approved hashing/redaction before egress"
+    enforcement: "ci"
+  - id: "inv_analytics_capability_alignment"
+    rule: "Every component planning.analytics.events[] entry must match an event declared on an implemented capability's analytics_events[]"
+    enforcement: "ci"
+  - id: "inv_analytics_sink_agnostic"
+    rule: "Event names, trigger conditions, and envelope schemas are defined independently of any downstream analytics sink or vendor SDK"
+    enforcement: "review"
+
+waivers: []
+  # - invariant_id: "inv_analytics_no_raw_pii"
+  #   component: "component.example_service"
+  #   reason: "First-party warehouse-only internal audit stream under DPA"
+  #   owner: "privacy-team"
+  #   expires: "2027-01-01"
+
+# ── SINK-AGNOSTIC EVENT REGISTRY CONTRACT ────────────────────────────────────
+
+event_registry:
+  sink_agnostic: true
+  source_of_truth: "Capability analytics_events[] defines WHAT matters; component planning.analytics.events[] defines WHO emits"
+  required_envelope:
+    - name: "event_id"
+      type: "string (UUID)"
+      purpose: "Idempotency / deduplication across sinks"
+    - name: "event_name"
+      type: "string (snake_case)"
+      purpose: "Canonical event name matching capability.analytics_events[]"
+    - name: "occurred_at"
+      type: "string (ISO-8601 UTC)"
+      purpose: "Event timestamp at emission time"
+    - name: "actor_id"
+      type: "string (opaque/scoped ID, never raw PII)"
+      purpose: "Scoped user or anonymous session identifier"
+    - name: "schema_version"
+      type: "string (semver)"
+      purpose: "Payload contract version for downstream consumers"
+    - name: "correlation_id"
+      type: "string (matches observability.correlation.join_key)"
+      purpose: "Joins product event to engineering traces and logs"
+  pii_policy:
+    raw_pii_allowed: false
+    raw_phi_allowed: false
+    required_flags: "Declare pii_safe: true (and omit/empty pii_fields) on every event emitted by confidential or regulated components"
 
 # ── SINGLE SOURCE OF TRUTH (CRITICAL) ────────────────────────────────────────
 
@@ -48,6 +105,7 @@ single_source_of_truth:
     - "Emitting the same event from multiple places (e.g. login_screen AND api_client)"
     - "Implementing capability-level events separately from component-level events"
     - "Duplicating event emission for 'safety' or 'backup'"
+    - "Coupling event names or property shapes to a single vendor SDK"
 
   pattern: |
     The owning component (the one that executes the action) emits the event.
@@ -65,16 +123,16 @@ separation:
   analytics:
     owner: "PM / product"
     question: "WHO did WHAT and did the product goal succeed?"
-    destinations: "Mixpanel, Amplitude, data warehouse"
+    destinations: "Sink-agnostic (e.g., data warehouse, product analytics sink, event bus)"
     examples: ["login_attempted", "snippet_marked_read", "thesis_created"]
     location: "Capability specs (analytics_events) + component planning.analytics (who emits)"
 
   observability:
     owner: "Engineering"
     question: "IS THE SYSTEM WORKING? latency, error rate, saturation"
-    destinations: "Datadog, Grafana, PagerDuty"
+    destinations: "Metrics, traces, structured logs, alerting sinks"
     examples: ["auth_latency_ms", "extraction_duration_ms", "error_rate"]
-    location: "Component implementation.observability"
+    location: "Component implementation.observability (or container observability)"
 
   overlap: |
     An event can inform BOTH. login_attempted is analytics (PM tracks success rate)
@@ -87,7 +145,7 @@ separation:
 ownership_model:
   capability_spec:
     role: "Defines WHAT events matter for this capability"
-    content: "analytics_events list (name, when, properties, emitted_by)"
+    content: "analytics_events list (name, when, properties, emitted_by, pii_safe)"
     purpose: "Product intent; success_metrics.derived_from traceability; design and QA reference"
 
   component_spec:
@@ -123,29 +181,23 @@ naming:
 properties:
   rule: "Include enough context to answer the PM question, not more"
   common: ["entity_norm", "source_id", "mode", "duration_ms"]
-  pii: "Never include PII in event properties; use hashed or scoped identifiers"
+  pii: "Never include raw PII or PHI in event properties; use hashed or scoped identifiers"
 
 # ── CORRELATION ──────────────────────────────────────────────────────────────
 
 correlation:
-  join_key: |
+  join_key: "request_id"
+  guidance: |
     Use a shared identifier (e.g. request_id, session_id) to join analytics
     events with observability traces. Enables: "This login_attempted event
     corresponded to 340ms auth latency — was that slow?"
   location: "component implementation.observability.correlation.join_key"
 
-# ── DEFAULT DESTINATIONS ─────────────────────────────────────────────────────
+# ── DEFAULT DESTINATIONS (SINK-AGNOSTIC) ─────────────────────────────────────
 
 default_destinations:
-  product_analytics: ["mixpanel", "amplitude"]
-  backend_logging: "Structured logs with event name + properties for debugging"
+  product_analytics: ["warehouse_events", "product_analytics_sink"]
+  backend_logging: "Structured logs with event name + redacted properties for debugging"
   note: "Component planning.analytics.default_destinations overrides when specified"
-
-# ── EXTENSION: ANALYTICS PACK ────────────────────────────────────────────────
-# Event sync architecture (client/server/hybrid), connection templates for
-# Mixpanel/Amplitude/Segment, MCP server configs, and schema validation against
-# provider taxonomies live in the paid Analytics Pack extension — not in this
-# foundation. This foundation defines principles and schema structure; the pack
-# provides implementation wiring.
 
 refs: []

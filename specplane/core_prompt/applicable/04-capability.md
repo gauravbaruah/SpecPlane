@@ -1,13 +1,13 @@
 ---
 section: 04-capability
-canonical: ../specplane_schema_prompt_v9.2.0.md
+canonical: ../specplane_schema_prompt_v9.2.1.md
 ---
 
 # Applicable: Capability spec schema (PM-owned Phase 1–3)
 
 Load this file for the task in the [loading contract](README.md). Do not load the full master prompt unless you are changing the schema itself or the user asks for the complete reference.
 
-Canonical source: `../specplane_schema_prompt_v9.2.0.md` (same content, one file).
+Canonical source: `../specplane_schema_prompt_v9.2.1.md` (same content, one file).
 
 ---
 
@@ -134,14 +134,17 @@ constraints:
 
 # ── PHASE 2: OPTIONAL (PM + Stakeholders) ──────────────────────────
 
-# Analytics events — only when using product analytics (uses: foundation.analytics_conventions)
+# Analytics events — sink-agnostic product event registry (recommended with uses: foundation.analytics_conventions)
 # What product events matter for this capability; components in realized_by emit these.
-# See foundation.analytics_conventions for naming, ownership model, and single-source-of-truth rule.
+# Each item may be a string (event name) or a mapping. Sink-agnostic: do not couple event schemas to one vendor SDK.
+# See foundation.analytics_conventions for envelope properties, ownership model, and no-PII-in-analytics invariants.
 analytics_events:
   - name: ""         # Event name (snake_case, e.g., login_attempted, snippet_marked_read)
     when: ""         # Trigger condition (e.g., "user submits login form", "snippet marked read")
     properties: []   # Key properties (e.g., source_id, mode, duration_ms)
     emitted_by: ""   # component meta.id that emits this event — exactly one per event (single-source-of-truth)
+    pii_safe: true   # Optional (v9.2.1): explicit declaration that payload contains no raw PII/PHI
+    pii_fields: []   # Optional (v9.2.1): if non-empty, pii_safe must NOT be true; list fields requiring redaction/hashing
 
 # How we know this capability is healthy — roll up from analytics_events
 success_metrics:

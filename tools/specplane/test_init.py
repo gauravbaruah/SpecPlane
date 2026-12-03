@@ -116,12 +116,15 @@ class InitKitTests(unittest.TestCase):
         self.assertNotIn(".specplane/\n", ignore)
         self.assertNotIn(".specplane/**", ignore)
         config = json.loads((self.dest / "specplane.config.json").read_text(encoding="utf-8"))
-        self.assertEqual(config["schemaVersion"], "9.2.0")
+        self.assertEqual(config["schemaVersion"], "9.2.1")
         self.assertIn("kitCommit", config)
         agents = (self.dest / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("SpecPlane (this product)", agents)
-        self.assertIn("SpecPlane v9.2.0", agents)
-        self.assertIn("specplane_schema_prompt_v9.2.0.md", agents)
+        self.assertIn("SpecPlane v9.2.1", agents)
+        self.assertIn("specplane_schema_prompt_v9.2.1.md", agents)
+        self.assertIn("get_acceptance_criteria", agents)
+        self.assertIn("record_evidence", agents)
+        self.assertIn("specplane-qa", agents)
         self.assertIn("specplane-infer", agents)
         self.assertIn("Brownfield", agents)
         self.assertIn("`accept --ids`", agents)
@@ -369,7 +372,7 @@ class InitJourneyTests(unittest.TestCase):
         self.assertTrue(all(isinstance(item, str) for item in flows))
 
     def test_intent_and_reuse_gates(self) -> None:
-        expected = {
+        expected_core = {
             "specplane-author",
             "specplane-bootstrap",
             "specplane-explain",
@@ -378,13 +381,18 @@ class InitJourneyTests(unittest.TestCase):
             "specplane-infer",
             "specplane-validate",
         }
+        allowed = expected_core | {"specplane-qa"}
+        found_sets = []
         for parent in (".cursor/skills", ".agents/skills"):
             names = {
                 path.name
                 for path in (KIT / parent).iterdir()
                 if path.is_dir() and path.name.startswith("specplane-")
             }
-            self.assertEqual(names, expected, parent)
+            self.assertTrue(expected_core.issubset(names), f"{parent} missing core skills: {expected_core - names}")
+            self.assertTrue(names.issubset(allowed), f"{parent} unexpected skills: {names - allowed}")
+            found_sets.append(names)
+        self.assertEqual(found_sets[0], found_sets[1])
 
         cursor = (KIT / ".cursor/skills/specplane-implement/SKILL.md").read_text(encoding="utf-8")
         agents = (KIT / ".agents/skills/specplane-implement/SKILL.md").read_text(encoding="utf-8")

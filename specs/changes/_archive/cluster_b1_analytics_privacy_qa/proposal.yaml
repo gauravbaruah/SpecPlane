@@ -1,0 +1,24 @@
+id: "cluster_b1_analytics_privacy_qa"
+kind: "evolve"
+status: "promoted"
+opened: "2026-12-03"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_validate
+  - component.cli_validate
+  - capability.specplane_init
+  - component.cli_init
+  - foundation.observability_standards
+why: >
+  Cluster B1 bumps the SpecPlane schema to v9.2.1 (preserving 100% backward
+  compatibility with v9.1.0 and v9.2.0 specs), adding sink-agnostic analytics
+  event alignment and shape validation, PII/PHI privacy safety checks on
+  analytics events and confidential/regulated components, observability and
+  rollback_trigger signal correlation (including observability.correlation.join_key),
+  and upgraded v9.2.1 foundation boilerplates for analytics, observability, and
+  privacy/consent. validate enforces schema-version-aware severity (errors on
+  schemaVersion >= 9.2.1 or --strict, warnings on < 9.2.1), and initkit defaults
+  new projects to 9.2.1 with a concise QA handshake pointer in generated AGENTS.md.
+non_goals:
+  - "No breaking changes to existing v9.1.0 or v9.2.0 specs."
+  - "No vendor-specific analytics SDK wiring in core foundations."

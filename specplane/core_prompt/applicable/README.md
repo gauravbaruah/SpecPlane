@@ -1,12 +1,12 @@
-# SpecPlane v9.2.0 — Applicable split
+# SpecPlane v9.2.1 — Applicable split
 
 Use this directory when **authoring or reviewing specs**. Do not paste the full master prompt into a coding session.
 
 | Document | Role |
 |---|---|
 | **This file** | Loading contract: which section to read for which task |
-| **Section files `01`–`11`** | Applicable split of the v9.2.0 prompt (backward-compatible with v9.1.0) |
-| [`specplane_schema_prompt_v9.2.0.md`](../specplane_schema_prompt_v9.2.0.md) | Canonical **reference** — the complete prompt in one file |
+| **Section files `01`–`11`** | Applicable split of the v9.2.1 prompt (backward-compatible with v9.2.0 and v9.1.0) |
+| [`specplane_schema_prompt_v9.2.1.md`](../specplane_schema_prompt_v9.2.1.md) | Canonical **reference** — the complete prompt in one file |
 
 The section files are the same schema, split so an agent loads only what the current task needs. If a section and the reference disagree, the reference wins; fix the section.
 
@@ -40,7 +40,7 @@ Always start from this table. Read **only** the listed sections unless a field y
 | Agent, tool, workflow, evaluator | `06`, then [`07-ai-native.md`](07-ai-native.md) |
 | Validate, review, changelog, links | [`08-validation-rules.md`](08-validation-rules.md), [`11-guidance-and-checklists.md`](11-guidance-and-checklists.md) |
 | Diagrams and `{{refs.*}}` | [`09-diagrams-and-refs.md`](09-diagrams-and-refs.md) |
-| Schema change to SpecPlane | the [full reference](../specplane_schema_prompt_v9.2.0.md) |
+| Schema change to SpecPlane | the [full reference](../specplane_schema_prompt_v9.2.1.md) |
 
 ## Progressive disclosure
 
