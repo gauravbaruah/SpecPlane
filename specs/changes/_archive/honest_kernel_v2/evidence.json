@@ -1,0 +1,109 @@
+{
+  "schema": "specplane-evidence/v1",
+  "change_id": "honest_kernel_v2",
+  "latest_run_id": "20261203T140530Z_ea3626f7",
+  "timestamp": "2026-12-03T14:05:30Z",
+  "spec_revision": "sha256:5be10362a977185ca1e91e92641d36b7af91a4bd732b2cab9f76ffbc8714656d",
+  "commit_sha": "60504794f6a1b53201acb7523398d432ad105d00",
+  "ok": true,
+  "stale": false,
+  "stale_reasons": [],
+  "sensors": [
+    {
+      "sensor_id": "sensor_validate_tiered",
+      "criterion_id": "criterion.validate_open_changes_tiered",
+      "criteria": [
+        "criterion.validate_open_changes_tiered"
+      ],
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_honest_kernel_v2.TestHonestKernelV2.test_validate_live_and_open_changes_tiered_honesty"
+      ],
+      "skips": 0,
+      "duration_ms": 207,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_reconcile_honesty",
+      "criterion_id": "criterion.reconcile_mapping_honesty",
+      "criteria": [
+        "criterion.reconcile_mapping_honesty"
+      ],
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_honest_kernel_v2.TestHonestKernelV2.test_reconcile_mapping_coverage_and_transition"
+      ],
+      "skips": 0,
+      "duration_ms": 336,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_list_gaps_breakdown",
+      "criterion_id": "criterion.list_gaps_non_terminal_and_sensors",
+      "criteria": [
+        "criterion.list_gaps_non_terminal_and_sensors"
+      ],
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_honest_kernel_v2.TestHonestKernelV2.test_list_gaps_includes_proposed_and_sensor_breakdown"
+      ],
+      "skips": 0,
+      "duration_ms": 121,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_history_honesty",
+      "criterion_id": "criterion.history_terminal_outcomes_and_mtime",
+      "criteria": [
+        "criterion.history_terminal_outcomes_and_mtime"
+      ],
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_honest_kernel_v2.TestHonestKernelV2.test_history_preserves_terminal_outcomes_and_mtime_inferred"
+      ],
+      "skips": 0,
+      "duration_ms": 72,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_run_hybrid_evidence",
+      "criterion_id": "criterion.run_timeouts_and_hybrid_evidence",
+      "criteria": [
+        "criterion.run_timeouts_and_hybrid_evidence"
+      ],
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_honest_kernel_v2.TestHonestKernelV2.test_run_timeouts_error_distinction_and_hybrid_evidence"
+      ],
+      "skips": 0,
+      "duration_ms": 627,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_usage_friction",
+      "criterion_id": "criterion.usage_report_local_friction",
+      "criteria": [
+        "criterion.usage_report_local_friction"
+      ],
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_honest_kernel_v2.TestHonestKernelV2.test_usage_report_local_loop_friction_signals"
+      ],
+      "skips": 0,
+      "duration_ms": 123,
+      "failure_detail": ""
+    }
+  ]
+}

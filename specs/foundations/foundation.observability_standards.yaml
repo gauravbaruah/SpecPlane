@@ -4,13 +4,17 @@ meta:
   level: "foundation"
   owner: "SpecPlane"
   tags: ["observability", "cli", "kernel"]
-  last_updated: "2026-10-02"
+  last_updated: "2026-12-03"
   status: "draft"
-  version: "1.3.0"
+  version: "1.3.1"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "honest_kernel_v2"
+    summary: "Record local blast target_id for local-only friction reporting while omitting identifiers from usage_report and retrieve events."
+    breaking: false
   - date: "2026-10-02"
     author: "usage_report"
     summary: "A human turns the local log off with usage disable. SPECPLANE_TELEMETRY=0 still forces that process off. usage report prints counts and does not upload. The log file remains on this machine."
