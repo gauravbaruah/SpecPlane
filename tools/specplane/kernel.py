@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -29,6 +31,25 @@ LIVE_STATUSES = {
 }
 REPLACED_STATUSES = {"deprecated", "archived"}
 INFERRED_MARKERS = {"inferred"}
+TERMINAL_CHANGE_STATUSES = {
+    "promoted",
+    "applied",
+    "failed",
+    "rejected",
+    "superseded",
+    "deferred",
+    "reverted",
+    "archived",
+}
+EXPLICIT_TERMINAL_OUTCOMES = {
+    "promoted",
+    "failed",
+    "rejected",
+    "superseded",
+    "deferred",
+    "reverted",
+    "applied",
+}
 # Capability Phase 1 lists. data_classification is a label, not a promise sentence.
 CONSTRAINT_LIST_KEYS = ("legal", "security", "ux")
 CHANGE_OPEN = "OPEN"
@@ -49,7 +70,7 @@ class Change:
 
     @property
     def open(self) -> bool:
-        return self.status in {"", "in-flight", "in_flight", "open"}
+        return self.status.strip().lower() not in TERMINAL_CHANGE_STATUSES
 
 
 @dataclass
@@ -367,24 +388,32 @@ def _change_lifecycle(change: Change) -> str:
     if spec_root is None:
         return "unknown"
     state = resolve_change_state(spec_root, change.path.name)
+    status = str(change.status or "").strip().lower()
     if state == CHANGE_OPEN:
+        if status in EXPLICIT_TERMINAL_OUTCOMES:
+            return status
+        if status in {"in-flight", "open", "draft", "proposed"}:
+            return status
         return "proposed"
     if state == CHANGE_PROMOTED:
-        status = str(change.status or "").strip().lower()
-        if status in {"superseded", "reverted"}:
+        if status in EXPLICIT_TERMINAL_OUTCOMES:
             return status
         return "applied"
     return "unknown"
 
 
-def _change_opened(change: Change) -> str:
+def _change_opened_info(change: Change) -> tuple[str, bool]:
     value = str(change.data.get("opened") or "").strip()
     if value:
-        return value
+        return value, False
     try:
-        return date.fromtimestamp(change.path.stat().st_mtime).isoformat()
+        return date.fromtimestamp(change.path.stat().st_mtime).isoformat(), True
     except OSError:
-        return ""
+        return "", False
+
+
+def _change_opened(change: Change) -> str:
+    return _change_opened_info(change)[0]
 
 
 def _change_ref(change: Change, name: str) -> str:
@@ -493,12 +522,15 @@ def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
             continue
         summary = " ".join(str(change.data.get("why") or "").split())
         decision_meta = _read_decision_meta(change)
+        opened, opened_inferred = _change_opened_info(change)
         rows.append(
             {
                 "change_id": change.change_id,
                 "kind": change.kind,
                 "lifecycle": _change_lifecycle(change),
-                "opened": _change_opened(change),
+                "opened": opened,
+                "opened_inferred": opened_inferred,
+                "opened_source": "mtime_inferred" if opened_inferred else "explicit",
                 "promise_ids": sorted(set(change.promise_ids)),
                 "touched_ids": touched,
                 "added_ids": sorted(
@@ -1089,9 +1121,12 @@ def _evidence_contract_findings(change: Change) -> list[str]:
 
 
 def is_phase1_shaped(doc: SpecDoc) -> bool:
-    """No join edges: no realized_by, uses, or component implements (Q116)."""
+    """No join edges: no realized_by, used_by, uses, or component implements (Q116)."""
     realized = doc.data.get("realized_by") if isinstance(doc.data.get("realized_by"), dict) else {}
     if as_str_list(realized.get("components")) or as_str_list(realized.get("containers")):
+        return False
+    used_by = doc.data.get("used_by") if isinstance(doc.data.get("used_by"), dict) else {}
+    if as_str_list(used_by.get("components")) or as_str_list(used_by.get("containers")):
         return False
     if as_str_list(doc.data.get("uses")):
         return False
@@ -1246,7 +1281,20 @@ def reconcile(
     unmapped = sorted(
         rel for rel in changed if rel not in mapped_paths and _is_app_file(rel)
     )
+    total_components = sum(
+        1 for doc in kernel.docs if doc.level == "component" and bit_of(doc) != "replaced"
+    )
+    mapped_components = len({spec_id for spec_id, _ in declared})
+    mapping_warning = ""
+    if total_components > 0 and mapped_components == 0:
+        mapping_warning = (
+            f"0/{total_components} components declare implementation.realization.paths; "
+            "reconcile cannot imply code-to-spec completeness from an empty mapping set."
+        )
     return {
+        "mapped_components": mapped_components,
+        "total_components": total_components,
+        "mapping_warning": mapping_warning,
         "missing": missing,
         "unmapped_changed": unmapped,
         "mapped_changed": mapped,
@@ -1269,7 +1317,13 @@ def default_changed_ids(
 
 
 def format_reconcile(payload: dict[str, Any]) -> str:
-    lines = ["reconcile", "missing:"]
+    mapped_count = int(payload.get("mapped_components") or 0)
+    total_count = int(payload.get("total_components") or 0)
+    lines = ["reconcile", f"mapped_components: {mapped_count}/{total_count}"]
+    warning = str(payload.get("mapping_warning") or "").strip()
+    if warning:
+        lines.append(f"warning: {warning}")
+    lines.append("missing:")
     missing = payload.get("missing") or []
     if not missing:
         lines.append("  (none)")
@@ -1348,12 +1402,21 @@ def check_sync(
         for cid in changed_ids
         if cid not in kernel.by_id and cid not in known
     ]
+    changed_id_set = set(changed_ids)
     for cid in changed_ids:
         doc = kernel.by_id.get(cid)
         if not doc:
             continue
         if is_phase1_shaped(doc):
-            missing = _unreached_named_ids(kernel, cid)
+            missing = [
+                m
+                for m in _unreached_named_ids(kernel, cid)
+                if not (
+                    m in changed_id_set
+                    and m in kernel.by_id
+                    and not is_phase1_shaped(kernel.by_id[m])
+                )
+            ]
             if missing:
                 unreached.extend(missing)
             else:
@@ -1470,6 +1533,78 @@ def change_has_success_sensor(change: Change) -> bool:
     return any(isinstance(row, dict) and str(row.get("must") or "").strip() for row in sensors)
 
 
+def _latest_recorded_sensor_outcomes(kernel: Kernel, change: Change) -> dict[str, str]:
+    """Return sensor_id -> latest recorded outcome from evidence.json or local .specplane/evidence."""
+    outcomes: dict[str, str] = {}
+    candidates: list[Path] = []
+    manifest = change.path / "evidence.json"
+    if manifest.is_file():
+        candidates.append(manifest)
+    local_dir = kernel.spec_root.parent / ".specplane" / "evidence" / change.path.name
+    if local_dir.is_dir():
+        run_files = sorted(
+            (p for p in local_dir.glob("*.json") if p.is_file()),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        if run_files:
+            candidates.insert(0, run_files[0])
+    for path in candidates:
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(loaded, dict):
+            continue
+        sensors = loaded.get("sensors")
+        if not isinstance(sensors, list):
+            continue
+        for item in sensors:
+            if not isinstance(item, dict):
+                continue
+            sid = str(item.get("sensor_id") or item.get("id") or "").strip()
+            outcome = str(item.get("outcome") or item.get("result") or "").strip().lower()
+            if sid and outcome and sid not in outcomes:
+                outcomes[sid] = outcome
+        if outcomes:
+            break
+    return outcomes
+
+
+def _sensor_breakdown_for_open_changes(kernel: Kernel) -> dict[str, int]:
+    counts = {"bound": 0, "manual": 0, "unexecuted": 0, "failed": 0}
+    for change in kernel.changes:
+        if not change.open:
+            continue
+        rows, err = _read_success_sensors(change)
+        if err or not rows:
+            continue
+        recorded = _latest_recorded_sensor_outcomes(kernel, change)
+        for row in rows:
+            sid = str(row.get("id") or "").strip()
+            method = str(row.get("method") or "").strip()
+            if _is_manual_method(method):
+                counts["manual"] += 1
+                manual = row.get("manual")
+                state = ""
+                if isinstance(manual, dict):
+                    state = str(manual.get("state") or "").strip().lower()
+                if state == "failed":
+                    counts["failed"] += 1
+                elif state != "passed":
+                    counts["unexecuted"] += 1
+                continue
+            argvs, early, _detail = _plan_binds(row)
+            if argvs and not early:
+                counts["bound"] += 1
+            outcome = recorded.get(sid, "") if sid else ""
+            if outcome in {"fail", "error", "timeout", "infra_error"}:
+                counts["failed"] += 1
+            elif outcome != "pass":
+                counts["unexecuted"] += 1
+    return counts
+
+
 def list_gaps(kernel: Kernel) -> dict[str, Any]:
     """Kernel-generic gap queue (Q108). Advisory only (Q109)."""
     phase1_no_join = sorted(
@@ -1487,12 +1622,14 @@ def list_gaps(kernel: Kernel) -> dict[str, Any]:
     inferred_unpromoted = sorted(
         doc.spec_id for doc in kernel.docs if bit_of(doc) == "inferred"
     )
+    sensor_breakdown = _sensor_breakdown_for_open_changes(kernel)
     return {
         "phase1_no_join": phase1_no_join,
         "open_changes": open_changes,
         "replaced": replaced,
         "missing_success_sensor": missing_success_sensor,
         "inferred_unpromoted": inferred_unpromoted,
+        "sensor_breakdown": sensor_breakdown,
         "advisory": True,
     }
 
@@ -1512,6 +1649,10 @@ def format_list_gaps(payload: dict[str, Any]) -> str:
             lines.append("  (none)")
         for item in values:
             lines.append(f"  - {item}")
+    breakdown = payload.get("sensor_breakdown") or {}
+    lines.append("sensor_breakdown:")
+    for key in ("bound", "manual", "unexecuted", "failed"):
+        lines.append(f"  {key}: {int(breakdown.get(key) or 0)}")
     lines.append("advisory: true")
     return "\n".join(lines) + "\n"
 
@@ -1531,7 +1672,11 @@ def format_history(payload: dict[str, Any]) -> str:
         if row.get("kind"):
             lines.append(f"    kind: {row.get('kind')}")
         if row.get("opened"):
-            lines.append(f"    opened: {row.get('opened')}")
+            if row.get("opened_inferred"):
+                lines.append(f"    opened: {row.get('opened')} (inferred from mtime)")
+                lines.append("    opened_source: mtime_inferred")
+            else:
+                lines.append(f"    opened: {row.get('opened')}")
         summary = str(row.get("summary") or "").strip()
         if summary:
             lines.append(f"    summary: {summary}")
@@ -2876,9 +3021,130 @@ def _worst_result(outcomes: list[tuple[str, str]]) -> tuple[str, str]:
     return name, "; ".join(details)
 
 
-def _invoke_argv(argv: list[str], repo: Path, timeout: float) -> tuple[str, str]:
+def _sensor_timeout(row: dict[str, Any], default_timeout: float) -> float:
+    for candidate in (
+        row.get("timeout_s"),
+        dig(row, "run", "timeout_s"),
+        dig(row, "run", "timeout"),
+    ):
+        num = _as_number(candidate)
+        if num is not None and num > 0:
+            return num
+    return float(default_timeout)
+
+
+def _extract_test_names(row: dict[str, Any], output: str) -> list[str]:
+    names: list[str] = []
+    seen: set[str] = set()
+    for val in (row.get("test"), dig(row, "run", "unittest"), dig(row, "run", "test")):
+        if isinstance(val, str) and val.strip() and val.strip() not in seen:
+            seen.add(val.strip())
+            names.append(val.strip())
+    for line in output.splitlines():
+        match = re.match(r"^(test_[A-Za-z0-9_]+)\s+\(([^)]+)\)\s+\.\.\.", line.strip())
+        if match:
+            method = match.group(1)
+            scope = match.group(2)
+            full = scope if scope.endswith(f".{method}") or scope == method else f"{scope}.{method}"
+            if full not in seen:
+                seen.add(full)
+                names.append(full)
+    return names
+
+
+def _extract_skips(output: str) -> int:
+    match = re.search(r"skipped=(\d+)", output)
+    if match:
+        try:
+            return int(match.group(1))
+        except ValueError:
+            return 0
+    return 0
+
+
+def _spec_revision_fingerprint(kernel: Kernel, change: Change) -> str:
+    """Deterministic SHA-256 over the change packet (excluding evidence.json) and touched live specs."""
+    hasher = hashlib.sha256()
+    if change.path.is_dir():
+        for path in sorted(p for p in change.path.rglob("*") if p.is_file()):
+            if path.name == "evidence.json":
+                continue
+            rel = path.relative_to(change.path).as_posix()
+            hasher.update(f"change:{rel}\n".encode("utf-8"))
+            try:
+                hasher.update(path.read_bytes())
+            except OSError:
+                continue
+            hasher.update(b"\n")
+    for spec_id in sorted(_change_touched_ids(change)):
+        doc = kernel.by_id.get(spec_id)
+        if doc is None or not doc.path.is_file():
+            continue
+        rel = _relative_spec_path(kernel.spec_root, doc.path)
+        hasher.update(f"spec:{spec_id}:{rel}\n".encode("utf-8"))
+        try:
+            hasher.update(doc.path.read_bytes())
+        except OSError:
+            continue
+        hasher.update(b"\n")
+    return f"sha256:{hasher.hexdigest()}"
+
+
+def check_evidence_staleness(
+    kernel: Kernel, change: Change, *, repo: Path
+) -> dict[str, Any]:
+    """Detect whether committed specs/changes/<slug>/evidence.json is stale vs current inputs or commit."""
+    manifest_path = change.path / "evidence.json"
+    if not manifest_path.is_file():
+        return {"exists": False, "stale": False, "stale_reasons": []}
+    try:
+        stored = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {
+            "exists": True,
+            "stale": True,
+            "stale_reasons": ["manifest_unreadable"],
+        }
+    if not isinstance(stored, dict):
+        return {
+            "exists": True,
+            "stale": True,
+            "stale_reasons": ["manifest_invalid"],
+        }
+    current_spec_rev = _spec_revision_fingerprint(kernel, change)
+    current_commit = _git_revision(repo.resolve())
+    recorded_spec_rev = str(stored.get("spec_revision") or "")
+    recorded_commit = str(stored.get("commit_sha") or "")
+    reasons: list[str] = []
+    if recorded_spec_rev != current_spec_rev:
+        reasons.append("spec_revision_changed")
+    if (recorded_commit or current_commit) and recorded_commit != current_commit:
+        reasons.append("commit_sha_changed")
+    return {
+        "exists": True,
+        "stale": bool(reasons),
+        "stale_reasons": reasons,
+        "latest_run_id": str(stored.get("latest_run_id") or ""),
+        "recorded_spec_revision": recorded_spec_rev,
+        "current_spec_revision": current_spec_rev,
+        "recorded_commit_sha": recorded_commit,
+        "current_commit_sha": current_commit,
+    }
+
+
+def _invoke_argv(argv: list[str], repo: Path, timeout: float) -> dict[str, Any]:
+    started = time.monotonic()
     if timeout <= 0:
-        return "error", f"timed out after {timeout:g}s"
+        return {
+            "result": "error",
+            "outcome": "timeout",
+            "error_kind": "timeout",
+            "detail": f"timed out after {timeout:g}s",
+            "duration_ms": 0,
+            "stdout": "",
+            "stderr": "",
+            "returncode": None,
+        }
     try:
         proc = subprocess.run(
             argv,
@@ -2889,24 +3155,105 @@ def _invoke_argv(argv: list[str], repo: Path, timeout: float) -> tuple[str, str]
             capture_output=True,
             text=True,
         )
-    except subprocess.TimeoutExpired:
-        return "error", f"timed out after {timeout:g}s"
+    except subprocess.TimeoutExpired as exc:
+        elapsed_ms = max(0, int((time.monotonic() - started) * 1000))
+        out = exc.stdout if isinstance(exc.stdout, str) else ""
+        err = exc.stderr if isinstance(exc.stderr, str) else ""
+        return {
+            "result": "error",
+            "outcome": "timeout",
+            "error_kind": "timeout",
+            "detail": f"timed out after {timeout:g}s",
+            "duration_ms": elapsed_ms,
+            "stdout": out,
+            "stderr": err,
+            "returncode": None,
+        }
     except OSError as exc:
-        return "error", str(exc)
+        elapsed_ms = max(0, int((time.monotonic() - started) * 1000))
+        return {
+            "result": "error",
+            "outcome": "infra_error",
+            "error_kind": "infra_error",
+            "detail": str(exc),
+            "duration_ms": elapsed_ms,
+            "stdout": "",
+            "stderr": str(exc),
+            "returncode": None,
+        }
+    elapsed_ms = max(0, int((time.monotonic() - started) * 1000))
     if proc.returncode == 0:
-        return "pass", ""
-    return "fail", f"exit {proc.returncode}"
+        return {
+            "result": "pass",
+            "outcome": "pass",
+            "error_kind": "",
+            "detail": "",
+            "duration_ms": elapsed_ms,
+            "stdout": proc.stdout or "",
+            "stderr": proc.stderr or "",
+            "returncode": 0,
+        }
+    if proc.returncode in {126, 127}:
+        return {
+            "result": "error",
+            "outcome": "infra_error",
+            "error_kind": "infra_error",
+            "detail": f"infra exit {proc.returncode}",
+            "duration_ms": elapsed_ms,
+            "stdout": proc.stdout or "",
+            "stderr": proc.stderr or "",
+            "returncode": proc.returncode,
+        }
+    return {
+        "result": "fail",
+        "outcome": "fail",
+        "error_kind": "assertion_failure",
+        "detail": f"exit {proc.returncode}",
+        "duration_ms": elapsed_ms,
+        "stdout": proc.stdout or "",
+        "stderr": proc.stderr or "",
+        "returncode": proc.returncode,
+    }
 
 
 def _execute_binds(
     argvs: list[list[str]], repo: Path, timeout: float
-) -> tuple[str, str]:
+) -> dict[str, Any]:
     deadline = time.monotonic() + timeout
-    outcomes: list[tuple[str, str]] = []
+    runs: list[dict[str, Any]] = []
     for argv in argvs:
         remaining = deadline - time.monotonic()
-        outcomes.append(_invoke_argv(argv, repo, remaining))
-    return _worst_result(outcomes)
+        runs.append(_invoke_argv(argv, repo, remaining))
+    outcomes = [(r["result"], r["detail"]) for r in runs]
+    result, detail = _worst_result(outcomes)
+    worst_rank = _RESULT_RANK[result]
+    worst_run = next(
+        (r for r in runs if _RESULT_RANK[r["result"]] == worst_rank),
+        runs[0],
+    )
+    combined_output = "\n".join(
+        part for r in runs for part in (r.get("stdout") or "", r.get("stderr") or "") if part
+    )
+    failure_tail = ""
+    if result != "pass":
+        err_parts = [
+            part.strip()
+            for r in runs
+            if r["result"] != "pass"
+            for part in (r.get("stderr") or "", r.get("stdout") or "")
+            if part.strip()
+        ]
+        raw_tail = "\n".join(err_parts) if err_parts else detail
+        failure_tail = raw_tail[-2000:]
+    return {
+        "result": result,
+        "outcome": worst_run["outcome"],
+        "error_kind": worst_run["error_kind"],
+        "detail": detail,
+        "duration_ms": sum(int(r.get("duration_ms") or 0) for r in runs),
+        "output": combined_output,
+        "failure_detail": failure_tail,
+    }
 
 
 def run_sensors(
@@ -2915,6 +3262,7 @@ def run_sensors(
     *,
     repo: Path,
     timeout: float = SENSOR_TIMEOUT_S,
+    record: bool = False,
 ) -> dict[str, Any]:
     """Invoke bound checks on one OPEN or PROMOTED change. Does not execute ``must:`` text."""
     slug = (change_slug or "").strip()
@@ -2931,34 +3279,92 @@ def run_sensors(
         }
 
     rows, parse_error = _read_success_sensors(change)
-    sensor_rows: list[dict[str, str]] = []
+    sensor_rows: list[dict[str, Any]] = []
     evidence_rows: list[dict[str, Any]] = []
+    persisted_sensors: list[dict[str, Any]] = []
     invoked = False
     worst = "pass"
     revision = _git_revision(repo)
+    spec_revision = _spec_revision_fingerprint(kernel, change)
+    run_id = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}_{uuid.uuid4().hex[:8]}"
+    timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
     if parse_error:
-        sensor_rows.append({"id": "", "must": "", "result": "error", "detail": parse_error})
+        sensor_rows.append(
+            {
+                "id": "",
+                "must": "",
+                "result": "error",
+                "outcome": "infra_error",
+                "error_kind": "infra_error",
+                "detail": parse_error,
+            }
+        )
+        persisted_sensors.append(
+            {
+                "sensor_id": "",
+                "criterion_id": "",
+                "criteria": [],
+                "outcome": "infra_error",
+                "result": "error",
+                "error_kind": "infra_error",
+                "test_names": [],
+                "skips": 0,
+                "duration_ms": 0,
+                "failure_detail": parse_error,
+            }
+        )
         worst = "error"
     else:
         for row in rows:
             argvs, early, detail = _plan_binds(row)
+            sensor_timeout = _sensor_timeout(row, timeout)
+            duration_ms = 0
+            output = ""
+            failure_detail = ""
             if early:
                 result = early
+                outcome = "not_run" if early == "not_run" else "infra_error"
+                error_kind = "" if early == "not_run" else "infra_error"
+                failure_detail = detail if early != "not_run" else ""
             else:
-                result, detail = _execute_binds(argvs, repo, timeout)
+                exec_info = _execute_binds(argvs, repo, sensor_timeout)
+                result = exec_info["result"]
+                outcome = exec_info["outcome"]
+                error_kind = exec_info["error_kind"]
+                detail = exec_info["detail"]
+                duration_ms = int(exec_info["duration_ms"])
+                output = exec_info["output"]
+                failure_detail = exec_info["failure_detail"]
                 invoked = True
+            prev_result = result
             result, detail = _apply_evaluation_threshold(row, result, detail)
+            if result != prev_result and result == "fail":
+                outcome = "fail"
+                error_kind = "assertion_failure"
+                failure_detail = detail
             if _RESULT_RANK[result] > _RESULT_RANK[worst]:
                 worst = result
+            criteria_list = _as_clean_list(row.get("criteria"))
+            sensor_id = str(row.get("id") or "").strip()
+            test_names = _extract_test_names(row, output)
+            skips = _extract_skips(output)
             sensor_rows.append(
                 {
-                    "id": str(row.get("id") or "").strip(),
+                    "id": sensor_id,
                     "must": str(row.get("must") or "").strip(),
                     "result": result,
+                    "outcome": outcome,
+                    "error_kind": error_kind,
                     "detail": detail,
+                    "duration_ms": duration_ms,
+                    "timeout_s": sensor_timeout,
+                    "test_names": test_names,
+                    "skips": skips,
+                    "failure_detail": failure_detail,
                     "evidence": evidence_label(row),
                     "status": status_for_result(result),
-                    "criteria": _as_clean_list(row.get("criteria")),
+                    "criteria": criteria_list,
                     "method": str(row.get("method") or "").strip(),
                     "expected": str(row.get("expected") or "").strip(),
                 }
@@ -2966,14 +3372,81 @@ def run_sensors(
             evidence_rows.append(
                 _sensor_evidence_row(row, result, detail, repo=repo, revision=revision)
             )
+            persisted_sensors.append(
+                {
+                    "sensor_id": sensor_id,
+                    "criterion_id": criteria_list[0] if criteria_list else "",
+                    "criteria": criteria_list,
+                    "outcome": outcome,
+                    "result": result,
+                    "error_kind": error_kind,
+                    "test_names": test_names,
+                    "skips": skips,
+                    "duration_ms": duration_ms,
+                    "failure_detail": failure_detail,
+                }
+            )
+
+    ok = _RESULT_RANK[worst] < _RESULT_RANK["fail"]
+
+    # Always write immutable local JSON run record to <repo>/.specplane/evidence/<slug>/<run_id>.json
+    record_payload = {
+        "schema": "specplane-run-record/v1",
+        "run_id": run_id,
+        "timestamp": timestamp,
+        "change_id": slug,
+        "spec_revision": spec_revision,
+        "commit_sha": revision,
+        "ok": ok,
+        "sensors": persisted_sensors,
+    }
+    evidence_record_path = ""
+    try:
+        ev_dir = repo / ".specplane" / "evidence" / slug
+        ev_dir.mkdir(parents=True, exist_ok=True)
+        ev_file = ev_dir / f"{run_id}.json"
+        ev_file.write_text(json.dumps(record_payload, indent=2) + "\n", encoding="utf-8")
+        evidence_record_path = ev_file.as_posix()
+    except OSError:
+        evidence_record_path = ""
+
+    # Optionally update committed summary manifest at specs/changes/<slug>/evidence.json
+    evidence_manifest_path = ""
+    if record:
+        manifest_payload = {
+            "schema": "specplane-evidence/v1",
+            "change_id": slug,
+            "latest_run_id": run_id,
+            "timestamp": timestamp,
+            "spec_revision": spec_revision,
+            "commit_sha": revision,
+            "ok": ok,
+            "stale": False,
+            "stale_reasons": [],
+            "sensors": persisted_sensors,
+        }
+        try:
+            manifest_file = change.path / "evidence.json"
+            manifest_file.write_text(
+                json.dumps(manifest_payload, indent=2) + "\n", encoding="utf-8"
+            )
+            evidence_manifest_path = manifest_file.as_posix()
+        except OSError:
+            evidence_manifest_path = ""
 
     return {
         "change": slug,
         "unknown_change": "",
+        "run_id": run_id,
+        "timestamp": timestamp,
+        "spec_revision": spec_revision,
+        "commit_sha": revision,
+        "evidence_record_path": evidence_record_path,
+        "evidence_manifest_path": evidence_manifest_path,
         "sensors": sensor_rows,
         "evidence_rows": evidence_rows,
         "invoked": invoked,
-        "ok": _RESULT_RANK[worst] < _RESULT_RANK["fail"],
+        "ok": ok,
         "behavior": "evidence",
     }
 
@@ -3005,6 +3478,12 @@ def format_run(payload: dict[str, Any]) -> str:
         if expected:
             lines.append(f"    expected: {expected}")
         lines.append(f"    result: {row.get('result') or ''}")
+        outcome = str(row.get("outcome") or "").strip()
+        error_kind = str(row.get("error_kind") or "").strip()
+        if outcome and row.get("result") in {"fail", "error"}:
+            lines.append(f"    outcome: {outcome}")
+        if error_kind and row.get("result") in {"fail", "error"}:
+            lines.append(f"    error_kind: {error_kind}")
         detail = str(row.get("detail") or "")
         if detail and row.get("result") in {"fail", "error"}:
             lines.append(f"    detail: {detail}")

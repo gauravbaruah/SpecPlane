@@ -1,0 +1,18 @@
+meta:
+  id: foundation.error_contract
+  level: foundation
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Standard error envelope and retry classification
+provides:
+- Standard error envelope and retry classification
+used_by:
+  containers: []
+  components:
+  - component.job_scheduler
+  - component.webhook_sender
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

@@ -25,8 +25,9 @@ tools/specplane/_specplane_kit/*
 build/
 dist/
 
-# Generated local viewer (`specplane view`). Regenerable. Not tooling source.
+# Generated local viewer (`specplane view`) and local run evidence (`specplane run`). Regenerable. Not tooling source.
 **/.specplane/view/
+**/.specplane/evidence/
 **/.specplane/project_id
 
 specplane-publish.env

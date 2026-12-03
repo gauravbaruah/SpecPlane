@@ -1,0 +1,30 @@
+id: "honest_kernel_v2"
+kind: "evolve"
+status: "promoted"
+opened: "2026-12-03"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_validate
+  - capability.specplane_reconcile
+  - capability.specplane_list_gaps
+  - capability.specplane_change_ledger
+  - capability.specplane_run
+  - capability.specplane_telemetry_share
+  - capability.specplane_change_folders
+  - component.cli_validate
+  - component.cli_reconcile
+  - component.cli_list_gaps
+  - component.cli_run
+  - component.cli_view
+  - component.mcp_stdio
+  - foundation.observability_standards
+why: >
+  Wave 1A kernel honesty improvements across validate, reconcile, list_gaps,
+  history, run, and local usage reporting so every CLI command reports
+  incomplete mappings, draft packet gaps, terminal change outcomes,
+  configurable timeouts, structured error kinds, hybrid evidence persistence,
+  and local loop friction signals without implying unverified completeness.
+non_goals:
+  - "No schema changes to live v9.1.0 core prompt files."
+  - "No network uploads or external telemetry endpoints."
+  - "No changes to specplane view live watch mode in this slice."

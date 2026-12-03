@@ -1,0 +1,42 @@
+change_id: change_active_sync
+kind: evolve
+criteria:
+- id: criterion.billing_idempotent
+  promise: capability.billing_sync
+  outcome: Repeated invoice sync produces a single ledger entry
+  checks:
+  - sensor_billing_sync_ok
+- id: criterion.billing_manual_signoff
+  promise: capability.billing_sync
+  outcome: Operator reviews sample invoice export
+  checks:
+  - sensor_billing_manual
+sensors:
+- id: sensor_billing_sync_ok
+  promise: capability.billing_sync
+  criteria:
+  - criterion.billing_idempotent
+  must: Invoice sync check exits 0
+  method: automated
+  expected: exit 0
+  timeout_s: 10
+  run:
+    argv:
+    - python3
+    - -c
+    - raise SystemExit(0)
+- id: sensor_billing_manual
+  promise: capability.billing_sync
+  criteria:
+  - criterion.billing_manual_signoff
+  must: Operator signs off invoice format
+  method: manual_review
+  expected: Operator approves format
+  manual:
+    preconditions:
+    - Generate sample invoice
+    steps:
+    - Inspect totals
+    expected: Totals match
+    observed: Pending review
+looks_fine_is_not_a_sensor: true

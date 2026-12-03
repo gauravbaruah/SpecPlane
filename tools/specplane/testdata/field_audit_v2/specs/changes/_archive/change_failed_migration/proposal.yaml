@@ -1,0 +1,7 @@
+id: change_failed_migration
+kind: evolve
+status: failed
+promise_ids:
+- capability.task_dispatch
+- component.queue_consumer
+why: Attempted queue partition migration that failed soak testing.

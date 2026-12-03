@@ -1,0 +1,26 @@
+meta:
+  id: component.auth_handler
+  level: component
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Validates credentials and enforces rate limits
+  type: service
+implements:
+- capability.user_auth
+- capability.rate_limiting
+uses:
+- foundation.auth_policy
+implementation:
+  dependencies:
+    internal:
+    - component.token_issuer
+    external: []
+  depended_on_by:
+    components: []
+  security:
+    data_classification: internal
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

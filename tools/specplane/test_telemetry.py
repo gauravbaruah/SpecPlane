@@ -183,7 +183,16 @@ class TelemetryTests(unittest.TestCase):
         payload = json.loads(text.split("\n", 1)[1])
         self.assertEqual(
             set(payload),
-            {"schema", "specplane_version", "period_days", "commands", "callers", "success", "failure"},
+            {
+                "schema",
+                "specplane_version",
+                "period_days",
+                "commands",
+                "callers",
+                "success",
+                "failure",
+                "friction",
+            },
         )
         self.assertEqual(payload["schema"], "specplane-usage/v1")
         self.assertEqual(payload["period_days"], 30)

@@ -1,0 +1,21 @@
+meta:
+  id: capability.task_dispatch
+  level: capability
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Schedule and consume background workspace tasks
+responsibilities:
+- Schedule and consume background workspace tasks
+constraints:
+  data_classification: internal
+realized_by:
+  containers:
+  - container.worker_engine
+  components:
+  - component.job_scheduler
+  - component.queue_consumer
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

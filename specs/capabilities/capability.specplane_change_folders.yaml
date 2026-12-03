@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "changes", "in-flight"]
-  last_updated: "2026-11-02"
+  last_updated: "2026-12-03"
   status: "planned"
-  version: "1.3.2"
+  version: "1.3.3"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "honest_kernel_v2"
+    summary: "Define hybrid evidence persistence with gitignored .specplane/evidence/<slug>/<run_id>.json and optional committed specs/changes/<slug>/evidence.json manifest."
+    breaking: false
   - date: "2026-11-02"
     author: "evidence_contract"
     summary: "Behavior-changing work declares observable acceptance criteria before implementation and links criteria to verification intent. Trivial/non-behavior edits may declare an explicit exemption reason instead of criteria."
@@ -56,6 +60,7 @@ responsibilities:
   - "success.yaml sensors may bind run.argv (a list, no shell), run.unittest or test:, and an optional evaluator id. must: stays the claim and is never the command."
   - "A change is complete when live specs are updated, the packet is archived, and HEAD validates. Completion is before merge. specplane promote <slug> applies MODIFIED without rewriting unrelated lines, archives, and is idempotent only when already promoted and consistent. MIXED and PARTIAL fail and write nothing. retrieve and list_gaps still skip _archive as open work."
   - "Behavior-changing work declares observable acceptance criteria before implementation and links criteria to verification intent. Trivial/non-behavior edits may declare an explicit exemption reason instead of criteria."
+  - "Define hybrid evidence persistence with gitignored .specplane/evidence/<slug>/<run_id>.json and optional committed specs/changes/<slug>/evidence.json manifest."
 
 flows:
   - "Open specs/changes/<id>/ for a signal (bug, eval fail, this kernel slice)"

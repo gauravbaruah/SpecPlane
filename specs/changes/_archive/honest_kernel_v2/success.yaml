@@ -1,0 +1,89 @@
+change_id: "honest_kernel_v2"
+kind: "evolve"
+criteria:
+  - id: criterion.validate_open_changes_tiered
+    promise: capability.specplane_validate
+    outcome: "validate checks live specs and open change packets, detects duplicate IDs/roots, exits 1 on errors, and exits 0 on draft warnings unless --strict."
+    checks:
+      - sensor_validate_tiered
+  - id: criterion.reconcile_mapping_honesty
+    promise: capability.specplane_reconcile
+    outcome: "reconcile prints mapped_components X/Y, warns loudly on 0/Y, and exits 1 on missing declared paths or --strict."
+    checks:
+      - sensor_reconcile_honesty
+  - id: criterion.list_gaps_non_terminal_and_sensors
+    promise: capability.specplane_list_gaps
+    outcome: "list_gaps includes proposed and all non-terminal packet states with sensor_breakdown counts."
+    checks:
+      - sensor_list_gaps_breakdown
+  - id: criterion.history_terminal_outcomes_and_mtime
+    promise: capability.specplane_change_ledger
+    outcome: "history preserves explicit terminal outcomes (promoted, failed, rejected, superseded, deferred) and explicitly marks mtime-inferred opened dates."
+    checks:
+      - sensor_history_honesty
+  - id: criterion.run_timeouts_and_hybrid_evidence
+    promise: capability.specplane_run
+    outcome: "run supports configurable per-sensor timeouts, distinguishes timeout/infra_error from assertion failure, writes immutable local evidence JSON, and records committed evidence.json with staleness detection."
+    checks:
+      - sensor_run_hybrid_evidence
+  - id: criterion.usage_report_local_friction
+    promise: capability.specplane_telemetry_share
+    outcome: "usage report surfaces local loop friction signals (retrieve/promote ratio & lag, top blasted IDs, check_sync failures) strictly from local logs."
+    checks:
+      - sensor_usage_friction
+sensors:
+  - id: sensor_validate_tiered
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.validate_open_changes_tiered
+    must: "validate enforces live + open change packet rules, duplicate ID/root checks, and --strict exit codes against field_audit_v2"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_honest_kernel_v2.TestHonestKernelV2.test_validate_live_and_open_changes_tiered_honesty"
+  - id: sensor_reconcile_honesty
+    promise: capability.specplane_reconcile
+    criteria:
+      - criterion.reconcile_mapping_honesty
+    must: "reconcile reports mapped_components 0/8 -> 5/8, warns on 0/8, and exits 1 on missing paths or --strict"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_honest_kernel_v2.TestHonestKernelV2.test_reconcile_mapping_coverage_and_transition"
+  - id: sensor_list_gaps_breakdown
+    promise: capability.specplane_list_gaps
+    criteria:
+      - criterion.list_gaps_non_terminal_and_sensors
+    must: "list_gaps includes proposed and non-terminal packets and reports bound/manual/unexecuted/failed sensor_breakdown"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_honest_kernel_v2.TestHonestKernelV2.test_list_gaps_includes_proposed_and_sensor_breakdown"
+  - id: sensor_history_honesty
+    promise: capability.specplane_change_ledger
+    criteria:
+      - criterion.history_terminal_outcomes_and_mtime
+    must: "history preserves explicit terminal outcomes and marks mtime-inferred opened dates"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_honest_kernel_v2.TestHonestKernelV2.test_history_preserves_terminal_outcomes_and_mtime_inferred"
+  - id: sensor_run_hybrid_evidence
+    promise: capability.specplane_run
+    criteria:
+      - criterion.run_timeouts_and_hybrid_evidence
+    must: "run honors per-sensor timeout_s, distinguishes timeout/infra_error/fail, writes local .specplane/evidence JSON, and detects evidence.json staleness"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_honest_kernel_v2.TestHonestKernelV2.test_run_timeouts_error_distinction_and_hybrid_evidence"
+  - id: sensor_usage_friction
+    promise: capability.specplane_telemetry_share
+    criteria:
+      - criterion.usage_report_local_friction
+    must: "usage report surfaces local loop friction signals without identifiers or uploads"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_honest_kernel_v2.TestHonestKernelV2.test_usage_report_local_loop_friction_signals"
+looks_fine_is_not_a_sensor: true

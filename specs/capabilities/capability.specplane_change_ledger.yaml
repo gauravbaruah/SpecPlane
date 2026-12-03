@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "history", "retrieve", "ledger"]
-  last_updated: "2026-11-02"
+  last_updated: "2026-12-03"
   status: "planned"
-  version: "1.0.0"
+  version: "1.0.1"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "honest_kernel_v2"
+    summary: "Preserve explicit terminal outcomes (promoted, failed, rejected, superseded, deferred) and mark mtime-inferred opened dates explicitly."
+    breaking: false
   - date: "2026-11-02"
     author: "kernel-slice"
     summary: "Initial capability for generated change ledger and history query."
@@ -22,6 +26,7 @@ responsibilities:
   - "Expose lifecycle state and references to proposal, delta, decision, and evidence files."
   - "Surface incomplete historical metadata as unknown or warnings instead of inventing details."
   - "Support queries by spec id so agents can recover relevant historical context quickly."
+  - "Preserve explicit terminal outcomes (promoted, failed, rejected, superseded, deferred) and mark mtime-inferred opened dates explicitly."
 
 flows:
   - "specplane history --spec-id <id> --spec-root specs"

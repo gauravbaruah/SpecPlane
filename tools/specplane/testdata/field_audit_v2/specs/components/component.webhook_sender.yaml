@@ -1,0 +1,24 @@
+meta:
+  id: component.webhook_sender
+  level: component
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Dispatches signed outbound webhook payloads
+  type: service
+implements:
+- capability.webhook_delivery
+uses:
+- foundation.error_contract
+implementation:
+  dependencies:
+    internal: []
+    external: []
+  depended_on_by:
+    components: []
+  security:
+    data_classification: internal
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

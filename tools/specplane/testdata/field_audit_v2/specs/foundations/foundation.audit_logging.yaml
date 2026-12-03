@@ -1,0 +1,18 @@
+meta:
+  id: foundation.audit_logging
+  level: foundation
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Structured immutable audit event logging rules
+provides:
+- Structured immutable audit event logging rules
+used_by:
+  containers: []
+  components:
+  - component.ledger_writer
+  - component.alert_dispatcher
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline
