@@ -1,0 +1,21 @@
+id: "cluster_b2_ai_native_v921"
+kind: "evolve"
+status: "promoted"
+opened: "2026-12-03"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_validate
+  - component.cli_validate
+why: >
+  Cluster B2 extends SpecPlane Schema v9.2.1 with full AI-native component
+  types (guardrail, harness, loop, and upgraded evaluator) strictly inside
+  level: component (no 6th C), upgrades the three AI kit foundation
+  boilerplates (eval_standards, ai_guidelines, model_governance) to v9.2.1
+  with invariants[] and waivers[], synchronizes author/implement skills, and
+  adds schema-version-aware validation rules (Rule 6 ai_config requirement
+  and Rules 33-36 for evaluator, guardrail, harness, and loop) preserving
+  100% backward compatibility with v9.1.0 and v9.2.0 specs.
+non_goals:
+  - "No 6th C added — all AI-native types remain under level: component."
+  - "No edits to live specs/foundations/* files."
+  - "No closed enum restriction on evaluator ai_config.metrics[].name."

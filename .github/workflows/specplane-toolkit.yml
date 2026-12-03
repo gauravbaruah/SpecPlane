@@ -42,6 +42,7 @@ jobs:
       - run: python3 tools/specplane/test_wave_1b.py
       - run: python3 tools/specplane/test_cluster_a_schema.py
       - run: python3 tools/specplane/test_cluster_b1.py
+      - run: python3 tools/specplane/test_cluster_b2_ai_native.py
       - run: python3 tools/specplane/validate.py --spec-root tools/specplane/testdata/valid/specs
       - run: python3 tools/specplane/cli.py validate --spec-root tools/specplane/testdata/golden/messy_auth/specs
       - run: python3 tools/specplane/cli.py validate --spec-root examples/tiny-saas/specs

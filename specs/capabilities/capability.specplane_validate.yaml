@@ -6,11 +6,15 @@ meta:
   tags: ["kernel", "cli", "validate"]
   last_updated: "2026-12-03"
   status: "planned"
-  version: "1.2.4"
+  version: "1.2.5"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "cluster_b2_ai_native_v921"
+    summary: "Validate v9.2.1 AI-native component types (guardrail, harness, loop, and upgraded evaluator) including required ai_config mapping on AI-native types and schema-version-aware checks (errors on >= 9.2.1 or --strict, warnings on < 9.2.1) for evaluator mode/sample_rate/open-ended metrics/target, guardrail scope/enforcement/fail_mode/targets, harness permissions/hooks, and loop max_turns/termination_criteria/feedback_flywheel.pii_scrubbed."
+    breaking: false
   - date: "2026-12-03"
     author: "cluster_b1_analytics_privacy_qa"
     summary: "Validate v9.2.1 analytics event alignment and shape, PII/PHI safety rules on analytics events and confidential/regulated components, and observability/rollback_trigger correlation (including correlation.join_key) with schema-version-aware severity (errors on >= 9.2.1 or --strict, warnings on < 9.2.1)."
@@ -55,6 +59,7 @@ responsibilities:
   - "Validate replace/retire delta operations, deferred and no_spec_impact merge governance fields, and optional 3-dimension lifecycle enums (acceptance, activation) and sensor hints (test_type, execution_mode)."
   - "Validate v9.2.0 schema additions (expanded container types, container optional constraints/observability/rollout/diagrams, foundation invariants/waivers and extends links, rich system external_systems boundary contracts, owning-capability entities and Container/Component implementation.resources, and diagram_role taxonomy) with schema-version-aware severity (errors on >= 9.2.0 or --strict, warnings on 9.1.0)."
   - "Validate v9.2.1 analytics event alignment and shape, PII/PHI safety rules on analytics events and confidential/regulated components, and observability/rollback_trigger correlation (including correlation.join_key) with schema-version-aware severity (errors on >= 9.2.1 or --strict, warnings on < 9.2.1)."
+  - "Validate v9.2.1 AI-native component types (guardrail, harness, loop, and upgraded evaluator) including required ai_config mapping on AI-native types and schema-version-aware checks (errors on >= 9.2.1 or --strict, warnings on < 9.2.1) for evaluator mode/sample_rate/open-ended metrics/target, guardrail scope/enforcement/fail_mode/targets, harness permissions/hooks, and loop max_turns/termination_criteria/feedback_flywheel.pii_scrubbed."
 
 flows:
   - "Point at a spec root and report errors/warnings"

@@ -70,7 +70,7 @@ Canonical source: `../specplane_schema_prompt_v9.2.1.md` (same content, one file
      capabilities: ["authentication"]
    ```
 
-6. **`ai_config` only on AI-native types**
+6. **`ai_config` only on (and required for) AI-native types** (`agent`, `tool`, `workflow`, `tool_registry`, `state_store`, `evaluator`, `guardrail`, `harness`, `loop`). Disallowed on non-AI types (ERROR); missing or non-mapping `ai_config` on an AI-native component type follows v9.2.1 version-aware severity.
    ```yaml
    # ✅ Valid
    meta:
@@ -343,3 +343,7 @@ Omitting any optional v9.2.1 field is **always valid** (progressive disclosure, 
 30. **Analytics event alignment & shape** — When a component declares `planning.analytics.events[]`, each event mapping must have a non-empty string `name`, optional `pii_safe` (boolean), and optional `pii_fields` (list). If any capability implemented by the component declares a non-empty `analytics_events[]` (as strings or mappings with `name`), each component event `name` must match an event declared on one of its implemented capabilities.
 31. **PII / PHI safety on analytics & observability** — An analytics event must not declare both `pii_safe: true` and a non-empty `pii_fields` list. When a component has `technical_constraints.security.data_classification` in `{"confidential", "regulated"}` and declares `planning.analytics.events[]`, it must either explicitly declare `pii_safe` on its events or list `foundation.privacy_consent` in `uses`.
 32. **Observability & `rollback_trigger` correlation** — When a component or container declares a non-empty `rollout.rollback_trigger` AND declares an `observability` block, `observability` must define at least one non-empty `slos`, `slis`, `metrics`, or `alerting` entry so the rollback trigger has a declared signal. When `observability.correlation.join_key` is present, it must be a string.
+33. **`evaluator` `ai_config` contract** — When `meta.type: "evaluator"` declares optional v9.2.1 fields: `mode` must be in `{"offline", "online", "both"}`; `sample_rate` must be numeric (not boolean) in `[0.0, 1.0]`; `metrics[]` must be a list of mappings each with a non-empty open-ended string `name` (never restricted to an enum) and a non-empty `threshold` (non-empty string or numeric, not boolean); and `target` must reference an existing spec ID when it matches the `level.id` pattern (`capability|foundation|system|container|component.<slug>`).
+34. **`guardrail` `ai_config` contract** — When `meta.type: "guardrail"` declares optional fields: `scope` must be in `{"input", "output", "tool", "runtime"}`; `enforcement` must be in `{"block", "redact", "confirm", "fallback", "log"}`; `fail_mode` must be in `{"fail_closed", "fail_open"}`; and `targets[]` must be a list of non-empty strings referencing existing spec IDs.
+35. **`harness` `ai_config` contract** — When `meta.type: "harness"` declares optional fields: `permissions` must be a list and `hooks` must be a list.
+36. **`loop` `ai_config` contract** — When `meta.type: "loop"` declares optional fields: `max_turns` must be a positive integer (`> 0`, not boolean); `termination_criteria` must be a non-empty list; and `feedback_flywheel` must be a mapping whose `pii_scrubbed` field (when present) is a boolean.

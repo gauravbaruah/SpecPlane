@@ -1,47 +1,102 @@
 # ============================================
-# FOUNDATION: AI Guidelines
+# FOUNDATION: AI Guidelines (v9.2.1)
 # ============================================
 meta:
   id: "foundation.ai_guidelines"
-  purpose: "Define prompt conventions, safety rules, PII handling in LLM calls, and hallucination response policy"
+  purpose: "Define prompt conventions, guardrail enforcement, harness sandboxing/permissions, bounded agent loops, human escalation, and safety rules for AI components"
   level: "foundation"
   owner: ""
-  tags: ["ai", "llm", "safety", "prompts", "conventions"]
-  status: "draft"
-  last_updated: "2026-02-26"
+  tags: ["ai", "llm", "safety", "guardrails", "harness", "loops", "prompts"]
+  status: "active"
+  version: "0.2.0"
+  introduced_in: "0.6.0"
+  last_updated: "2026-12-03"
+
+changelog:
+  - date: "2026-12-03"
+    author: ""
+    summary: "v0.2.0 (v9.2.1) — add guardrail enforcement/fail_mode, harness sandbox/permissions, bounded loop termination, human escalation policy, and structured invariants[]/waivers[]"
+    breaking: false
+  - date: "2026-02-26"
+    author: ""
+    summary: "v0.1.0 — initial AI guidelines boilerplate"
+    breaking: false
 
 provides:
-  - "Prompt tone and output format standards"
-  - "PII handling rules for LLM inputs and outputs"
-  - "Hallucination and low-confidence response policy"
-  - "Content moderation guidelines"
-  - "AI transparency requirements"
+  - "Prompt tone and structured output format standards"
+  - "Guardrail scope, enforcement, and fail_mode rules"
+  - "Harness sandbox and least-privilege permission conventions"
+  - "Bounded loop execution and human-in-the-loop escalation policy"
+  - "PII handling, hallucination, and AI transparency requirements"
 
 used_by:
   containers: []
   components: []
 
+# ── ENFORCEABLE INVARIANTS & WAIVERS (v9.2.1) ────────────────────────────────
+
+invariants:
+  - id: "inv_ai_no_raw_pii_in_prompts"
+    rule: "Raw PII and PHI must never be included in unscoped LLM prompts or prompt logs; use opaque identifiers or redact via an input guardrail"
+    enforcement: "ci"
+  - id: "inv_ai_guardrail_fail_closed_destructive"
+    rule: "Guardrails protecting destructive tools or regulated data flows must set ai_config.fail_mode to fail_closed"
+    enforcement: "ci"
+  - id: "inv_ai_harness_least_privilege"
+    rule: "Every agent execution harness must declare an explicit sandbox and minimal permissions list; unbounded host access is prohibited"
+    enforcement: "review"
+  - id: "inv_ai_bounded_loops"
+    rule: "Every iterative AI loop must declare a positive integer max_turns upper bound, explicit termination_criteria, and a human escalation path"
+    enforcement: "ci"
+
+waivers: []
+  # - invariant_id: "inv_ai_guardrail_fail_closed_destructive"
+  #   component: "component.dev_sandbox_guardrail"
+  #   reason: "Non-production synthetic test environment with no real user data"
+  #   owner: "ai-safety"
+  #   expires: "2027-01-01"
+
+# ── GUARDRAILS, HARNESSES & BOUNDED LOOPS ────────────────────────────────────
+
+guardrail_policy:
+  scopes: ["input", "output", "tool", "runtime"]
+  enforcement_modes: ["block", "redact", "confirm", "fallback", "log"]
+  default_fail_mode: "fail_closed"  # Use fail_open only for non-critical advisory/logging guardrails
+  destructive_tool_rule: "Require enforcement: confirm or block before invoking any tool with is_destructive: true"
+
+harness_policy:
+  sandbox_levels: ["read_only", "process", "container", "microvm"]
+  least_privilege: "Declare only the exact filesystem, network, and tool permissions required by the workflow"
+  hooks: "Attach pre/post tool hooks for audit logging, secret redaction, and policy checks"
+
+loop_and_escalation_policy:
+  bounded_execution: "Always set positive max_turns and explicit termination_criteria on meta.type: loop components"
+  resource_caps: "Configure optional budget (max_tokens, max_cost_usd, timeout_s) to prevent runaway loops"
+  human_escalation: "Escalate to a human reviewer when max_turns is reached, confidence is low, or a destructive action is requested"
+
+# ── PROMPT, PII & SAFETY CONVENTIONS ─────────────────────────────────────────
+
 prompt_conventions:
   tone: ""                # e.g., "Professional, clear, non-anthropomorphic"
-  output_format: ""       # e.g., "Always use structured output (BAML / JSON schema) for machine-readable responses"
+  output_format: ""       # e.g., "Always use structured output (JSON schema / typed contract) for machine-readable responses"
   language: ""            # e.g., "Avoid causal claims; use hedged language ('suggests', 'associated with')"
   versioning: ""          # e.g., "Prompts versioned in refs with type: prompt; changes reviewed like code"
 
 pii_rules:
-  - ""    # e.g., "Never include raw PII (name, email, phone) in LLM prompts"
-  - ""    # e.g., "Use opaque IDs (user_id, flow_id); resolve to display names in UI only"
-  - ""    # e.g., "Scrub PII from prompts before logging"
-  - ""    # e.g., "Do not store LLM inputs/outputs containing PII beyond session scope"
+  - "Never include raw PII (name, email, phone) in LLM prompts"
+  - "Use opaque IDs; resolve to display names in the UI only"
+  - "Scrub PII from prompts and tool outputs before logging or feeding offline eval datasets"
+  - "Do not retain LLM inputs/outputs containing PII beyond declared session scope"
 
 hallucination_policy:
-  detection: ""           # e.g., "Ground all numerical claims in Python-computed results; LLM provides interpretation only"
-  low_confidence: ""      # e.g., "Surface uncertainty to the user rather than asserting; use 'may suggest' not 'proves'"
-  causal_claims: ""       # e.g., "LLM must not make causal claims; use 'associated with', 'may be related to'"
-  grounding: ""           # e.g., "Reference provenance (n, time_range, coverage) in all AI-generated explanations"
+  detection: ""           # e.g., "Ground numerical claims in deterministic computed results; LLM provides interpretation only"
+  low_confidence: ""      # e.g., "Surface uncertainty to the user rather than asserting"
+  causal_claims: ""       # e.g., "Do not make causal claims; use 'associated with' or 'may be related to'"
+  grounding: ""           # e.g., "Reference provenance (source, time_range, coverage) in AI-generated explanations"
 
 content_moderation:
-  input_filtering: ""     # e.g., "Filter harmful or off-topic input before passing to LLM"
-  output_validation: ""   # e.g., "Validate LLM output against allowed schema before serving to user"
+  input_filtering: ""     # e.g., "Filter prompt injection and harmful input via input guardrail"
+  output_validation: ""   # e.g., "Validate LLM output against allowed schema and output guardrail before serving"
 
 transparency:
   disclosure: ""          # e.g., "Clearly label AI-generated content; never impersonate a human"

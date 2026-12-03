@@ -38,7 +38,10 @@ Canonical source: `../specplane_schema_prompt_v9.2.1.md` (same content, one file
 #     workflow      → requires ai_config (pattern, nodes, edges, state_schema)
 #     tool_registry → requires ai_config (provides_discovery, mcp_compatible)
 #     state_store   → requires ai_config (persistence, access_pattern)
-#     evaluator     → requires ai_config (eval_type, target, scoring_method, threshold)
+#     evaluator     → requires ai_config (eval_type, target, scoring_method, threshold; optional v9.2.1 mode, dataset_ref, seed_sources, metrics, regression_gate, sample_rate)
+#     guardrail     → requires ai_config (scope, policy, enforcement, fail_mode; optional targets, circuit_breaker, privacy_foundation)
+#     harness       → requires ai_config (sandbox, permissions, context_budget, hooks; optional tool_policy, mcp_servers)
+#     loop          → requires ai_config (termination_criteria, max_turns; optional budget, compaction, escalation, feedback_flywheel)
 # ───────────────────────────────────────────────────────────────────
 
 # ── NEW in v9.0.0 ──────────────────────────────────────────────────

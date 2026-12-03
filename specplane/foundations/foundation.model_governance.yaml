@@ -1,24 +1,62 @@
 # ============================================
-# FOUNDATION: Model Governance
+# FOUNDATION: Model Governance (v9.2.1)
 # ============================================
 meta:
   id: "foundation.model_governance"
-  purpose: "Define approved models per use case, capability tier mapping, cost budgets, and model change policy"
+  purpose: "Define approved model capability tiers, fallback and circuit-breaker policies, cost budgets, and PII/PHI egress alignment with foundation.privacy_consent"
   level: "foundation"
   owner: ""
-  tags: ["ai", "llm", "models", "governance", "cost"]
-  status: "draft"
-  last_updated: "2026-02-26"
+  tags: ["ai", "llm", "models", "governance", "cost", "privacy"]
+  status: "active"
+  version: "0.2.0"
+  introduced_in: "0.6.0"
+  last_updated: "2026-12-03"
+
+changelog:
+  - date: "2026-12-03"
+    author: ""
+    summary: "v0.2.0 (v9.2.1) — add fallback/circuit-breaker policy, PII/PHI egress alignment with foundation.privacy_consent, and structured invariants[]/waivers[]"
+    breaking: false
+  - date: "2026-02-26"
+    author: ""
+    summary: "v0.1.0 — initial model governance boilerplate"
+    breaking: false
 
 provides:
-  - "Approved model list per capability tier"
+  - "Approved model list per capability tier (fast, balanced, capable)"
   - "Use-case to capability tier mapping"
-  - "Cost budgets per request type"
-  - "Model change and rollback policy"
+  - "Fallback routing and runtime cost/latency circuit-breaker policy"
+  - "PII/PHI model provider egress alignment with foundation.privacy_consent"
+  - "Cost budgets and model change/rollback policy"
 
 used_by:
   containers: []
   components: []
+
+# ── ENFORCEABLE INVARIANTS & WAIVERS (v9.2.1) ────────────────────────────────
+
+invariants:
+  - id: "inv_model_approved_tier_only"
+    rule: "Production AI components must only invoke models from an approved capability tier and approved provider list"
+    enforcement: "ci"
+  - id: "inv_model_circuit_breaker_required"
+    rule: "Production model callers must configure fallback behavior and runtime circuit breakers (cost, latency, or rate caps)"
+    enforcement: "review"
+  - id: "inv_model_pii_phi_egress_alignment"
+    rule: "Any model provider receiving confidential or regulated payloads must have a DPA/BAA and be declared per foundation.privacy_consent"
+    enforcement: "ci"
+  - id: "inv_model_eval_gate_before_promotion"
+    rule: "Model version upgrades or provider swaps must pass the target offline evaluator suite before production rollout"
+    enforcement: "ci"
+
+waivers: []
+  # - invariant_id: "inv_model_approved_tier_only"
+  #   component: "component.model_benchmark_runner"
+  #   reason: "Offline evaluation of candidate next-gen model on synthetic public dataset only"
+  #   owner: "ai-platform"
+  #   expires: "2027-01-01"
+
+# ── CAPABILITY TIERS ─────────────────────────────────────────────────────────
 
 capability_tiers:
   fast:
@@ -48,6 +86,23 @@ use_case_defaults:
   complex_analysis: "capable"
   code_generation: "balanced"
 
+# ── FALLBACK & CIRCUIT BREAKERS ──────────────────────────────────────────────
+
+fallback_and_circuit_breakers:
+  fallback_order: []          # e.g., ["primary_balanced_model", "secondary_fast_model", "deterministic_fallback"]
+  circuit_breaker_defaults:
+    max_cost_usd: 0.0         # Per-session or per-workflow cap enforced by runtime guardrail
+    max_latency_ms: 0         # Hard timeout before triggering fallback or degraded response
+    max_calls_per_min: 0      # Rate limit ceiling to prevent runaway spend
+  degraded_behavior: "Return safe deterministic fallback or escalate rather than retrying unboundedly"
+
+# ── PII / PHI EGRESS ALIGNMENT ───────────────────────────────────────────────
+
+privacy_egress_alignment:
+  privacy_foundation: "foundation.privacy_consent"
+  zero_data_retention_required: true  # Require ZDR / no-training terms for external model providers
+  regulated_payload_rule: "PHI and regulated data may only be sent to providers with an active BAA declared in system_context.external_systems[]"
+
 cost_budgets:
   per_api_request: ""       # e.g., "< $0.01 average"
   per_user_session: ""      # e.g., "< $0.10 per session"
@@ -55,8 +110,8 @@ cost_budgets:
 
 model_change_policy:
   approval_required: true   # model changes require review before production
-  testing_required: ""      # e.g., "Full eval suite must pass; see foundation.eval_standards"
+  testing_required: ""      # e.g., "Full offline eval suite must pass; see foundation.eval_standards"
   rollback: ""              # e.g., "Can revert to previous model within 1 hour"
-  changelog: ""             # e.g., "Model changes logged in model_registry with date, reason, and eval delta"
+  changelog: ""             # e.g., "Model changes logged with date, reason, and eval delta"
 
 refs: []

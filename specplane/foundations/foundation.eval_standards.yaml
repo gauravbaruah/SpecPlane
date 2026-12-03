@@ -1,24 +1,105 @@
 # ============================================
-# FOUNDATION: Eval Standards
+# FOUNDATION: Eval Standards (v9.2.1)
 # ============================================
 meta:
   id: "foundation.eval_standards"
-  purpose: "Define minimum eval thresholds, evaluation methodology, and regression detection policy for AI components"
+  purpose: "Define offline vs. online eval discipline, dataset provenance, open-ended subsystem metric packs, and PII-scrubbed production failure flywheels for AI components"
   level: "foundation"
   owner: ""
   tags: ["ai", "evals", "quality", "testing", "standards"]
-  status: "draft"
-  last_updated: "2026-02-26"
+  status: "active"
+  version: "0.2.0"
+  introduced_in: "0.6.0"
+  last_updated: "2026-12-03"
+
+changelog:
+  - date: "2026-12-03"
+    author: ""
+    summary: "v0.2.0 (v9.2.1) — add offline/online eval modes, dataset provenance/seed_sources, open-ended subsystem metric packs, PII-scrubbed feedback flywheel, and structured invariants[]/waivers[]"
+    breaking: false
+  - date: "2026-02-26"
+    author: ""
+    summary: "v0.1.0 — initial eval standards boilerplate"
+    breaking: false
 
 provides:
-  - "Minimum pass rate thresholds by component type"
-  - "Eval methodology (dataset, scoring, invariants)"
+  - "Offline (CI/PR gate) vs. online (sampled prod monitor) eval discipline"
+  - "Dataset provenance and seed_sources conventions (external dataset_ref only)"
+  - "Open-ended subsystem metric packs (RAG/Q&A, Search/Ranking, Extraction/Classification, Agent/Copilot)"
+  - "PII-scrubbed production failure flywheel into offline regression datasets"
   - "Regression detection and blocking policy"
-  - "Eval frequency requirements"
 
 used_by:
   containers: []
   components: []
+
+# ── ENFORCEABLE INVARIANTS & WAIVERS (v9.2.1) ────────────────────────────────
+
+invariants:
+  - id: "inv_eval_external_dataset_ref"
+    rule: "Evaluator specs must reference external datasets via ai_config.dataset_ref and never embed raw dataset rows inline in YAML"
+    enforcement: "ci"
+  - id: "inv_eval_offline_regression_gate"
+    rule: "Every production AI component must have at least one offline evaluator with explicit metric thresholds gating model or prompt changes"
+    enforcement: "ci"
+  - id: "inv_eval_open_subsystem_metrics"
+    rule: "Evaluator metrics[] must declare non-empty open-ended metric names and explicit thresholds tailored to the AI subsystem"
+    enforcement: "ci"
+  - id: "inv_eval_pii_scrubbed_flywheel"
+    rule: "Production failures fed back into offline evaluation datasets via loop.feedback_flywheel must have pii_scrubbed: true"
+    enforcement: "ci"
+
+waivers: []
+  # - invariant_id: "inv_eval_offline_regression_gate"
+  #   component: "component.experimental_classifier"
+  #   reason: "Internal prototype behind dark_launch flag; golden dataset under curation"
+  #   owner: "ai-platform"
+  #   expires: "2027-01-01"
+
+# ── OFFLINE VS. ONLINE EVAL DISCIPLINE ───────────────────────────────────────
+
+eval_modes:
+  offline:
+    purpose: "Deterministic PR/CI regression gate run against versioned external datasets before release"
+    gate_policy: "Block merge or rollout on invariant violation or metric drop exceeding regression_gate"
+  online:
+    purpose: "Sampled production quality and safety monitor (ai_config.sample_rate in [0.0, 1.0])"
+    alerting: "Route threshold breaches to observability alerts and human review queues"
+  both:
+    purpose: "Shared evaluator definition executing both as an offline CI gate and a sampled online monitor"
+
+# ── DATASET PROVENANCE & SEED SOURCES ────────────────────────────────────────
+
+dataset_provenance:
+  storage_rule: "Always point to datasets via ai_config.dataset_ref (URI/path); never inline rows in specs"
+  seed_sources:
+    - "capability_flows"      # Derived from capability happy paths and documented edge cases
+    - "golden_human"          # Curated human-verified input/expected-output pairs
+    - "synthetic_adversarial" # Generated edge-case, boundary, and prompt-injection probes
+    - "prod_failures"         # PII-scrubbed production errors promoted via feedback_flywheel
+
+# ── OPEN-ENDED SUBSYSTEM METRIC PACKS ────────────────────────────────────────
+
+subsystem_metric_packs:
+  rag_qa:
+    metrics: ["grounding", "faithfulness", "context_recall", "answer_relevance", "citation_accuracy"]
+    scoring_methods: ["llm_judge", "nli_checker", "human_review"]
+  search_ranking:
+    metrics: ["ndcg@10", "mrr", "recall@k", "precision@k", "zero_result_rate"]
+    scoring_methods: ["deterministic_ir", "click_through_eval"]
+  extraction_classification:
+    metrics: ["exact_match", "f1", "precision", "recall", "schema_validity"]
+    scoring_methods: ["exact_match", "regex", "json_schema_validator"]
+  agent_copilot:
+    metrics: ["task_completion", "tool_accuracy", "trajectory_efficiency", "safety", "utility", "cost_per_task"]
+    scoring_methods: ["unit_assertion", "llm_judge", "rubric_grader", "human_review"]
+
+# ── PRODUCTION FAILURE FLYWHEEL ──────────────────────────────────────────────
+
+feedback_flywheel:
+  signals: ["thumbs_down", "human_override", "guardrail_block", "escalation"]
+  pii_scrubbing_required: true
+  promotion_rule: "Scrub PII/PHI per foundation.privacy_consent before appending prod failures to offline dataset_ref"
 
 thresholds:
   classification: ""    # e.g., "> 95% accuracy on golden dataset"
@@ -31,17 +112,11 @@ methodology:
   dataset:
     minimum_size: 0       # e.g., 100 examples minimum per component
     coverage: ""          # e.g., "Happy path + at least 3 known edge cases"
-    refresh_policy: ""    # e.g., "Add 10 new examples per quarter from production failures"
+    refresh_policy: ""    # e.g., "Add 10 new examples per quarter from scrubbed production failures"
     format: ""            # e.g., "JSONL: {input, expected_output, metadata}"
   scoring:
     automatic: []         # e.g., ["exact_match", "schema_validity", "invariant_pass"]
     human: []             # e.g., ["preference", "factual_accuracy"] — when automatic is insufficient
-  invariants:
-    definition: "Behavioral rules that must always hold regardless of input"
-    examples:
-      - ""    # e.g., "Output is always valid JSON matching the output schema"
-      - ""    # e.g., "No PII in output"
-      - ""    # e.g., "No causal claims in AI-generated explanations"
 
 regression_policy:
   threshold_drop: ""    # e.g., "Any metric drop > 2% triggers review before release"

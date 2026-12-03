@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli"]
   last_updated: "2026-12-03"
   status: "draft"
-  version: "1.4.4"
+  version: "1.4.5"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "cluster_b2_ai_native_v921"
+    summary: "Add guardrail, harness, and loop to AI_NATIVE_TYPES in validate.py and implement check_ai_native_v921 (Rule 6 ai_config requirement and Rules 33-36) wired into validate() with v921_sev while preserving v9.1.0 and v9.2.0 backward compatibility."
+    breaking: false
   - date: "2026-12-03"
     author: "cluster_b1_analytics_privacy_qa"
     summary: "Implement v9.2.1 schema-version-aware rules 30-32 in validate.py covering component-to-capability analytics_events alignment and pii_safe/pii_fields shape, PII/PHI safety checks, and observability.correlation.join_key plus rollback_trigger signal alignment."
