@@ -1,0 +1,460 @@
+{
+  "schema": "specplane-evidence/v1",
+  "source": "local_run",
+  "sources_present": [
+    "local_run"
+  ],
+  "change_id": "wave_1b_promote_qa",
+  "latest_run_id": "20261203T140640Z_26d5721f",
+  "timestamp": "2026-12-03T14:06:40Z",
+  "spec_revision": "sha256:d3d2158fae1283671389769caf60929394dfa7af01c806faf809aa7160b13dd1",
+  "commit_sha": "538aabab930fe357a438889d12ab4bae135130c3",
+  "local_run_spec_revision": "sha256:d3d2158fae1283671389769caf60929394dfa7af01c806faf809aa7160b13dd1",
+  "local_run_commit_sha": "538aabab930fe357a438889d12ab4bae135130c3",
+  "ok": true,
+  "lifecycle": {
+    "bit": "live",
+    "acceptance": "accepted",
+    "activation": "on",
+    "merged_dark": false,
+    "specs": {
+      "capability.specplane_change_folders": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "capability.specplane_change_ledger": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "capability.specplane_check_sync": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "capability.specplane_init": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "capability.specplane_list_gaps": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "capability.specplane_retrieve": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "capability.specplane_run": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "capability.specplane_validate": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "capability.specplane_viewer": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_check_sync": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_init": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_list_gaps": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_promote": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_retrieve": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_run": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_validate": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_view": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.mcp_stdio": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      }
+    }
+  },
+  "stale": false,
+  "stale_reasons": [],
+  "sensors": [
+    {
+      "sensor_id": "sensor_promote_dry_run_preview",
+      "criterion_id": "criterion.promote_dry_run_preview",
+      "criteria": [
+        "criterion.promote_dry_run_preview"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR2.test_promote_dry_run_preview_and_zero_writes"
+      ],
+      "skips": 0,
+      "duration_ms": 99,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_promote_conflict_and_staleness",
+      "criterion_id": "criterion.promote_conflict_and_staleness",
+      "criteria": [
+        "criterion.promote_conflict_and_staleness"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR2.test_promote_dry_run_detects_open_change_overlap_and_stale_evidence"
+      ],
+      "skips": 0,
+      "duration_ms": 174,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_delta_replace_op",
+      "criterion_id": "criterion.delta_replace_op",
+      "criteria": [
+        "criterion.delta_replace_op"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR2.test_delta_op_replace_in_place_and_missing_target_fails"
+      ],
+      "skips": 0,
+      "duration_ms": 55,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_delta_retire_op",
+      "criterion_id": "criterion.delta_retire_op",
+      "criteria": [
+        "criterion.delta_retire_op"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR2.test_delta_op_retire_with_and_without_successor"
+      ],
+      "skips": 0,
+      "duration_ms": 72,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_merge_governance_policies",
+      "criterion_id": "criterion.merge_governance_policies",
+      "criteria": [
+        "criterion.merge_governance_policies"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR2.test_merge_governance_deferred_and_no_spec_impact"
+      ],
+      "skips": 0,
+      "duration_ms": 1019,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_initkit_gitignore_and_skill_parity",
+      "criterion_id": "criterion.initkit_gitignore_and_skill_parity",
+      "criteria": [
+        "criterion.initkit_gitignore_and_skill_parity"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR2.test_initkit_gitignore_and_implement_skill_parity"
+      ],
+      "skips": 0,
+      "duration_ms": 115,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_lifecycle_meta_validation",
+      "criterion_id": "criterion.lifecycle_meta_validation",
+      "criteria": [
+        "criterion.lifecycle_meta_validation"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR3.test_validate_meta_acceptance_and_activation_enums"
+      ],
+      "skips": 0,
+      "duration_ms": 56,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_lifecycle_cli_surfacing",
+      "criterion_id": "criterion.lifecycle_cli_surfacing",
+      "criteria": [
+        "criterion.lifecycle_cli_surfacing"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR3.test_lifecycle_helpers_and_cli_surfacing_retrieve_history_list_gaps"
+      ],
+      "skips": 0,
+      "duration_ms": 200,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_lifecycle_evidence_mirroring",
+      "criterion_id": "criterion.lifecycle_evidence_mirroring",
+      "criteria": [
+        "criterion.lifecycle_evidence_mirroring"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR3.test_run_record_and_promote_record_mirror_lifecycle_into_evidence_json"
+      ],
+      "skips": 0,
+      "duration_ms": 258,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_viewer_lifecycle_table",
+      "criterion_id": "criterion.viewer_lifecycle_table",
+      "criteria": [
+        "criterion.viewer_lifecycle_table"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR3.test_viewer_3d_lifecycle_table_merged_dark_and_local_invariants"
+      ],
+      "skips": 0,
+      "duration_ms": 59,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_staleness_surfacing",
+      "criterion_id": "criterion.staleness_surfacing",
+      "criteria": [
+        "criterion.staleness_surfacing"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR3.test_check_sync_and_list_gaps_surface_stale_evidence"
+      ],
+      "skips": 0,
+      "duration_ms": 314,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_retired_section_touched_ids",
+      "criterion_id": "criterion.retired_section_touched_ids",
+      "criteria": [
+        "criterion.retired_section_touched_ids"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR3.test_retired_section_touched_ids_staleness_promote_lifecycle_and_history"
+      ],
+      "skips": 0,
+      "duration_ms": 254,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_structured_criteria_sensor_hints",
+      "criterion_id": "criterion.structured_criteria_sensor_hints",
+      "criteria": [
+        "criterion.structured_criteria_sensor_hints"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR4.test_validate_and_parse_test_type_execution_mode_automated_and_manual"
+      ],
+      "skips": 0,
+      "duration_ms": 99,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_human_qa_checklist_signoff",
+      "criterion_id": "criterion.human_qa_checklist_signoff",
+      "criteria": [
+        "criterion.human_qa_checklist_signoff"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR4.test_checklist_projection_omits_diagnostics_and_sign_off_updates_evidence"
+      ],
+      "skips": 0,
+      "duration_ms": 343,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_qa_criteria_read_contract",
+      "criterion_id": "criterion.qa_criteria_read_contract",
+      "criteria": [
+        "criterion.qa_criteria_read_contract"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR4.test_criteria_cli_and_mcp_get_acceptance_criteria_merged_view"
+      ],
+      "skips": 0,
+      "duration_ms": 139,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_qa_evidence_writeback_contract",
+      "criterion_id": "criterion.qa_evidence_writeback_contract",
+      "criteria": [
+        "criterion.qa_evidence_writeback_contract"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR4.test_record_evidence_cli_and_mcp_audit_distinction_from_local_run"
+      ],
+      "skips": 0,
+      "duration_ms": 223,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_qa_r4_regressions",
+      "criterion_id": "criterion.qa_r4_regressions",
+      "criteria": [
+        "criterion.qa_r4_regressions"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave_1b.TestWave1BR4.test_r4_qa_regressions_failure_masking_lifecycle_staleness_and_validation"
+      ],
+      "skips": 0,
+      "duration_ms": 699,
+      "failure_detail": ""
+    }
+  ]
+}

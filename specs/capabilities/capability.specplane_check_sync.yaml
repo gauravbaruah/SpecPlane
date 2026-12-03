@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "check_sync"]
-  last_updated: "2026-11-02"
+  last_updated: "2026-12-03"
   status: "planned"
-  version: "1.9.2"
+  version: "1.9.3"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "wave_1b_promote_qa"
+    summary: "Honor auditable deferred and no_spec_impact merge governance in ci_gate and surface committed evidence.json staleness directly in check_sync output."
+    breaking: false
   - date: "2026-11-02"
     author: "evidence_contract"
     summary: "check_sync --change enforces criteria-to-check linkage and visibility of missing bindings or missing evidence records. Empty runnable checks cannot be reported as behavioral verification."
@@ -90,6 +94,7 @@ responsibilities:
   - "check_sync --change fails when that change declares a sensor with no run.unittest, run.argv, or test:. The line names the sensor and the bind to add. It does not execute the English. A change with no sensors stays a coverage check. Default check_sync without --change does not fail for unbound sentences elsewhere."
   - "resolve_change is OPEN, PROMOTED, MIXED, or MISSING. PARTIAL is an archived packet whose live specs do not match it. --change works on OPEN or PROMOTED. Default coverage also accepts a promoted packet whose archive path is in this changed-set. MIXED and PARTIAL fail. Old archives not in the diff do not cover. Do not treat a promoted HEAD as uncovered."
   - "check_sync --change enforces criteria-to-check linkage and visibility of missing bindings or missing evidence records. Empty runnable checks cannot be reported as behavioral verification."
+  - "Honor auditable deferred and no_spec_impact merge governance in ci_gate and surface committed evidence.json staleness directly in check_sync output."
 
 flows:
   - "After implement: check_sync --change <slug> --changed-ids against live + that open delta"

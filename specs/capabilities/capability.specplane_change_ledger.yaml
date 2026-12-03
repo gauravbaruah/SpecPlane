@@ -6,11 +6,15 @@ meta:
   tags: ["kernel", "history", "retrieve", "ledger"]
   last_updated: "2026-12-03"
   status: "planned"
-  version: "1.0.1"
+  version: "1.0.2"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "wave_1b_promote_qa"
+    summary: "Surface 3-dimension lifecycle state (bit, acceptance, activation) in history and audit outputs."
+    breaking: false
   - date: "2026-12-03"
     author: "honest_kernel_v2"
     summary: "Preserve explicit terminal outcomes (promoted, failed, rejected, superseded, deferred) and mark mtime-inferred opened dates explicitly."
@@ -27,6 +31,7 @@ responsibilities:
   - "Surface incomplete historical metadata as unknown or warnings instead of inventing details."
   - "Support queries by spec id so agents can recover relevant historical context quickly."
   - "Preserve explicit terminal outcomes (promoted, failed, rejected, superseded, deferred) and mark mtime-inferred opened dates explicitly."
+  - "Surface 3-dimension lifecycle state (bit, acceptance, activation) in history and audit outputs."
 
 flows:
   - "specplane history --spec-id <id> --spec-root specs"

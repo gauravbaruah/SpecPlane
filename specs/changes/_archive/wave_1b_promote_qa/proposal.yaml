@@ -1,6 +1,6 @@
 id: "wave_1b_promote_qa"
 kind: "evolve"
-status: "in-flight"
+status: "promoted"
 opened: "2026-12-03"
 evidence_contract: "required"
 promise_ids:

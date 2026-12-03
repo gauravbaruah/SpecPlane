@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "list_gaps"]
   last_updated: "2026-12-03"
   status: "draft"
-  version: "1.1.1"
+  version: "1.1.2"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "wave_1b_promote_qa"
+    summary: "Include acceptance/activation lifecycle status and check_evidence_staleness warnings in list_gaps output."
+    breaking: false
   - date: "2026-12-03"
     author: "honest_kernel_v2"
     summary: "Treat all non-terminal change statuses as open and aggregate sensor_breakdown across open changes."

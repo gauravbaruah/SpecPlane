@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "viewer"]
-  last_updated: "2026-10-05"
+  last_updated: "2026-12-03"
   status: "planned"
-  version: "1.5.0"
+  version: "1.5.1"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "wave_1b_promote_qa"
+    summary: "Render a local 3-dimension lifecycle table (Dimension | Value | Meaning covering bit, acceptance, activation) highlighting merged-dark states in specplane view."
+    breaking: false
   - date: "2026-10-05"
     author: "viewer_stills"
     summary: "README Try it, docs/try.md, and the tiny-saas example README show stills of Blast for capability.authentication and the open add_dunning change. specplane view is unchanged."
@@ -45,6 +49,7 @@ responsibilities:
   - "The Changes tab lists in-flight folders and archived folders separately. Archived folders are not open work."
   - "Activity counts the project the viewer was opened in, on this machine, for the last 30 days. Events with no project attribution are omitted. Each command says what it does, what it checks, and how that helps. A ? on OK says what an exit of 0 means. A ? on a nonzero count says what that exit means. A missing caller label is shown as unattributed, not as a failed check. Copy summary copies the counts, not the hover text. Nothing is posted. After that project's oldest attributed event is at least 7 days old, the page links https://github.com/gauravbaruah/SpecPlane/issues/new and asks the person to paste the summary. After 2 days it links https://github.com/gauravbaruah/SpecPlane and asks for a star. The page shows no email address."
   - "Read Blast from impact distance and from the five perspectives on that same drawing"
+  - "Render a local 3-dimension lifecycle table (Dimension | Value | Meaning covering bit, acceptance, activation) highlighting merged-dark states in specplane view."
 
 flows:
   - "specplane view generates into .specplane/view/ and serves 127.0.0.1"

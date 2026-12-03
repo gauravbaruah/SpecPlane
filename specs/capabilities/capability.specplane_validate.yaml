@@ -6,11 +6,15 @@ meta:
   tags: ["kernel", "cli", "validate"]
   last_updated: "2026-12-03"
   status: "planned"
-  version: "1.2.1"
+  version: "1.2.2"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "wave_1b_promote_qa"
+    summary: "Validate replace/retire delta operations, deferred and no_spec_impact merge governance fields, and optional 3-dimension lifecycle enums (acceptance, activation) and sensor hints (test_type, execution_mode)."
+    breaking: false
   - date: "2026-12-03"
     author: "honest_kernel_v2"
     summary: "Validate open change packets alongside live specs, detect duplicate spec IDs and nested spec roots, and enforce tiered exit codes with --strict."
@@ -40,6 +44,7 @@ responsibilities:
   - "A capability flow item is a non-empty string or a mapping with a non-empty id. goal stays optional. String items stay valid."
   - "An error line names the count and says to fix the errors and validate again. Zero errors still print no line."
   - "Validate open change packets alongside live specs, detect duplicate spec IDs and nested spec roots, and enforce tiered exit codes with --strict."
+  - "Validate replace/retire delta operations, deferred and no_spec_impact merge governance fields, and optional 3-dimension lifecycle enums (acceptance, activation) and sensor hints (test_type, execution_mode)."
 
 flows:
   - "Point at a spec root and report errors/warnings"
