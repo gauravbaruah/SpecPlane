@@ -1,0 +1,20 @@
+meta:
+  id: capability.tenant_isolation
+  level: capability
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Isolate tenant data and token scopes
+responsibilities:
+- Isolate tenant data and token scopes
+constraints:
+  data_classification: internal
+realized_by:
+  containers:
+  - container.api_gateway
+  components:
+  - component.token_issuer
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

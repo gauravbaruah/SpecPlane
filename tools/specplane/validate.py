@@ -179,6 +179,531 @@ def index_by_id(docs: list[SpecDoc]) -> dict[str, SpecDoc]:
     return {doc.spec_id: doc for doc in docs if doc.spec_id}
 
 
+def check_duplicate_ids_and_roots(
+    docs: list[SpecDoc], spec_root: Path, report: Report
+) -> None:
+    seen: dict[str, Path] = {}
+    for doc in docs:
+        if not doc.spec_id:
+            continue
+        prev = seen.get(doc.spec_id)
+        if prev is not None:
+            report.findings.append(
+                Finding(
+                    "error",
+                    "duplicate-id",
+                    doc.path,
+                    f"duplicate spec id '{doc.spec_id}' (already defined at {prev})",
+                )
+            )
+        else:
+            seen[doc.spec_id] = doc.path
+
+    # Detect nested/duplicate spec roots inside spec_root (excluding changes/).
+    spec_subdirs = {"capabilities", "foundations", "containers", "components"}
+    resolved_root = spec_root.resolve()
+    for candidate in sorted(spec_root.rglob("*")):
+        if not candidate.is_dir() or candidate.name.startswith("."):
+            continue
+        try:
+            rel = candidate.resolve().relative_to(resolved_root)
+        except ValueError:
+            continue
+        if "changes" in rel.parts:
+            continue
+        if candidate.name == "specs":
+            has_specs = any(candidate.glob("*.yaml")) or any(
+                (candidate / sub).is_dir() for sub in spec_subdirs
+            )
+            if has_specs:
+                report.findings.append(
+                    Finding(
+                        "error",
+                        "duplicate-root",
+                        candidate,
+                        f"nested duplicate spec root found inside {spec_root}",
+                    )
+                )
+        elif (candidate / "specplane.config.json").is_file():
+            report.findings.append(
+                Finding(
+                    "error",
+                    "duplicate-root",
+                    candidate / "specplane.config.json",
+                    f"nested specplane.config.json indicates a duplicate spec root inside {spec_root}",
+                )
+            )
+
+
+def _extract_delta_ids(items: Any) -> list[str]:
+    out: list[str] = []
+    if not isinstance(items, list):
+        return out
+    for item in items:
+        if isinstance(item, str) and item.strip():
+            out.append(item.strip())
+        elif isinstance(item, dict):
+            raw = str(item.get("id") or "").strip()
+            if raw:
+                out.append(raw)
+    return out
+
+
+def _is_sensor_bound(row: dict[str, Any]) -> bool:
+    if isinstance(row.get("test"), str) and row["test"].strip():
+        return True
+    run = row.get("run")
+    if isinstance(run, dict):
+        argv = run.get("argv")
+        if isinstance(argv, list) and len(argv) > 0 and all(isinstance(p, str) for p in argv):
+            return True
+        for key in ("unittest", "test"):
+            val = run.get(key)
+            if isinstance(val, str) and val.strip():
+                return True
+    return False
+
+
+def validate_open_changes(
+    spec_root: Path, by_id: dict[str, SpecDoc], report: Report
+) -> None:
+    changes_root = spec_root / "changes"
+    if not changes_root.is_dir():
+        return
+
+    for folder in sorted(
+        p for p in changes_root.iterdir() if p.is_dir() and not p.name.startswith(".")
+    ):
+        if folder.name == "_archive":
+            continue
+
+        proposal_path = folder / "proposal.yaml"
+        delta_path = folder / "delta.yaml"
+        success_path = folder / "success.yaml"
+
+        proposal: dict[str, Any] = {}
+        delta: dict[str, Any] = {}
+        success: dict[str, Any] = {}
+        added_ids: set[str] = set()
+
+        # 1. proposal.yaml
+        if not proposal_path.is_file():
+            report.findings.append(
+                Finding(
+                    "error",
+                    "change-schema",
+                    folder,
+                    "open change packet is missing required proposal.yaml",
+                )
+            )
+        else:
+            parse_ok = True
+            try:
+                loaded = yaml.safe_load(proposal_path.read_text(encoding="utf-8"))
+            except yaml.YAMLError as exc:
+                report.findings.append(
+                    Finding("error", "change-yaml", proposal_path, f"parse error: {exc}")
+                )
+                loaded = None
+                parse_ok = False
+            if parse_ok and not isinstance(loaded, dict):
+                report.findings.append(
+                    Finding(
+                        "error",
+                        "change-schema",
+                        proposal_path,
+                        "proposal.yaml must be a mapping",
+                    )
+                )
+            elif isinstance(loaded, dict):
+                proposal = loaded
+                if "id" in proposal and not isinstance(proposal["id"], str):
+                    report.findings.append(
+                        Finding(
+                            "error",
+                            "change-schema",
+                            proposal_path,
+                            "proposal.yaml 'id' must be a string",
+                        )
+                    )
+                if "promise_ids" in proposal and proposal["promise_ids"] is not None:
+                    if not isinstance(proposal["promise_ids"], list) or not all(
+                        isinstance(p, str) for p in proposal["promise_ids"]
+                    ):
+                        report.findings.append(
+                            Finding(
+                                "error",
+                                "change-schema",
+                                proposal_path,
+                                "proposal.yaml 'promise_ids' must be a list of strings",
+                            )
+                        )
+                if not str(proposal.get("why") or "").strip():
+                    report.findings.append(
+                        Finding(
+                            "warning",
+                            "change-draft",
+                            proposal_path,
+                            "open change proposal.yaml is missing 'why'",
+                        )
+                    )
+                if not str(proposal.get("opened") or "").strip():
+                    report.findings.append(
+                        Finding(
+                            "warning",
+                            "change-draft",
+                            proposal_path,
+                            "open change proposal.yaml is missing 'opened' date",
+                        )
+                    )
+                if not as_str_list(proposal.get("promise_ids")):
+                    report.findings.append(
+                        Finding(
+                            "warning",
+                            "change-draft",
+                            proposal_path,
+                            "open change proposal.yaml has no promise_ids",
+                        )
+                    )
+
+        # 2. delta.yaml
+        if not delta_path.is_file():
+            report.findings.append(
+                Finding(
+                    "warning",
+                    "change-draft",
+                    folder,
+                    "open change packet is missing delta.yaml",
+                )
+            )
+        else:
+            parse_ok = True
+            try:
+                loaded = yaml.safe_load(delta_path.read_text(encoding="utf-8"))
+            except yaml.YAMLError as exc:
+                report.findings.append(
+                    Finding("error", "change-yaml", delta_path, f"parse error: {exc}")
+                )
+                loaded = None
+                parse_ok = False
+            if parse_ok and not isinstance(loaded, dict):
+                report.findings.append(
+                    Finding(
+                        "error",
+                        "change-schema",
+                        delta_path,
+                        "delta.yaml must be a mapping",
+                    )
+                )
+            elif isinstance(loaded, dict):
+                delta = loaded
+                for key in ("ADDED", "MODIFIED", "REMOVED", "RENAMED"):
+                    val = delta.get(key)
+                    if val is not None and not isinstance(val, list):
+                        report.findings.append(
+                            Finding(
+                                "error",
+                                "change-schema",
+                                delta_path,
+                                f"delta.yaml '{key}' must be a list",
+                            )
+                        )
+                added_ids.update(_extract_delta_ids(delta.get("ADDED")))
+                renamed_targets = delta.get("RENAMED")
+                if isinstance(renamed_targets, list):
+                    for item in renamed_targets:
+                        if isinstance(item, dict):
+                            to_id = str(item.get("to") or "").strip()
+                            if to_id:
+                                added_ids.add(to_id)
+                            from_id = str(item.get("from") or "").strip()
+                            if from_id and from_id not in by_id:
+                                report.findings.append(
+                                    Finding(
+                                        "error",
+                                        "change-ref",
+                                        delta_path,
+                                        f"delta.yaml RENAMED 'from' references unknown live spec '{from_id}'",
+                                    )
+                                )
+                for section in ("MODIFIED", "REMOVED"):
+                    raw_items = delta.get(section)
+                    if not isinstance(raw_items, list):
+                        continue
+                    for idx, item in enumerate(raw_items):
+                        if isinstance(item, dict):
+                            ref_id = str(item.get("id") or "").strip()
+                            if not ref_id:
+                                report.findings.append(
+                                    Finding(
+                                        "error",
+                                        "change-schema",
+                                        delta_path,
+                                        f"delta.yaml {section}[{idx}] requires a non-empty 'id'",
+                                    )
+                                )
+                                continue
+                        elif isinstance(item, str):
+                            ref_id = item.strip()
+                        else:
+                            report.findings.append(
+                                Finding(
+                                    "error",
+                                    "change-schema",
+                                    delta_path,
+                                    f"delta.yaml {section}[{idx}] must be a string or mapping",
+                                )
+                            )
+                            continue
+                        if ref_id and ref_id not in by_id:
+                            report.findings.append(
+                                Finding(
+                                    "error",
+                                    "change-ref",
+                                    delta_path,
+                                    f"delta.yaml {section} references unknown live spec '{ref_id}'",
+                                )
+                            )
+
+        # Validate proposal.promise_ids now that delta ADDED ids are known
+        if isinstance(proposal.get("promise_ids"), list):
+            for pid in proposal["promise_ids"]:
+                if isinstance(pid, str) and pid.strip():
+                    clean_pid = pid.strip()
+                    if clean_pid not in by_id and clean_pid not in added_ids:
+                        report.findings.append(
+                            Finding(
+                                "error",
+                                "change-ref",
+                                proposal_path,
+                                f"proposal.yaml promise_ids references unknown spec '{clean_pid}'",
+                            )
+                        )
+
+        # 3. success.yaml
+        if not success_path.is_file():
+            report.findings.append(
+                Finding(
+                    "warning",
+                    "change-draft",
+                    folder,
+                    "open change packet is missing success.yaml",
+                )
+            )
+        else:
+            parse_ok = True
+            try:
+                loaded = yaml.safe_load(success_path.read_text(encoding="utf-8"))
+            except yaml.YAMLError as exc:
+                report.findings.append(
+                    Finding("error", "change-yaml", success_path, f"parse error: {exc}")
+                )
+                loaded = None
+                parse_ok = False
+            if parse_ok and not isinstance(loaded, dict):
+                report.findings.append(
+                    Finding(
+                        "error",
+                        "change-schema",
+                        success_path,
+                        "success.yaml must be a mapping",
+                    )
+                )
+            elif isinstance(loaded, dict):
+                success = loaded
+                criteria_ids: set[str] = set()
+                criteria_checks: list[tuple[str, str]] = []
+                raw_criteria = success.get("criteria")
+                if raw_criteria is not None:
+                    if not isinstance(raw_criteria, list):
+                        report.findings.append(
+                            Finding(
+                                "error",
+                                "change-schema",
+                                success_path,
+                                "success.yaml 'criteria' must be a list",
+                            )
+                        )
+                    else:
+                        for idx, crit in enumerate(raw_criteria):
+                            if not isinstance(crit, dict):
+                                report.findings.append(
+                                    Finding(
+                                        "error",
+                                        "change-schema",
+                                        success_path,
+                                        f"success.yaml criteria[{idx}] must be a mapping",
+                                    )
+                                )
+                                continue
+                            cid = str(crit.get("id") or "").strip()
+                            if not cid:
+                                report.findings.append(
+                                    Finding(
+                                        "error",
+                                        "change-schema",
+                                        success_path,
+                                        f"success.yaml criteria[{idx}] requires a non-empty 'id'",
+                                    )
+                                )
+                            elif cid in criteria_ids:
+                                report.findings.append(
+                                    Finding(
+                                        "error",
+                                        "change-schema",
+                                        success_path,
+                                        f"duplicate criterion id '{cid}' in success.yaml",
+                                    )
+                                )
+                            else:
+                                criteria_ids.add(cid)
+                            promise = str(crit.get("promise") or "").strip()
+                            if promise and promise not in by_id and promise not in added_ids:
+                                report.findings.append(
+                                    Finding(
+                                        "error",
+                                        "change-ref",
+                                        success_path,
+                                        f"criterion '{cid or idx}' references unknown promise '{promise}'",
+                                    )
+                                )
+                            for chk in as_str_list(crit.get("checks")):
+                                criteria_checks.append((cid or f"criteria[{idx}]", chk))
+
+                sensor_ids: set[str] = set()
+                raw_sensors = success.get("sensors")
+                if raw_sensors is None:
+                    report.findings.append(
+                        Finding(
+                            "warning",
+                            "change-draft",
+                            success_path,
+                            "success.yaml has no 'sensors' list",
+                        )
+                    )
+                elif not isinstance(raw_sensors, list):
+                    report.findings.append(
+                        Finding(
+                            "error",
+                            "change-schema",
+                            success_path,
+                            "success.yaml 'sensors' must be a list",
+                        )
+                    )
+                else:
+                    if not raw_sensors:
+                        report.findings.append(
+                            Finding(
+                                "warning",
+                                "change-draft",
+                                success_path,
+                                "success.yaml 'sensors' list is empty",
+                            )
+                        )
+                    for idx, sensor in enumerate(raw_sensors):
+                        if not isinstance(sensor, dict):
+                            report.findings.append(
+                                Finding(
+                                    "error",
+                                    "change-schema",
+                                    success_path,
+                                    f"success.yaml sensors[{idx}] must be a mapping",
+                                )
+                            )
+                            continue
+                        sid = str(sensor.get("id") or "").strip()
+                        if sid:
+                            if sid in sensor_ids:
+                                report.findings.append(
+                                    Finding(
+                                        "error",
+                                        "change-schema",
+                                        success_path,
+                                        f"duplicate sensor id '{sid}' in success.yaml",
+                                    )
+                                )
+                            sensor_ids.add(sid)
+                        promise = str(sensor.get("promise") or "").strip()
+                        if promise and promise not in by_id and promise not in added_ids:
+                            report.findings.append(
+                                Finding(
+                                    "error",
+                                    "change-ref",
+                                    success_path,
+                                    f"sensor '{sid or idx}' references unknown promise '{promise}'",
+                                )
+                            )
+                        if "run" in sensor and sensor["run"] is not None:
+                            run_cfg = sensor["run"]
+                            if not isinstance(run_cfg, dict):
+                                report.findings.append(
+                                    Finding(
+                                        "error",
+                                        "change-schema",
+                                        success_path,
+                                        f"sensor '{sid or idx}' run must be a mapping",
+                                    )
+                                )
+                            else:
+                                if "argv" in run_cfg:
+                                    argv = run_cfg["argv"]
+                                    if not (
+                                        isinstance(argv, list)
+                                        and len(argv) > 0
+                                        and all(isinstance(p, str) for p in argv)
+                                    ):
+                                        report.findings.append(
+                                            Finding(
+                                                "error",
+                                                "change-schema",
+                                                success_path,
+                                                f"sensor '{sid or idx}' run.argv must be a non-empty list of strings",
+                                            )
+                                        )
+                                for ukey in ("unittest", "test"):
+                                    if ukey in run_cfg and run_cfg[ukey] is not None:
+                                        if not isinstance(run_cfg[ukey], str) or not run_cfg[ukey].strip():
+                                            report.findings.append(
+                                                Finding(
+                                                    "error",
+                                                    "change-schema",
+                                                    success_path,
+                                                    f"sensor '{sid or idx}' run.{ukey} must be a non-empty string",
+                                                )
+                                            )
+                        for linked_cid in as_str_list(sensor.get("criteria")):
+                            if linked_cid not in criteria_ids:
+                                report.findings.append(
+                                    Finding(
+                                        "error",
+                                        "change-ref",
+                                        success_path,
+                                        f"sensor '{sid or idx}' references unknown criterion '{linked_cid}'",
+                                    )
+                                )
+                        method = str(sensor.get("method") or "").strip().lower()
+                        if not method.startswith("manual") and not _is_sensor_bound(sensor):
+                            report.findings.append(
+                                Finding(
+                                    "warning",
+                                    "change-draft",
+                                    success_path,
+                                    f"sensor '{sid or idx}' is unbound (no run.unittest or run.argv)",
+                                )
+                            )
+
+                for crit_id, chk_id in criteria_checks:
+                    if chk_id not in sensor_ids:
+                        report.findings.append(
+                            Finding(
+                                "error",
+                                "change-ref",
+                                success_path,
+                                f"criterion '{crit_id}' references unknown sensor '{chk_id}'",
+                            )
+                        )
+
+
 def check_meta_and_layout(doc: SpecDoc, spec_root: Path, report: Report) -> None:
     if not doc.spec_id:
         report.findings.append(Finding("error", "1", doc.path, "meta.id is required"))
@@ -688,6 +1213,7 @@ def validate(spec_root: Path) -> Report:
     docs, load_findings = load_specs(spec_root)
     report.findings.extend(load_findings)
     report.file_count = len(docs)
+    check_duplicate_ids_and_roots(docs, spec_root, report)
     by_id = index_by_id(docs)
 
     for doc in docs:
@@ -700,6 +1226,7 @@ def validate(spec_root: Path) -> Report:
     check_bidirectional(docs, by_id, report)
     check_classification(docs, by_id, report)
     check_analytics(docs, by_id, report)
+    validate_open_changes(spec_root, by_id, report)
     return report
 
 
@@ -724,7 +1251,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Directory to search for specplane.config.json",
     )
     parser.add_argument(
+        "--strict",
         "--strict-warnings",
+        dest="strict_warnings",
         action="store_true",
         help="Treat warnings as errors",
     )

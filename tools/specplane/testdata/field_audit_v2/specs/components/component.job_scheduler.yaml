@@ -1,0 +1,25 @@
+meta:
+  id: component.job_scheduler
+  level: component
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Enqueues scheduled workspace tasks
+  type: service
+implements:
+- capability.task_dispatch
+uses:
+- foundation.error_contract
+implementation:
+  dependencies:
+    internal:
+    - component.queue_consumer
+    external: []
+  depended_on_by:
+    components: []
+  security:
+    data_classification: internal
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

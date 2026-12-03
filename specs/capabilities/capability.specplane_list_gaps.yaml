@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "mcp", "list_gaps"]
-  last_updated: "2026-09-24"
+  last_updated: "2026-12-03"
   status: "planned"
-  version: "1.2.0"
+  version: "1.2.1"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "honest_kernel_v2"
+    summary: "Include proposed and all non-terminal packet states in open_changes and report sensor_breakdown (bound, manual, unexecuted, failed)."
+    breaking: false
   - date: "2026-09-24"
     author: "kernel-slice"
     summary: "Advisory bucket inferred_unpromoted. Exit stays 0."
@@ -35,6 +39,7 @@ responsibilities:
   - "List open changes that have no success sensor (must: line)"
   - "List inferred ids that have not been promoted"
   - "Advisory only — not a fail-closed checker and not an LLM coverage essay"
+  - "Include proposed and all non-terminal packet states in open_changes and report sensor_breakdown (bound, manual, unexecuted, failed)."
 
 flows:
   - "specplane list_gaps --spec-root specs"

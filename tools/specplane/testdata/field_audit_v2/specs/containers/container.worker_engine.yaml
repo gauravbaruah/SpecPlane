@@ -1,0 +1,23 @@
+meta:
+  id: container.worker_engine
+  level: container
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Background job execution and webhook delivery worker
+  type: container
+implements:
+- capability.task_dispatch
+- capability.webhook_delivery
+container_architecture:
+  type: agentic_backend
+  technology_stack:
+  - python
+  deployment_unit: worker_engine
+  data_stores: []
+  communication:
+  - https
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

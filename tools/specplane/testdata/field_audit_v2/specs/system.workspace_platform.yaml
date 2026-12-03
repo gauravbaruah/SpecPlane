@@ -1,0 +1,37 @@
+meta:
+  id: system.workspace_platform
+  level: system
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Multi-agent workspace automation platform
+  type: system
+system_context:
+  actors:
+  - workspace_user
+  - automation_agent
+  external_systems:
+  - webhook_endpoint
+  system_boundaries:
+  - workspace_api_boundary
+  capabilities:
+  - capability.user_auth
+  - capability.task_dispatch
+  - capability.billing_sync
+  - capability.audit_export
+  - capability.webhook_delivery
+  - capability.rate_limiting
+  - capability.tenant_isolation
+  - capability.alert_routing
+relationships:
+  contains:
+  - container.api_gateway
+  - container.worker_engine
+  - container.web_console
+  - container.billing_service
+  integrates_with:
+  - webhook_endpoint
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

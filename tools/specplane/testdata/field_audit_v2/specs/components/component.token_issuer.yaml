@@ -1,0 +1,26 @@
+meta:
+  id: component.token_issuer
+  level: component
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Mints and verifies tenant-scoped tokens
+  type: service
+implements:
+- capability.user_auth
+- capability.tenant_isolation
+uses:
+- foundation.auth_policy
+implementation:
+  dependencies:
+    internal: []
+    external: []
+  depended_on_by:
+    components:
+    - component.auth_handler
+  security:
+    data_classification: internal
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

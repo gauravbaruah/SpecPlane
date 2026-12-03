@@ -1,0 +1,10 @@
+change_id: change_active_sync
+kind: evolve
+ADDED: []
+MODIFIED:
+- id: capability.billing_sync
+  summary: Require idempotency key on sync
+- id: component.invoice_builder
+  summary: Deduplicate invoice batches
+REMOVED: []
+RENAMED: []

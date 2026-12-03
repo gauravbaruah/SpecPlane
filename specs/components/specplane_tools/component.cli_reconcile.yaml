@@ -6,13 +6,17 @@ meta:
   domain: "infrastructure"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "reconcile"]
-  last_updated: "2026-09-24"
+  last_updated: "2026-12-03"
   status: "draft"
-  version: "1.0.0"
+  version: "1.0.1"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "honest_kernel_v2"
+    summary: "Compute and print mapped_components X/Y, warn loudly on 0/Y, add --strict flag, and return exit 1 on missing declared paths or strict failure."
+    breaking: false
   - date: "2026-09-24"
     author: "kernel-slice"
     summary: "CLI reconcile. Optional realization.paths. Does not parse source or write paths. Not an MCP tool."

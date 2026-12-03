@@ -1,0 +1,23 @@
+meta:
+  id: container.web_console
+  level: container
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Operator web console for audit exports and alert routing
+  type: container
+implements:
+- capability.audit_export
+- capability.alert_routing
+container_architecture:
+  type: agentic_backend
+  technology_stack:
+  - python
+  deployment_unit: web_console
+  data_stores: []
+  communication:
+  - https
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

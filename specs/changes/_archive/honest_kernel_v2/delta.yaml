@@ -1,0 +1,34 @@
+change_id: "honest_kernel_v2"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_validate
+    summary: Validate open change packets alongside live specs, detect duplicate spec IDs and nested spec roots, and enforce tiered exit codes with --strict.
+  - id: component.cli_validate
+    summary: Implement open change validation, duplicate ID/root checks, and --strict alias for --strict-warnings.
+  - id: capability.specplane_reconcile
+    summary: Always report mapped_components X/Y, emit a loud advisory warning on 0/Y mapped components, and exit 1 on missing declared paths or --strict.
+  - id: component.cli_reconcile
+    summary: Compute and print mapped_components X/Y, warn loudly on 0/Y, add --strict flag, and return exit 1 on missing declared paths or strict failure.
+  - id: capability.specplane_list_gaps
+    summary: Include proposed and all non-terminal packet states in open_changes and report sensor_breakdown (bound, manual, unexecuted, failed).
+  - id: component.cli_list_gaps
+    summary: Treat all non-terminal change statuses as open and aggregate sensor_breakdown across open changes.
+  - id: capability.specplane_change_ledger
+    summary: Preserve explicit terminal outcomes (promoted, failed, rejected, superseded, deferred) and mark mtime-inferred opened dates explicitly.
+  - id: capability.specplane_run
+    summary: Support per-sensor timeouts, distinguish timeout and infra_error from assertion failure, write immutable local evidence records, and update committed evidence.json on --record with staleness detection.
+  - id: component.cli_run
+    summary: Add --timeout and --record CLI options, per-sensor timeout_s parsing, structured outcome/error_kind, local .specplane/evidence persistence, and staleness detection.
+  - id: capability.specplane_change_folders
+    summary: Define hybrid evidence persistence with gitignored .specplane/evidence/<slug>/<run_id>.json and optional committed specs/changes/<slug>/evidence.json manifest.
+  - id: capability.specplane_telemetry_share
+    summary: Surface strictly local loop friction signals (retrieve vs promote ratio/lag, top blasted IDs, check_sync failure counts) in usage report with zero identifiers or uploads.
+  - id: foundation.observability_standards
+    summary: Record local blast target_id for local-only friction reporting while omitting identifiers from usage_report and retrieve events.
+  - id: component.cli_view
+    summary: Keep viewer gap projection compatible with sensor_breakdown in list_gaps without modifying view.py.
+  - id: component.mcp_stdio
+    summary: Preserve backward-compatible defaults on run_sensors and list_gaps for MCP callers.
+REMOVED: []
+RENAMED: []

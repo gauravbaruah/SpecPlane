@@ -1,0 +1,24 @@
+meta:
+  id: container.api_gateway
+  level: container
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Public HTTP ingress and authentication gateway
+  type: container
+implements:
+- capability.user_auth
+- capability.rate_limiting
+- capability.tenant_isolation
+container_architecture:
+  type: agentic_backend
+  technology_stack:
+  - python
+  deployment_unit: api_gateway
+  data_stores: []
+  communication:
+  - https
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

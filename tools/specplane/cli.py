@@ -41,6 +41,7 @@ from kernel import (  # noqa: E402
     reconcile,
     run_sensors,
     retrieve,
+    SENSOR_TIMEOUT_S,
     structural_validate,
 )
 from initkit import default_kit_root, init_kit, uninstall_kit  # noqa: E402
@@ -218,6 +219,12 @@ def cmd_reconcile(args: argparse.Namespace) -> int:
     files = paths_for_config_dir(repo, args.config_dir.resolve(), git_changed_files(repo))
     payload = reconcile(kernel, files, repo=repo)
     print(format_reconcile(payload), end="")
+    if payload.get("missing"):
+        return 1
+    if getattr(args, "strict", False) and (
+        not payload.get("ok") or bool(payload.get("mapping_warning"))
+    ):
+        return 1
     return 0
 
 
@@ -249,7 +256,14 @@ def cmd_run(args: argparse.Namespace) -> int:
         return 1
     kernel = load_kernel(spec_root)
     repo = (args.repo or Path.cwd()).resolve()
-    payload = run_sensors(kernel, args.change, repo=repo)
+    timeout = args.timeout if getattr(args, "timeout", None) is not None else SENSOR_TIMEOUT_S
+    payload = run_sensors(
+        kernel,
+        args.change,
+        repo=repo,
+        timeout=timeout,
+        record=bool(getattr(args, "record", False)),
+    )
     print(format_run(payload), end="")
     if payload.get("unknown_change"):
         sys.stderr.write(f"unknown change: {payload['unknown_change']}\n")
@@ -386,7 +400,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_val = sub.add_parser("validate", help="Structural YAML / links / changelog")
     add_root_args(p_val)
-    p_val.add_argument("--strict-warnings", action="store_true")
+    p_val.add_argument(
+        "--strict",
+        "--strict-warnings",
+        dest="strict_warnings",
+        action="store_true",
+        help="Treat warnings as errors",
+    )
     p_val.set_defaults(func=cmd_validate)
 
     p_ret = sub.add_parser("retrieve", help="One live graph, leftovers, open delta")
@@ -440,7 +460,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_rec = sub.add_parser(
         "reconcile",
-        help="Declared realization.paths vs the tree and changed files; advisory",
+        help="Declared realization.paths vs the tree and changed files",
     )
     add_root_args(p_rec)
     p_rec.add_argument(
@@ -448,6 +468,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Git repo whose changed files are compared to declared paths",
+    )
+    p_rec.add_argument(
+        "--strict",
+        action="store_true",
+        help="Exit 1 on unmapped changed files or 0/Y mapped-component warning",
     )
     p_rec.set_defaults(func=cmd_reconcile)
 
@@ -485,6 +510,17 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Working directory for bound checks (default: cwd). Env is inherited.",
+    )
+    p_run.add_argument(
+        "--timeout",
+        type=float,
+        default=None,
+        help="Default per-sensor timeout in seconds (overrides 120s default; per-sensor timeout_s takes precedence)",
+    )
+    p_run.add_argument(
+        "--record",
+        action="store_true",
+        help="Update committed specs/changes/<slug>/evidence.json summary manifest",
     )
     p_run.set_defaults(func=cmd_run)
 
@@ -614,11 +650,16 @@ def main(argv: list[str] | None = None) -> int:
 
     started = time.perf_counter()
     command = "usage"
+    blast_target: str | None = None
     code = 1
     try:
         parser = build_parser()
         args = parser.parse_args(argv)
         command = str(args.command or "usage")
+        if command == "blast":
+            raw_target = str(getattr(args, "spec_id", "") or "").strip()
+            if raw_target:
+                blast_target = raw_target
         if command in {"usage", "telemetry"}:
             subcommand = str(getattr(args, "usage_command", "") or "")
             if subcommand:
@@ -638,7 +679,7 @@ def main(argv: list[str] | None = None) -> int:
         code = 1
         raise
     finally:
-        record_command(command, code, started)
+        record_command(command, code, started, target_id=blast_target)
 
 
 if __name__ == "__main__":
