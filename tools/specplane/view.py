@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 import yaml
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -26,8 +28,7 @@ if str(ROOT) not in sys.path:
 from impact import impact  # noqa: E402
 from kernel import Change, check_sync, lifecycle_summary, list_gaps, load_kernel, retrieve, success_sensors  # noqa: E402
 from telemetry import activity_mtime, activity_summary, project_root, project_token  # noqa: E402
-from validate import as_str_list, dig  # noqa: E402
-from validate import resolve_spec_root  # noqa: E402
+from validate import as_str_list, dig, load_specs, resolve_spec_root  # noqa: E402
 
 def assets_dir() -> Path:
     """Checkout keeps viewer/ beside this file. A wheel keeps it inside the bundled kit."""
@@ -39,6 +40,9 @@ def assets_dir() -> Path:
         return bundled
     raise FileNotFoundError("viewer assets not found next to view.py")
 MERMAID_VERSION = "10.9.3"
+DEFAULT_PORT = 8765
+WATCH_POLL_INTERVAL = 0.25
+WATCH_DEBOUNCE_S = 0.15
 LEVELS = ("system", "capability", "container", "component", "foundation", "change")
 DELTA_KEYS = ("ADDED", "MODIFIED", "REMOVED")
 
@@ -62,18 +66,24 @@ def _read_change_folder(folder: Path) -> Change:
     data: dict[str, Any] = {}
     proposal = folder / "proposal.yaml"
     if proposal.is_file():
-        loaded = yaml.safe_load(proposal.read_text(encoding="utf-8"))
-        if isinstance(loaded, dict):
-            data = loaded
+        try:
+            loaded = yaml.safe_load(proposal.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data = loaded
+        except (yaml.YAMLError, OSError, UnicodeDecodeError):
+            pass
     delta_path = folder / "delta.yaml"
     if delta_path.is_file():
-        delta = yaml.safe_load(delta_path.read_text(encoding="utf-8"))
-        if isinstance(delta, dict):
-            data = {**delta, **data}
+        try:
+            delta = yaml.safe_load(delta_path.read_text(encoding="utf-8"))
+            if isinstance(delta, dict):
+                data = {**delta, **data}
+        except (yaml.YAMLError, OSError, UnicodeDecodeError):
+            pass
     return Change(
         change_id=str(data.get("id") or data.get("change_id") or folder.name),
         kind=str(data.get("kind") or ""),
-        status="archived",
+        status=str(data.get("status") or "archived"),
         promise_ids=as_str_list(data.get("promise_ids")),
         path=folder,
         data=data,
@@ -117,6 +127,7 @@ def _public_change(kernel: Any, change: Change, state: str) -> dict[str, Any]:
         "id": slug,
         "kind": change.kind,
         "state": state,
+        "status": str(change.status or state),
         "why": str(change.data.get("why") or "").strip(),
         "promise_ids": list(change.promise_ids),
         "opened": _opened(change.data.get("opened")),
@@ -133,7 +144,13 @@ def _opened(value: Any) -> str:
     return ""
 
 
-def build_payload(kernel: Any, project_id: str | None = None) -> dict[str, Any]:
+def build_payload(
+    kernel: Any,
+    project_id: str | None = None,
+    *,
+    watch: bool = False,
+    parse_errors: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
     records: dict[str, Any] = {}
     for doc in sorted(kernel.docs, key=lambda item: item.spec_id):
         row = retrieve(kernel, doc.spec_id)
@@ -170,10 +187,12 @@ def build_payload(kernel: Any, project_id: str | None = None) -> dict[str, Any]:
         "gaps": list_gaps(kernel),
         "impacts": impacts,
         "payload_gaps": PAYLOAD_GAPS,
+        "parse_errors": list(parse_errors or []),
         "mermaid": MERMAID_VERSION,
         "context": {
             "spec_root": kernel.spec_root.name,
             "branch": _branch(kernel.spec_root),
+            "watch": bool(watch),
         },
         "activity": activity_summary(project_id=project_id) if project_id is not None else activity_summary(),
     }
@@ -350,11 +369,219 @@ def _activation_meaning(value: str) -> str:
     }.get(value, "Runtime activation state")
 
 
+def _mermaid_id(prefix: str, text: str, index: int) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_]", "_", str(text or "").strip())
+    cleaned = re.sub(r"_+", "_", cleaned).strip("_")
+    if not cleaned:
+        cleaned = f"n{index}"
+    return f"{prefix}_{cleaned}_{index}"
+
+
+def _mermaid_label(text: Any) -> str:
+    cleaned = re.sub(r"\s+", " ", str(text or "").strip())
+    return cleaned.replace('"', "'")
+
+
+def _state_id(text: Any, fallback: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_]", "_", str(text or "").strip())
+    cleaned = re.sub(r"_+", "_", cleaned).strip("_")
+    return cleaned or fallback
+
+
+def _authored_diagrams(doc: Any) -> list[dict[str, Any]]:
+    raw = doc.data.get("diagrams")
+    if not isinstance(raw, list):
+        return []
+    diagrams: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        row: dict[str, Any] = {}
+        for key in ("type", "title", "description", "mermaid", "diagram_role"):
+            value = item.get(key)
+            if isinstance(value, str) and value.strip():
+                row[key] = value.strip()
+        if row.get("type") or row.get("mermaid"):
+            diagrams.append(row)
+    return diagrams
+
+
+def _auto_project_flow_diagrams(doc: Any) -> list[dict[str, Any]]:
+    raw_flows = doc.data.get("flows")
+    if not isinstance(raw_flows, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for idx, item in enumerate(raw_flows):
+        if not isinstance(item, dict):
+            continue
+        raw_stages = item.get("stages") or item.get("steps")
+        stages = [
+            _filled(s if isinstance(s, str) else (s.get("name") or s.get("id") if isinstance(s, dict) else ""))
+            for s in (raw_stages if isinstance(raw_stages, list) else [])
+        ]
+        stages = [s for s in stages if s]
+        outcomes = item.get("outcomes") if isinstance(item.get("outcomes"), dict) else {}
+        outcome_items = [
+            (_filled(k), _filled(", ".join(as_str_list(v)) if isinstance(v, list) else v))
+            for k, v in outcomes.items()
+            if _filled(k) and _filled(", ".join(as_str_list(v)) if isinstance(v, list) else v)
+        ]
+        if not stages and not outcome_items:
+            continue
+        flow_id = _filled(item.get("id") or item.get("name") or f"flow_{idx + 1}")
+        goal = _filled(item.get("goal") or item.get("description"))
+        lines = ["flowchart LR"]
+        prev_node = ""
+        if stages:
+            for s_idx, stage in enumerate(stages):
+                node_id = _mermaid_id("S", stage, s_idx)
+                lines.append(f'  {node_id}["{_mermaid_label(stage)}"]')
+                if prev_node:
+                    lines.append(f"  {prev_node} --> {node_id}")
+                prev_node = node_id
+        else:
+            start_id = _mermaid_id("F", flow_id, 0)
+            lines.append(f'  {start_id}["{_mermaid_label(flow_id)}"]')
+            prev_node = start_id
+        for o_idx, (ok_key, ok_val) in enumerate(outcome_items):
+            out_id = _mermaid_id("O", ok_key, o_idx)
+            lines.append(f'  {out_id}(["{_mermaid_label(ok_key + ": " + ok_val)}"])')
+            lines.append(f"  {prev_node} --> {out_id}")
+        row: dict[str, Any] = {
+            "type": "flowchart",
+            "title": f"Flow: {flow_id}",
+            "mermaid": "\n".join(lines),
+            "auto_projected": True,
+            "diagram_role": "flow_projection",
+            "source": "flows",
+        }
+        if goal:
+            row["description"] = goal
+        out.append(row)
+    return out
+
+
+def _auto_project_external_systems_diagram(doc: Any) -> list[dict[str, Any]]:
+    ctx = doc.data.get("system_context")
+    if not isinstance(ctx, dict):
+        return []
+    raw_ext = ctx.get("external_systems")
+    if not isinstance(raw_ext, list) or not raw_ext:
+        return []
+    actors = as_str_list(ctx.get("actors"))
+    lines = ["flowchart LR"]
+    sys_node = _mermaid_id("SYS", doc.spec_id, 0)
+    lines.append(f'  {sys_node}["{_mermaid_label(doc.spec_id)}"]')
+    for a_idx, actor in enumerate(actors):
+        a_node = _mermaid_id("ACT", actor, a_idx)
+        lines.append(f'  {a_node}(["{_mermaid_label(actor)}"])')
+        lines.append(f"  {a_node} --> {sys_node}")
+    added = 0
+    for e_idx, ext in enumerate(raw_ext):
+        if isinstance(ext, str):
+            label = _filled(ext)
+            if not label:
+                continue
+            e_node = _mermaid_id("EXT", label, e_idx)
+            lines.append(f'  {e_node}["{_mermaid_label(label)}"]')
+            lines.append(f"  {sys_node} --> {e_node}")
+            added += 1
+        elif isinstance(ext, dict):
+            ext_name = _filled(ext.get("name") or ext.get("id"))
+            if not ext_name:
+                continue
+            e_node = _mermaid_id("EXT", ext.get("id") or ext_name, e_idx)
+            lines.append(f'  {e_node}["{_mermaid_label(ext_name)}"]')
+            edge_bits = [bit for bit in (_filled(ext.get("owner_component")), _filled(ext.get("failure_mode"))) if bit]
+            if edge_bits:
+                lines.append(f'  {sys_node} -->|"{_mermaid_label(" · ".join(edge_bits))}"| {e_node}')
+            else:
+                lines.append(f"  {sys_node} --> {e_node}")
+            added += 1
+    if not added:
+        return []
+    return [{
+        "type": "flowchart",
+        "title": "System Context & External Systems",
+        "description": "Auto-projected from system_context.external_systems.",
+        "mermaid": "\n".join(lines),
+        "auto_projected": True,
+        "diagram_role": "system_context",
+        "source": "system_context.external_systems",
+    }]
+
+
+def _auto_project_entity_diagrams(doc: Any) -> list[dict[str, Any]]:
+    raw_entities = doc.data.get("entities")
+    if not isinstance(raw_entities, list) or not raw_entities:
+        return []
+    out: list[dict[str, Any]] = []
+    for idx, entity in enumerate(raw_entities):
+        if not isinstance(entity, dict):
+            continue
+        ent_id = _filled(entity.get("id") or entity.get("name") or f"entity_{idx + 1}")
+        ent_name = _filled(entity.get("name") or ent_id)
+        states = as_str_list(entity.get("states"))
+        terminals = set(as_str_list(entity.get("terminal_states")))
+        raw_trans = entity.get("transitions") if isinstance(entity.get("transitions"), list) else []
+        if not states and not raw_trans:
+            continue
+        lines = ["stateDiagram-v2"]
+        if states:
+            first_id = _state_id(states[0], "state_0")
+            lines.append(f"  [*] --> {first_id}")
+        seen_edges: set[tuple[str, str, str]] = set()
+        for t_idx, tr in enumerate(raw_trans):
+            if not isinstance(tr, dict):
+                continue
+            src = _filled(tr.get("from"))
+            dst = _filled(tr.get("to"))
+            if not src or not dst:
+                continue
+            src_id = _state_id(src, f"s_from_{t_idx}")
+            dst_id = _state_id(dst, f"s_to_{t_idx}")
+            trigger = _filled(tr.get("trigger") or tr.get("actor"))
+            key = (src_id, dst_id, trigger)
+            if key in seen_edges:
+                continue
+            seen_edges.add(key)
+            if trigger:
+                lines.append(f"  {src_id} --> {dst_id} : {_mermaid_label(trigger)}")
+            else:
+                lines.append(f"  {src_id} --> {dst_id}")
+        if not raw_trans and len(states) > 1:
+            for s_idx in range(len(states) - 1):
+                a_id = _state_id(states[s_idx], f"s_{s_idx}")
+                b_id = _state_id(states[s_idx + 1], f"s_{s_idx + 1}")
+                lines.append(f"  {a_id} --> {b_id}")
+        for term in sorted(terminals):
+            lines.append(f"  {_state_id(term, 'end_state')} --> [*]")
+        out.append({
+            "type": "state",
+            "title": f"Entity Lifecycle: {ent_name}",
+            "description": f"Auto-projected state lifecycle for {ent_id}.",
+            "mermaid": "\n".join(lines),
+            "auto_projected": True,
+            "diagram_role": "entity_lifecycle",
+            "source": "entities",
+        })
+    return out
+
+
+def _auto_project_diagrams(doc: Any) -> list[dict[str, Any]]:
+    diagrams: list[dict[str, Any]] = []
+    diagrams.extend(_auto_project_external_systems_diagram(doc))
+    diagrams.extend(_auto_project_flow_diagrams(doc))
+    diagrams.extend(_auto_project_entity_diagrams(doc))
+    return diagrams
+
+
 def _record(row: dict[str, Any], doc: Any, kernel: Any) -> dict[str, Any]:
     live = row.get("live") if isinstance(row.get("live"), dict) else None
     declared = row.get("declared") if isinstance(row.get("declared"), dict) else None
     shown = live if live is not None else declared
     lc = lifecycle_summary(doc)
+    meta = doc.meta or {}
     links: list[dict[str, str]] = []
     if shown:
         for spec_id in shown.get("realized_by_components") or []:
@@ -369,8 +596,13 @@ def _record(row: dict[str, Any], doc: Any, kernel: Any) -> dict[str, Any]:
             links.append({"rel": "depends_on", "id": spec_id})
         for spec_id in shown.get("depended_on_by") or []:
             links.append({"rel": "depended_on_by", "id": spec_id})
+    authored = _authored_diagrams(doc)
+    diagrams = authored if authored else _auto_project_diagrams(doc)
     public: dict[str, Any] = {
         "id": row["id"],
+        "name": _filled(meta.get("name")),
+        "type": _filled(meta.get("type")),
+        "tags": as_str_list(meta.get("tags")),
         "bit": row.get("bit") or lc["bit"],
         "acceptance": lc["acceptance"],
         "activation": lc["activation"],
@@ -394,7 +626,7 @@ def _record(row: dict[str, Any], doc: Any, kernel: Any) -> dict[str, Any]:
         "level": (shown or {}).get("level") or _level_name(row["id"]),
         "responsibilities": list((shown or {}).get("responsibilities") or []),
         "links": links,
-        "diagrams": list((shown or {}).get("diagrams") or []),
+        "diagrams": diagrams,
         "path": (shown or {}).get("path") or "",
         "in_flight": [
             {"id": item.get("id"), "kind": item.get("kind") or ""}
@@ -452,7 +684,10 @@ def _viewer_sensors(change: Any) -> list[dict[str, str]]:
     path = change.path / "success.yaml"
     if not path.is_file():
         return []
-    loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+    try:
+        loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (yaml.YAMLError, OSError, UnicodeDecodeError):
+        return []
     if not isinstance(loaded, dict):
         return []
     sensors = loaded.get("sensors") or []
@@ -581,11 +816,15 @@ def write_site(payload: dict[str, Any], out: Path) -> None:
     write_payload(payload, out)
 
 
-def _spec_mtime(spec_root: Path) -> float:
-    latest = spec_root.stat().st_mtime if spec_root.exists() else 0.0
-    if not spec_root.is_dir():
+def _evidence_root(spec_root: Path) -> Path:
+    return spec_root.resolve().parent / ".specplane" / "evidence"
+
+
+def _dir_mtime(root: Path) -> float:
+    latest = root.stat().st_mtime if root.exists() else 0.0
+    if not root.is_dir():
         return latest
-    for path in spec_root.rglob("*"):
+    for path in root.rglob("*"):
         try:
             latest = max(latest, path.stat().st_mtime)
         except OSError:
@@ -593,11 +832,142 @@ def _spec_mtime(spec_root: Path) -> float:
     return latest
 
 
+def _spec_mtime(spec_root: Path) -> float:
+    return _dir_mtime(spec_root)
+
+
 _refresh_lock = threading.Lock()
 
 
 def _payload_sources_mtime(spec_root: Path) -> float:
-    return max(_spec_mtime(spec_root), activity_mtime())
+    ev_root = _evidence_root(spec_root)
+    return max(_spec_mtime(spec_root), _dir_mtime(ev_root), activity_mtime())
+
+
+def _watch_snapshot(spec_root: Path, evidence_root: Path | None = None) -> dict[str, tuple[int, int]]:
+    """Snapshot files under specs/ and .specplane/evidence/ to detect adds, edits, and deletions."""
+    snap: dict[str, tuple[int, int]] = {}
+    roots = [spec_root]
+    ev_root = evidence_root if evidence_root is not None else _evidence_root(spec_root)
+    if ev_root.is_dir():
+        roots.append(ev_root)
+    for base in roots:
+        if not base.is_dir():
+            continue
+        for path in base.rglob("*"):
+            if path.name.startswith("."):
+                continue
+            try:
+                st = path.stat()
+            except OSError:
+                continue
+            if path.is_file():
+                snap[str(path)] = (st.st_mtime_ns, st.st_size)
+    snap["__activity__"] = (int(activity_mtime() * 1_000_000_000), 0)
+    return snap
+
+
+def _rel_display(path: Path, spec_root: Path) -> str:
+    try:
+        return path.resolve().relative_to(spec_root.resolve()).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def _collect_yaml_parse_errors(spec_root: Path) -> list[dict[str, str]]:
+    """Collect YAML syntax errors across live 5C specs and specs/changes/."""
+    errors: list[dict[str, str]] = []
+    seen: set[str] = set()
+
+    _, findings = load_specs(spec_root)
+    for finding in findings:
+        if finding.rule == "yaml":
+            rel = _rel_display(finding.path, spec_root)
+            if rel not in seen:
+                seen.add(rel)
+                errors.append({"file": rel, "message": finding.message})
+
+    changes_dir = spec_root / "changes"
+    if changes_dir.is_dir():
+        for path in sorted(changes_dir.rglob("*.yaml")):
+            if path.name.startswith("."):
+                continue
+            try:
+                yaml.safe_load(path.read_text(encoding="utf-8"))
+            except (yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
+                rel = _rel_display(path, spec_root)
+                if rel not in seen:
+                    seen.add(rel)
+                    errors.append({"file": rel, "message": f"parse error: {exc}"})
+    return errors
+
+
+def _empty_payload(
+    spec_root: Path,
+    project_id: str | None,
+    *,
+    watch: bool,
+    parse_errors: list[dict[str, str]],
+) -> dict[str, Any]:
+    return {
+        "records": {},
+        "changes": [],
+        "gaps": {},
+        "impacts": {},
+        "payload_gaps": PAYLOAD_GAPS,
+        "parse_errors": list(parse_errors),
+        "mermaid": MERMAID_VERSION,
+        "context": {
+            "spec_root": spec_root.name,
+            "branch": _branch(spec_root),
+            "watch": bool(watch),
+        },
+        "activity": activity_summary(project_id=project_id) if project_id is not None else activity_summary(),
+    }
+
+
+def build_payload_safe(
+    spec_root: Path,
+    project_id: str | None = None,
+    *,
+    last_good: dict[str, Any] | None = None,
+    watch: bool = False,
+) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    """Build payload without crashing on mid-save YAML syntax errors.
+
+    Returns (payload, parse_errors). When parse errors occur and last_good is
+    available, preserves last_good data while attaching parse_errors.
+    """
+    parse_errors = _collect_yaml_parse_errors(spec_root)
+    if parse_errors:
+        if last_good is not None:
+            fallback = dict(last_good)
+            fallback["parse_errors"] = parse_errors
+            ctx = dict(fallback.get("context") or {})
+            ctx["watch"] = bool(watch)
+            fallback["context"] = ctx
+            return fallback, parse_errors
+        try:
+            kernel = load_kernel(spec_root)
+            payload = build_payload(kernel, project_id, watch=watch, parse_errors=parse_errors)
+            return payload, parse_errors
+        except Exception:
+            return _empty_payload(spec_root, project_id, watch=watch, parse_errors=parse_errors), parse_errors
+
+    try:
+        kernel = load_kernel(spec_root)
+        payload = build_payload(kernel, project_id, watch=watch, parse_errors=[])
+        return payload, []
+    except Exception as exc:
+        err = [{"file": spec_root.name, "message": f"reload error: {exc}"}]
+        if last_good is not None:
+            fallback = dict(last_good)
+            fallback["parse_errors"] = err
+            ctx = dict(fallback.get("context") or {})
+            ctx["watch"] = bool(watch)
+            fallback["context"] = ctx
+            return fallback, err
+        return _empty_payload(spec_root, project_id, watch=watch, parse_errors=err), err
 
 
 def current_project_id(start: Path) -> str:
@@ -605,42 +975,261 @@ def current_project_id(start: Path) -> str:
     return token or ""
 
 
-def refresh_payload(spec_root: Path, out: Path, project_id: str | None = None) -> bool:
-    """Rewrite payload.js when the spec root or the local event log is newer."""
+def refresh_payload(
+    spec_root: Path,
+    out: Path,
+    project_id: str | None = None,
+    *,
+    watch: bool = False,
+    last_good: dict[str, Any] | None = None,
+) -> bool:
+    """Rewrite payload.js when the spec root, evidence, or local event log is newer."""
     payload_path = out / "payload.js"
     if payload_path.is_file() and _payload_sources_mtime(spec_root) <= payload_path.stat().st_mtime:
         return False
     with _refresh_lock:
         if payload_path.is_file() and _payload_sources_mtime(spec_root) <= payload_path.stat().st_mtime:
             return False
-        write_payload(build_payload(load_kernel(spec_root), project_id), out)
+        payload, _errors = build_payload_safe(spec_root, project_id, last_good=last_good, watch=watch)
+        write_payload(payload, out)
         return True
 
 
-def serve(out: Path, open_browser: bool, spec_root: Path | None = None, project_id: str | None = None) -> int:
+class SpecWatcher:
+    """Pure-stdlib polling watcher for specs/ and .specplane/evidence/ with debounced rebuild and SSE signaling."""
+
+    def __init__(
+        self,
+        spec_root: Path,
+        out: Path,
+        project_id: str | None = None,
+        *,
+        initial_payload: dict[str, Any] | None = None,
+        watch: bool = True,
+        poll_interval: float = WATCH_POLL_INTERVAL,
+        debounce_s: float = WATCH_DEBOUNCE_S,
+    ) -> None:
+        self.spec_root = spec_root.resolve()
+        self.evidence_root = _evidence_root(self.spec_root)
+        self.out = out.resolve()
+        self.project_id = project_id
+        self.watch = bool(watch)
+        self.poll_interval = max(0.05, float(poll_interval))
+        self.debounce_s = max(0.02, float(debounce_s))
+        self._stop = threading.Event()
+        self._cond = threading.Condition()
+        self._version = 1
+        self._thread: threading.Thread | None = None
+        if initial_payload is not None:
+            self._current = initial_payload
+            self._last_good = initial_payload if not initial_payload.get("parse_errors") else None
+        else:
+            payload, errors = build_payload_safe(self.spec_root, self.project_id, watch=self.watch)
+            self._current = payload
+            self._last_good = payload if not errors else None
+        self._snapshot = _watch_snapshot(self.spec_root, self.evidence_root)
+
+    @property
+    def version(self) -> int:
+        with self._cond:
+            return self._version
+
+    @property
+    def current_payload(self) -> dict[str, Any]:
+        with self._cond:
+            return self._current
+
+    def rebuild(self) -> int:
+        with _refresh_lock:
+            payload, errors = build_payload_safe(
+                self.spec_root,
+                self.project_id,
+                last_good=self._last_good,
+                watch=self.watch,
+            )
+            write_payload(payload, self.out)
+            with self._cond:
+                self._current = payload
+                if not errors:
+                    self._last_good = payload
+                self._version += 1
+                ver = self._version
+                self._cond.notify_all()
+            return ver
+
+    def wait_for_change(self, last_version: int, timeout: float = 15.0) -> tuple[int, bool]:
+        """Block until version > last_version, watcher stops, or timeout elapses."""
+        with self._cond:
+            if self._version > last_version or self._stop.is_set():
+                return self._version, bool(self._current.get("parse_errors"))
+            self._cond.wait(timeout=timeout)
+            return self._version, bool(self._current.get("parse_errors"))
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.poll_interval):
+            snap = _watch_snapshot(self.spec_root, self.evidence_root)
+            if snap == self._snapshot:
+                continue
+            # Short debounce: wait for burst of writes to settle before rebuilding.
+            while not self._stop.wait(self.debounce_s):
+                next_snap = _watch_snapshot(self.spec_root, self.evidence_root)
+                if next_snap == snap:
+                    break
+                snap = next_snap
+            if self._stop.is_set():
+                break
+            self._snapshot = snap
+            self.rebuild()
+
+    def start(self) -> None:
+        if self._thread is not None:
+            return
+        self._thread = threading.Thread(target=self._run, name="specplane-view-watcher", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        with self._cond:
+            self._cond.notify_all()
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+            self._thread = None
+
+
+class _ViewerHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def _bind_server(port: int, handler_cls: type[SimpleHTTPRequestHandler]) -> ThreadingHTTPServer:
+    """Bind 127.0.0.1 only. Auto-fallback to an ephemeral port if the requested port is busy."""
+    if port == 0:
+        return _ViewerHTTPServer(("127.0.0.1", 0), handler_cls)
+    try:
+        return _ViewerHTTPServer(("127.0.0.1", port), handler_cls)
+    except OSError:
+        return _ViewerHTTPServer(("127.0.0.1", 0), handler_cls)
+
+
+def create_server(
+    out: Path,
+    spec_root: Path | None = None,
+    project_id: str | None = None,
+    *,
+    port: int = DEFAULT_PORT,
+    watch: bool = True,
+    initial_payload: dict[str, Any] | None = None,
+    poll_interval: float = WATCH_POLL_INTERVAL,
+    debounce_s: float = WATCH_DEBOUNCE_S,
+) -> tuple[ThreadingHTTPServer, SpecWatcher | None]:
     out = out.resolve()
+    watcher: SpecWatcher | None = None
+    if spec_root is not None:
+        watcher = SpecWatcher(
+            spec_root,
+            out,
+            project_id,
+            initial_payload=initial_payload,
+            watch=watch,
+            poll_interval=poll_interval,
+            debounce_s=debounce_s,
+        )
+        if watch:
+            watcher.start()
 
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             super().__init__(*args, directory=str(out), **kwargs)
 
+        def _send_json_payload(self) -> None:
+            if watcher is not None:
+                if not watch:
+                    watcher.rebuild()
+                data = watcher.current_payload
+            else:
+                data = initial_payload or {}
+            body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _send_sse(self) -> None:
+            if not watch or watcher is None:
+                self.send_response(204)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            try:
+                last_ver = watcher.version
+                hello = json.dumps({"version": last_ver, "watch": True})
+                self.wfile.write(f"event: connected\ndata: {hello}\n\n".encode("utf-8"))
+                self.wfile.flush()
+                while not watcher._stop.is_set():
+                    new_ver, has_errors = watcher.wait_for_change(last_ver, timeout=15.0)
+                    if watcher._stop.is_set():
+                        break
+                    if new_ver != last_ver:
+                        last_ver = new_ver
+                        msg = json.dumps({"version": last_ver, "has_errors": has_errors})
+                        self.wfile.write(f"event: update\ndata: {msg}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                    else:
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                return
+
         def do_GET(self) -> None:
-            if spec_root is not None:
-                refresh_payload(spec_root, out, project_id)
+            req_path = self.path.split("?", 1)[0]
+            if req_path == "/events":
+                self._send_sse()
+                return
+            if req_path == "/payload.json":
+                self._send_json_payload()
+                return
+            if spec_root is not None and not watch and req_path in ("/", "/index.html", "/payload.js"):
+                last_good = watcher._last_good if watcher is not None else None
+                refresh_payload(spec_root, out, project_id, watch=False, last_good=last_good)
             super().do_GET()
 
         def end_headers(self) -> None:
             path = self.path.split("?", 1)[0]
-            if path in ("/", "/index.html", "/payload.js"):
+            if path in ("/", "/index.html", "/payload.js", "/payload.json"):
                 self.send_header("Cache-Control", "no-store")
             super().end_headers()
 
         def log_message(self, fmt: str, *args: Any) -> None:
             return
 
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    host, port = httpd.server_address
-    url = f"http://{host}:{port}/"
+    httpd = _bind_server(port, Handler)
+    return httpd, watcher
+
+
+def serve(
+    out: Path,
+    open_browser: bool,
+    spec_root: Path | None = None,
+    project_id: str | None = None,
+    port: int = DEFAULT_PORT,
+    watch: bool = True,
+) -> int:
+    httpd, watcher = create_server(
+        out,
+        spec_root=spec_root,
+        project_id=project_id,
+        port=port,
+        watch=watch,
+    )
+    host, bound_port = httpd.server_address
+    url = f"http://{host}:{bound_port}/"
     sys.stdout.write(url + "\n")
     sys.stdout.flush()
     if open_browser:
@@ -649,6 +1238,10 @@ def serve(out: Path, open_browser: bool, spec_root: Path | None = None, project_
         httpd.serve_forever()
     except KeyboardInterrupt:
         return 0
+    finally:
+        if watcher is not None:
+            watcher.stop()
+        httpd.server_close()
     return 0
 
 
@@ -658,6 +1251,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config-dir", type=Path, default=Path.cwd())
     parser.add_argument("--out", type=Path, default=None, help="Output directory (default: .specplane/view)")
     parser.add_argument("--open", action="store_true", dest="open_browser", help="Also launch the browser")
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=DEFAULT_PORT,
+        help="Port on 127.0.0.1 (default: 8765; falls back if busy; 0 for ephemeral)",
+    )
+    parser.add_argument(
+        "--watch",
+        action="store_true",
+        dest="watch",
+        default=True,
+        help="Watch specs/ and .specplane/evidence/ for live updates (default: on)",
+    )
+    parser.add_argument(
+        "--no-watch",
+        action="store_false",
+        dest="watch",
+        help="Disable live file watcher and SSE auto-reload",
+    )
     args = parser.parse_args(argv)
 
     spec_root = resolve_spec_root(args.spec_root, args.config_dir)
@@ -665,10 +1277,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"spec root does not exist: {spec_root} (pass --spec-root)\n")
         return 1
     out = args.out if args.out is not None else args.config_dir / ".specplane" / "view"
-    kernel = load_kernel(spec_root)
     project_id = current_project_id(args.config_dir.resolve())
-    write_site(build_payload(kernel, project_id), out)
-    return serve(out, args.open_browser, spec_root, project_id)
+    payload, _errors = build_payload_safe(spec_root, project_id, watch=bool(args.watch))
+    write_site(payload, out)
+    return serve(out, args.open_browser, spec_root, project_id, port=args.port, watch=bool(args.watch))
 
 
 if __name__ == "__main__":
