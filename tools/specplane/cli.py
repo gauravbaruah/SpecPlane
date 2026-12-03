@@ -456,17 +456,19 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 
 
 def cmd_view(args: argparse.Namespace) -> int:
-    from view import build_payload, current_project_id, serve, write_site
+    from view import build_payload_safe, current_project_id, serve, write_site
 
     spec_root = resolve_spec_root(args.spec_root, args.config_dir)
     if not spec_root.is_dir():
         sys.stderr.write(f"spec root does not exist: {spec_root} (pass --spec-root)\n")
         return 1
     out = args.out if args.out is not None else args.config_dir / ".specplane" / "view"
-    kernel = load_kernel(spec_root)
     project_id = current_project_id(args.config_dir.resolve())
-    write_site(build_payload(kernel, project_id), out)
-    return serve(out, args.open_browser, spec_root, project_id)
+    watch = bool(getattr(args, "watch", True))
+    port = int(getattr(args, "port", 8765))
+    payload, _errors = build_payload_safe(spec_root, project_id, watch=watch)
+    write_site(payload, out)
+    return serve(out, args.open_browser, spec_root, project_id, port=port, watch=watch)
 
 
 def cmd_usage(args: argparse.Namespace) -> int:
@@ -869,6 +871,25 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         dest="open_browser",
         help="Also launch the browser",
+    )
+    p_view.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="Port on 127.0.0.1 (default: 8765; falls back if busy; 0 for ephemeral)",
+    )
+    p_view.add_argument(
+        "--watch",
+        action="store_true",
+        dest="watch",
+        default=True,
+        help="Watch specs/ and .specplane/evidence/ for live updates (default: on)",
+    )
+    p_view.add_argument(
+        "--no-watch",
+        action="store_false",
+        dest="watch",
+        help="Disable live file watcher and SSE auto-reload",
     )
     p_view.set_defaults(func=cmd_view)
 

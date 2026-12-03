@@ -6,11 +6,15 @@ meta:
   tags: ["kernel", "cli", "viewer"]
   last_updated: "2026-12-03"
   status: "planned"
-  version: "1.5.1"
+  version: "1.5.2"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "cluster_a2_viewer_ergonomics"
+    summary: "Support --port (default 8765 with busy-port auto-fallback and --port 0 ephemeral) and --watch/--no-watch live SSE auto-reload with non-crashing YAML parse-error banner recovery, instant global search (/ shortcut), 5C level filter pills with live counts, sortable/filterable Changes and History tables defaulting newest-first, diagram_role badges on authored diagrams, and Auto-projected fallback Mermaid diagrams from structured flows, system_context.external_systems, and entities."
+    breaking: false
   - date: "2026-12-03"
     author: "wave_1b_promote_qa"
     summary: "Render a local 3-dimension lifecycle table (Dimension | Value | Meaning covering bit, acceptance, activation) highlighting merged-dark states in specplane view."
@@ -50,6 +54,7 @@ responsibilities:
   - "Activity counts the project the viewer was opened in, on this machine, for the last 30 days. Events with no project attribution are omitted. Each command says what it does, what it checks, and how that helps. A ? on OK says what an exit of 0 means. A ? on a nonzero count says what that exit means. A missing caller label is shown as unattributed, not as a failed check. Copy summary copies the counts, not the hover text. Nothing is posted. After that project's oldest attributed event is at least 7 days old, the page links https://github.com/gauravbaruah/SpecPlane/issues/new and asks the person to paste the summary. After 2 days it links https://github.com/gauravbaruah/SpecPlane and asks for a star. The page shows no email address."
   - "Read Blast from impact distance and from the five perspectives on that same drawing"
   - "Render a local 3-dimension lifecycle table (Dimension | Value | Meaning covering bit, acceptance, activation) highlighting merged-dark states in specplane view."
+  - "Support --port (default 8765 with busy-port auto-fallback and --port 0 ephemeral) and --watch/--no-watch live SSE auto-reload with non-crashing YAML parse-error banner recovery, instant global search (/ shortcut), 5C level filter pills with live counts, sortable/filterable Changes and History tables defaulting newest-first, diagram_role badges on authored diagrams, and Auto-projected fallback Mermaid diagrams from structured flows, system_context.external_systems, and entities."
 
 flows:
   - "specplane view generates into .specplane/view/ and serves 127.0.0.1"

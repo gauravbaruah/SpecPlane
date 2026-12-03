@@ -1,5 +1,13 @@
 (function () {
-  const DATA = window.SPECPLANE_VIEW || { records: {}, changes: [], gaps: {}, impacts: {} };
+  let DATA = window.SPECPLANE_VIEW || { records: {}, changes: [], gaps: {}, impacts: {}, parse_errors: [] };
+  const LEVEL_TABS = [
+    ["all", "All"],
+    ["system", "System"],
+    ["capability", "Capabilities"],
+    ["container", "Containers"],
+    ["component", "Components"],
+    ["foundation", "Foundations"],
+  ];
   const PERSPECTIVES = [
     ["system", "System"],
     ["product", "Product"],
@@ -34,6 +42,12 @@
     ["stale_evidence", "Stale committed evidence", "Open changes whose committed evidence.json no longer matches the current spec revision or commit."],
   ];
   let findText = "";
+  let changeStatusFilter = "all";
+  let changeSortKey = "date";
+  let changeSortDir = "desc";
+  let historySortKey = "date";
+  let historySortDir = "desc";
+  let historyFilterText = "";
   let expanded = {};
   let openSections = {};
   const THEME_KEY = "specplane-view-theme";
@@ -75,7 +89,8 @@
     if (p.role) node.setAttribute("role", p.role);
     if (p.type) node.type = p.type;
     if (p.placeholder) node.placeholder = p.placeholder;
-    if (p.value != null && String(tag).toLowerCase() === "input") node.value = p.value;
+    if (p.value != null && (String(tag).toLowerCase() === "input" || String(tag).toLowerCase() === "option" || String(tag).toLowerCase() === "select")) node.value = p.value;
+    if (p.selected && String(tag).toLowerCase() === "option") node.selected = true;
     if (p.open) node.open = true;
     if (p.on) {
       Object.keys(p.on).forEach(function (ev) { node.addEventListener(ev, p.on[ev]); });
@@ -241,6 +256,26 @@
     return svg;
   }
 
+  function parseErrorBanner() {
+    const errs = DATA.parse_errors || [];
+    if (!errs.length) return null;
+    const hasRecords = Object.keys(DATA.records || {}).length > 0;
+    return h("div", { class: "parse-error-banner", role: "alert" }, [
+      h("div", { class: "parse-error-head" }, [
+        hasRecords
+          ? "YAML parse error — showing last good snapshot (banner clears automatically once fixed)"
+          : "YAML parse error — showing partial snapshot (banner clears automatically once fixed)",
+      ]),
+      h("ul", { class: "parse-error-list" }, errs.map(function (err) {
+        return h("li", {}, [
+          h("span", { class: "mono" }, [err.file || "specs"]),
+          ": ",
+          String(err.message || "syntax error"),
+        ]);
+      })),
+    ]);
+  }
+
   function shell(route, body) {
     const lenses = [
       ["live", "Live"],
@@ -279,7 +314,7 @@
         theme,
       ]),
     ]);
-    return h("div", { class: "shell" }, [top, honesty(route), h("main", { class: "page" }, [starAsk(), body])]);
+    return h("div", { class: "shell" }, [top, honesty(route), h("main", { class: "page" }, [parseErrorBanner(), starAsk(), body])]);
   }
 
   let trail = [];
@@ -326,42 +361,87 @@
     return null;
   }
 
+  function matchesRecordQuery(rec, rawQuery) {
+    const q = String(rawQuery || "").trim().toLowerCase();
+    if (!q) return true;
+    const haystack = [
+      rec.id || "",
+      rec.name || "",
+      rec.purpose || "",
+      rec.path || "",
+      rec.level || levelOf(rec.id),
+      rec.type || "",
+      (rec.tags || []).join(" "),
+    ].join(" ").toLowerCase();
+    return q.split(/\s+/).every(function (token) {
+      return haystack.indexOf(token) >= 0;
+    });
+  }
+
   function liveIndex(route) {
     const bit = route.query.get("bit") || "live";
-    const q = findText.trim().toLowerCase();
-    const rows = Object.keys(DATA.records).filter(function (id) {
-      return levelOf(id) === "capability";
-    }).map(function (id) { return DATA.records[id]; }).filter(function (rec) {
+    const rawLevel = route.query.get("level") || "all";
+    const validLevels = LEVEL_TABS.map(function (pair) { return pair[0]; });
+    const level = validLevels.indexOf(rawLevel) >= 0 ? rawLevel : "all";
+    const allRecs = Object.keys(DATA.records || {}).sort().map(function (id) { return DATA.records[id]; });
+
+    const bitCounts = { live: 0, inferred: 0, replaced: 0 };
+    const levelCounts = { all: 0, system: 0, capability: 0, container: 0, component: 0, foundation: 0 };
+    allRecs.forEach(function (rec) {
+      const b = rec.bit || "live";
+      if (bitCounts[b] != null) bitCounts[b] += 1;
+      if (b === bit) {
+        levelCounts.all += 1;
+        const lv = rec.level || levelOf(rec.id);
+        if (levelCounts[lv] != null) levelCounts[lv] += 1;
+      }
+    });
+
+    const rows = allRecs.filter(function (rec) {
       if ((rec.bit || "live") !== bit) return false;
-      if (!q) return true;
-      return rec.id.toLowerCase().indexOf(q) >= 0 || (rec.purpose || "").toLowerCase().indexOf(q) >= 0;
+      const lv = rec.level || levelOf(rec.id);
+      if (level !== "all" && lv !== level) return false;
+      return matchesRecordQuery(rec, findText);
     });
-    const counts = { live: 0, inferred: 0, replaced: 0 };
-    Object.keys(DATA.records).forEach(function (id) {
-      if (levelOf(id) !== "capability") return;
-      const b = DATA.records[id].bit || "live";
-      if (counts[b] != null) counts[b] += 1;
-    });
-    const filters = h("div", { class: "seg" }, ["live", "inferred", "replaced"].map(function (name) {
+
+    const levelPills = h("div", { class: "seg level-tabs", role: "tablist", label: "5C level filter" }, LEVEL_TABS.map(function (pair) {
+      const key = pair[0];
+      const label = pair[1];
       return h("button", {
-        class: bit === name ? "on" : "",
-        on: { click: function () { go("live", { bit: name }); } },
-      }, [name[0].toUpperCase() + name.slice(1) + " ", h("span", { class: "count" }, [String(counts[name])])]);
+        type: "button",
+        class: level === key ? "on" : "",
+        on: { click: function () { go("live", { bit: bit, level: key }); } },
+      }, [label + " ", h("span", { class: "count" }, [String(levelCounts[key] || 0)])]);
     }));
-    const find = h("input", {
-      id: "find",
-      class: "find",
-      type: "search",
-      placeholder: "Find by id or words in purpose",
-      value: findText,
-      on: { input: function (ev) { findText = ev.target.value; rerender(true); } },
-    });
-    const table = h("table", { class: "index" }, [
-      h("thead", {}, [h("tr", {}, [h("th", {}, ["id"]), h("th", {}, ["purpose"]), h("th", {}, ["bit"]), h("th", {}, [""])])]),
-      h("tbody", {}, rows.map(function (rec) {
+
+    const bitFilters = h("div", { class: "seg" }, ["live", "inferred", "replaced"].map(function (name) {
+      return h("button", {
+        type: "button",
+        class: bit === name ? "on" : "",
+        on: { click: function () { go("live", { bit: name, level: level }); } },
+      }, [name[0].toUpperCase() + name.slice(1) + " ", h("span", { class: "count" }, [String(bitCounts[name])])]);
+    }));
+
+    const findWrap = h("div", { class: "search-wrap" }, [
+      h("input", {
+        id: "find",
+        class: "find global-search",
+        type: "search",
+        placeholder: "Search specs by id, name, purpose, path, level, type, or tags",
+        value: findText,
+        on: { input: function (ev) { findText = ev.target.value; rerender(true); } },
+      }),
+      h("kbd", { class: "kbd-hint", label: "Press / to focus search" }, ["/"]),
+    ]);
+
+    const table = h("table", { class: "index live-index" }, [
+      h("thead", {}, [h("tr", {}, [h("th", {}, ["id"]), h("th", {}, ["level"]), h("th", {}, ["purpose"]), h("th", {}, ["bit"]), h("th", {}, [""])])]),
+      h("tbody", {}, rows.length ? rows.map(function (rec) {
         const n = (rec.in_flight || []).length;
+        const lv = rec.level || levelOf(rec.id);
         return h("tr", { on: { click: function () { go("id/" + encodeURIComponent(rec.id)); } } }, [
           h("td", {}, [bitMark(rec.bit), " ", idLink(rec.id)]),
+          h("td", {}, [h("span", { class: "level-pill" }, [lv || "spec"])]),
           h("td", {}, [rec.purpose || ""]),
           h("td", { class: "quiet" }, [(rec.bit || "live") + (rec.review_state ? " · " + rec.review_state : "")]),
           h("td", {}, [n ? h("a", {
@@ -370,7 +450,11 @@
             on: { click: function (ev) { ev.stopPropagation(); } },
           }, [n === 1 ? "1 open change" : n + " open changes"]) : ""]),
         ]);
-      })),
+      }) : [
+        h("tr", { class: "empty-row" }, [
+          h("td", {}, ["No specs match the current filter."]),
+        ]),
+      ]),
     ]);
     const feet = {
       live: "In flight is not a filter: an id is in flight when an open change names it.",
@@ -380,30 +464,109 @@
     return h("section", {}, [
       h("div", { class: "lede" }, [
         h("h1", {}, ["Live"]),
-        h("p", { class: "note" }, ["Capabilities in the spec root. Components, containers, and foundations are reached from an id."]),
+        h("p", { class: "note" }, ["All 5C specs in the spec root. Filter by level or press / to search across id, name, purpose, path, level, type, and tags."]),
       ]),
-      h("div", { class: "tools" }, [filters, find]),
+      h("div", { class: "tools-stack" }, [
+        h("div", { class: "tools" }, [levelPills, findWrap]),
+        h("div", { class: "tools" }, [bitFilters, h("span", { class: "quiet" }, [plural(rows.length, "spec") + " shown"])]),
+      ]),
       table,
       h("p", { class: "quiet" }, [feet[bit] || feet.live]),
     ]);
+  }
+
+  function sortIndicator(activeKey, key, dir) {
+    if (activeKey !== key) return " ↕";
+    return dir === "asc" ? " ↑" : " ↓";
+  }
+
+  function toggleChangeSort(key) {
+    if (changeSortKey === key) {
+      changeSortDir = changeSortDir === "desc" ? "asc" : "desc";
+    } else {
+      changeSortKey = key;
+      changeSortDir = key === "date" ? "desc" : "asc";
+    }
+    rerender(false);
+  }
+
+  function compareChanges(a, b) {
+    const dir = changeSortDir === "asc" ? 1 : -1;
+    if (changeSortKey === "date") {
+      const da = a.opened || "";
+      const db = b.opened || "";
+      if (da !== db) {
+        if (!da) return 1;
+        if (!db) return -1;
+        return da < db ? -dir : dir;
+      }
+      return String(a.id || "").localeCompare(String(b.id || ""));
+    }
+    if (changeSortKey === "status") {
+      const sa = String(a.status || changeState(a) || "").toLowerCase() + " " + String(a.kind || "").toLowerCase();
+      const sb = String(b.status || changeState(b) || "").toLowerCase() + " " + String(b.kind || "").toLowerCase();
+      if (sa !== sb) return sa.localeCompare(sb) * dir;
+      return String(a.id || "").localeCompare(String(b.id || ""));
+    }
+    return String(a.id || "").localeCompare(String(b.id || "")) * dir;
   }
 
   function changesIndex(route) {
     const state = route.query.get("state") === "archived" ? "archived" : "in-flight";
     const q = findText.trim().toLowerCase();
     const counts = { "in-flight": 0, archived: 0 };
-    (DATA.changes || []).forEach(function (c) { counts[changeState(c)] += 1; });
+    const statusOptions = {};
+    (DATA.changes || []).forEach(function (c) {
+      const st = changeState(c);
+      counts[st] += 1;
+      if (st === state) {
+        const label = String(c.status || st).trim();
+        if (label) statusOptions[label] = true;
+        if (c.kind) statusOptions[c.kind] = true;
+      }
+    });
+    const statusKeys = Object.keys(statusOptions).sort();
+    if (changeStatusFilter !== "all" && statusKeys.indexOf(changeStatusFilter) < 0) {
+      changeStatusFilter = "all";
+    }
     const rows = (DATA.changes || []).filter(function (c) {
       if (changeState(c) !== state) return false;
-      return !q || c.id.toLowerCase().indexOf(q) >= 0 || (c.why || "").toLowerCase().indexOf(q) >= 0;
-    });
+      if (changeStatusFilter !== "all") {
+        const st = String(c.status || changeState(c)).trim();
+        if (st !== changeStatusFilter && String(c.kind || "").trim() !== changeStatusFilter) return false;
+      }
+      if (!q) return true;
+      const hay = [
+        c.id || "",
+        c.why || "",
+        c.kind || "",
+        c.status || "",
+        c.opened || "",
+        (c.promise_ids || []).join(" "),
+      ].join(" ").toLowerCase();
+      return hay.indexOf(q) >= 0;
+    }).slice().sort(compareChanges);
+
     const filters = h("div", { class: "seg" }, ["in-flight", "archived"].map(function (name) {
       const label = name === "in-flight" ? "In-flight" : "Archived";
       return h("button", {
+        type: "button",
         class: state === name ? "on" : "",
         on: { click: function () { go("changes", { state: name }); } },
       }, [label + " ", h("span", { class: "count" }, [String(counts[name])])]);
     }));
+
+    const statusSelect = h("select", {
+      class: "filter-select",
+      label: "Filter by status or kind",
+      on: { change: function (ev) { changeStatusFilter = ev.target.value; rerender(false); } },
+    }, [
+      h("option", { value: "all", selected: changeStatusFilter === "all" }, ["All statuses / kinds"]),
+      ...statusKeys.map(function (key) {
+        return h("option", { value: key, selected: changeStatusFilter === key }, [key]);
+      }),
+    ]);
+
     const feet = {
       "in-flight": "Open change folders. Nothing here is live until it is promoted.",
       archived: "Archived folders stay so the decision can be read. They are not open work.",
@@ -413,18 +576,34 @@
         h("h1", {}, ["Changes"]),
         h("p", { class: "note" }, ["Change folders. In-flight is open work. Archived is a folder under specs/changes/_archive."]),
       ]),
-      h("div", { class: "tools" }, [filters, h("input", {
-        id: "find", class: "find", type: "search", placeholder: "Find by slug or why", value: findText,
-        on: { input: function (ev) { findText = ev.target.value; rerender(true); } },
-      })]),
+      h("div", { class: "tools" }, [
+        filters,
+        h("div", { class: "tools-right" }, [
+          statusSelect,
+          h("input", {
+            id: "find", class: "find", type: "search", placeholder: "Find by slug, why, promise, or status", value: findText,
+            on: { input: function (ev) { findText = ev.target.value; rerender(true); } },
+          }),
+        ]),
+      ]),
       h("table", { class: "index changes" }, [
+        h("thead", {}, [
+          h("tr", {}, [
+            h("th", {}, [h("button", { type: "button", class: "sort-btn" + (changeSortKey === "id" ? " on" : ""), on: { click: function () { toggleChangeSort("id"); } } }, ["Change ID" + sortIndicator(changeSortKey, "id", changeSortDir)])]),
+            h("th", {}, [h("button", { type: "button", class: "sort-btn" + (changeSortKey === "status" ? " on" : ""), on: { click: function () { toggleChangeSort("status"); } } }, ["Status" + sortIndicator(changeSortKey, "status", changeSortDir)])]),
+            h("th", {}, ["Promises"]),
+            h("th", {}, ["Sensors"]),
+            h("th", {}, [h("button", { type: "button", class: "sort-btn" + (changeSortKey === "date" ? " on" : ""), on: { click: function () { toggleChangeSort("date"); } } }, ["Date" + sortIndicator(changeSortKey, "date", changeSortDir)])]),
+          ]),
+        ]),
         h("tbody", {}, rows.map(function (c) {
           const sensor = c.check_sync && c.check_sync.sensors === "declared"
             ? (c.check_sync.sensor_rows || []).length + " sensors declared · not run"
             : "No success sensor declared";
+          const stLabel = [c.status && c.status !== changeState(c) ? c.status : "", c.kind || ""].filter(Boolean).join(" · ") || changeState(c);
           return h("tr", { on: { click: function () { go("change/" + c.id); } } }, [
             h("td", {}, [h("a", { class: "mono" + (changeState(c) === "archived" ? "" : " inflight"), href: href("change/" + c.id) }, [breakable(c.id)])]),
-            h("td", { class: "quiet mono kind" }, [c.kind || ""]),
+            h("td", { class: "quiet mono kind" }, [stLabel]),
             h("td", { class: "promises" }, (c.promise_ids || []).map(function (id) { return idLink(id); })),
             h("td", { class: "quiet" }, [sensor]),
             h("td", { class: "opened" }, [c.opened ? "Opened " + c.opened : ""]),
@@ -1148,6 +1327,64 @@
     return section("trace:" + rec.id, "Promise → realization", "how success is judged and checked", summary, rows);
   }
 
+  function toggleHistorySort(key) {
+    if (historySortKey === key) {
+      historySortDir = historySortDir === "desc" ? "asc" : "desc";
+    } else {
+      historySortKey = key;
+      historySortDir = key === "date" ? "desc" : "asc";
+    }
+    rerender(false);
+  }
+
+  function compareHistory(a, b) {
+    const dir = historySortDir === "asc" ? 1 : -1;
+    if (historySortKey === "date") {
+      const da = a.date || "";
+      const db = b.date || "";
+      if (da !== db) {
+        if (!da) return 1;
+        if (!db) return -1;
+        return da < db ? -dir : dir;
+      }
+    }
+    return String(a.summary || "").localeCompare(String(b.summary || "")) * dir;
+  }
+
+  function changelogTable(entries) {
+    const q = historyFilterText.trim().toLowerCase();
+    const filtered = entries.filter(function (entry) {
+      if (!q) return true;
+      const hay = [entry.date || "", entry.summary || "", entry.author || ""].join(" ").toLowerCase();
+      return hay.indexOf(q) >= 0;
+    }).slice().sort(compareHistory);
+    return h("div", { class: "history-table-wrap" }, [
+      entries.length > 1 ? h("input", {
+        id: "history-find",
+        class: "find history-find",
+        type: "search",
+        placeholder: "Filter changelog by date, author, or summary",
+        value: historyFilterText,
+        on: { input: function (ev) { historyFilterText = ev.target.value; rerender(false); } },
+      }) : null,
+      h("table", { class: "lifecycle-tbl history-tbl" }, [
+        h("thead", {}, [
+          h("tr", {}, [
+            h("th", {}, [h("button", { type: "button", class: "sort-btn" + (historySortKey === "date" ? " on" : ""), on: { click: function () { toggleHistorySort("date"); } } }, ["Date" + sortIndicator(historySortKey, "date", historySortDir)])]),
+            h("th", {}, [h("button", { type: "button", class: "sort-btn" + (historySortKey === "summary" ? " on" : ""), on: { click: function () { toggleHistorySort("summary"); } } }, ["Summary" + sortIndicator(historySortKey, "summary", historySortDir)])]),
+          ]),
+        ]),
+        h("tbody", {}, filtered.map(function (entry) {
+          const text = (entry.summary || "") + (entry.breaking ? " · breaking" : "");
+          return h("tr", {}, [
+            h("td", { class: "mono lc-dim" }, [entry.date || "undated"]),
+            h("td", { class: "lc-meaning" }, [text]),
+          ]);
+        })),
+      ]),
+    ]);
+  }
+
   function sourceHistory(rec) {
     const history = rec.history || {};
     const changelog = history.changelog || [];
@@ -1166,10 +1403,7 @@
     if (paths.length) fileRows.push(kvRow([["realization.paths", paths.join(", ")]]));
     const blocks = [
       fileRows.length ? block("File", "the repository is the source", fileRows) : null,
-      changelog.length ? block("Changelog", "changelog", changelog.map(function (entry) {
-        const text = (entry.summary || "") + (entry.breaking ? " · breaking" : "");
-        return kvRow([[entry.date || "undated", text]]);
-      })) : null,
+      changelog.length ? block("Changelog", "changelog", [changelogTable(changelog)]) : null,
       refs.length ? block("Refs", "refs", refs.map(function (ref) {
         const label = [ref.title, ref.type ? "(" + ref.type + ")" : ""].filter(Boolean).join(" ");
         return kvRow([[ref.id || ref.path || ref.url || "ref", label || ref.path || ref.url || ""]]);
@@ -1946,10 +2180,22 @@
     });
   }
 
+  function diagramBadges(diagram) {
+    const badges = [];
+    if (diagram.auto_projected) {
+      badges.push(h("span", { class: "diag-badge auto" }, ["Auto-projected"]));
+    }
+    if (diagram.diagram_role) {
+      badges.push(h("span", { class: "diag-badge role" }, [diagram.diagram_role]));
+    }
+    return badges;
+  }
+
   function diagramPicker(list, index, onpick) {
+    const allAuto = list.length > 0 && list.every(function (d) { return !!d.auto_projected; });
     return h("div", { class: "picker" }, [
       h("div", { class: "picker-head" }, [
-        h("span", {}, [plural(list.length, "diagram") + " declared here"]),
+        h("span", {}, [allAuto ? plural(list.length, "auto-projected diagram") : plural(list.length, "diagram") + " declared here"]),
         h("div", { class: "pager" }, [
           h("button", { type: "button", on: { click: function () { onpick((index - 1 + list.length) % list.length); } } }, ["‹"]),
           h("span", { class: "mono" }, [(index + 1) + " of " + list.length]),
@@ -1963,7 +2209,10 @@
           on: { click: function () { onpick(i); } },
         }, [
           h("span", { class: "mono" }, [String(i + 1)]),
-          h("span", {}, [diagram.title || diagram.type || "diagram"]),
+          h("span", { class: "pick-title" }, [
+            diagram.title || diagram.type || "diagram",
+            ...diagramBadges(diagram),
+          ]),
           h("span", { class: "quiet" }, [diagram.type || "diagram"]),
         ]);
       })),
@@ -2176,16 +2425,26 @@
     if (!(index >= 0 && index < list.length)) index = 0;
     const diagram = list[index];
     const source = diagram.mermaid || "";
+    const isAuto = !!diagram.auto_projected;
     function pick(i) {
       go("id/" + encodeURIComponent(rec.id), { proj: "diagrams", dg: String(i) });
     }
+    const provText = isAuto
+      ? "auto-projected · from " + (diagram.source || "structured spec fields")
+      : "declared · diagrams on this id";
+    const badges = diagramBadges(diagram);
     const why = selected
-      ? whyBox(selected, "Declared in “" + (diagram.title || diagram.type || "diagram") + "”.", "declared · diagrams")
+      ? whyBox(selected, (isAuto ? "Auto-projected in “" : "Declared in “") + (diagram.title || diagram.type || "diagram") + "”.", isAuto ? "auto-projected · diagrams" : "declared · diagrams")
       : aboutBox([
-        "This diagram is declared Mermaid. A label that is an id can be followed.",
-      ], "declared · diagrams");
+        isAuto
+          ? "This diagram was auto-projected from structured spec fields because no hand-authored diagram is declared on this id."
+          : "This diagram is declared Mermaid. A label that is an id can be followed.",
+      ], isAuto ? "auto-projected · diagrams" : "declared · diagrams");
     return h("div", {}, [
-      h("div", { class: "quiet" }, ["declared · diagrams on this id"]),
+      h("div", { class: "diag-meta" }, [
+        h("span", { class: "quiet" }, [provText]),
+        ...badges,
+      ]),
       diagramPicker(list, index, pick),
       diagram.description ? h("p", { class: "note" }, [diagram.description]) : null,
       diagramPicture(diagram, selected, onselect),
@@ -2460,12 +2719,74 @@
     paintMapEdges();
   }
 
+  function reloadPayloadScript(version) {
+    const tag = document.createElement("script");
+    tag.src = "payload.js?v=" + encodeURIComponent(String(version || Date.now()));
+    tag.async = false;
+    tag.onload = function () {
+      const next = window.SPECPLANE_VIEW;
+      tag.remove();
+      if (!next || typeof next !== "object") return;
+      const keepFind = !!(document.activeElement && document.activeElement.id === "find");
+      DATA = next;
+      rerender(keepFind);
+    };
+    tag.onerror = function () {
+      tag.remove();
+    };
+    document.body.appendChild(tag);
+  }
+
+  function connectLiveEvents() {
+    if (!DATA.context || !DATA.context.watch) return;
+    if (typeof EventSource === "undefined" || !location || String(location.protocol || "").indexOf("http") !== 0) return;
+    let source;
+    try {
+      source = new EventSource("/events");
+    } catch (err) {
+      return;
+    }
+    source.addEventListener("update", function (ev) {
+      let version = Date.now();
+      try {
+        const meta = JSON.parse(ev.data || "{}");
+        if (meta && meta.version != null) version = meta.version;
+      } catch (err) { /* fallback to timestamp */ }
+      reloadPayloadScript(version);
+    });
+  }
+
+  function focusSearch() {
+    let input = document.getElementById("find");
+    if (!input) {
+      go("live");
+      input = document.getElementById("find");
+    }
+    if (input) {
+      input.focus();
+      input.select();
+    }
+  }
+
   const expandBackdrop = h("div", { class: "expand-backdrop", on: { click: closeExpand } });
   expandBackdrop.hidden = true;
   document.body.appendChild(expandBackdrop);
   window.addEventListener("hashchange", function () { render(); });
   document.addEventListener("keydown", function (ev) {
-    if (ev.key === "Escape") closeExpand();
+    if (ev.key === "Escape") {
+      closeExpand();
+      if (document.activeElement && document.activeElement.id === "find") {
+        document.activeElement.blur();
+      }
+      return;
+    }
+    if (ev.key === "/" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      const tag = (ev.target && ev.target.tagName ? ev.target.tagName : "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || (ev.target && ev.target.isContentEditable)) return;
+      ev.preventDefault();
+      focusSearch();
+    }
   });
   render();
+  connectLiveEvents();
 })();

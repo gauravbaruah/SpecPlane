@@ -1,0 +1,100 @@
+change_id: "cluster_a2_viewer_ergonomics"
+kind: "evolve"
+criteria:
+  - id: criterion.viewer_cli_flags_and_port_fallback
+    promise: component.cli_view
+    outcome: "specplane view accepts --port (default 8765, busy-port fallback, --port 0 ephemeral) and --watch/--no-watch on 127.0.0.1 only."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_cli_view_flags
+      - sensor_port_fallback
+  - id: criterion.viewer_live_watch_sse_and_parse_resilience
+    promise: capability.specplane_viewer
+    outcome: "Live watcher detects adds/edits/deletions in specs/ and .specplane/evidence/, emits SSE /events updates, and never crashes with HTTP 500 on mid-save YAML syntax errors."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_watch_sse_lifecycle
+      - sensor_parse_error_resilience
+  - id: criterion.viewer_search_5c_tabs_and_sortable_tables
+    promise: capability.specplane_viewer
+    outcome: "Viewer provides instant global search (/ shortcut), 5C level filter pills with live counts, and sortable/filterable Changes and History tables defaulting newest-first."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_search_5c_and_sorting
+  - id: criterion.viewer_auto_projected_diagrams_and_roles
+    promise: capability.specplane_viewer
+    outcome: "Authored diagrams display diagram_role badges; specs without authored diagrams auto-project valid Mermaid diagrams from structured flows, external_systems, and entities badged Auto-projected."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_auto_projected_diagrams
+sensors:
+  - id: sensor_cli_view_flags
+    promise: component.cli_view
+    criteria:
+      - criterion.viewer_cli_flags_and_port_fallback
+    must: "cli.py view forwards --port (default 8765), --watch (default on), and --no-watch to view.serve."
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_view.ViewerModelTests.test_cli_view_flags_port_and_watch
+  - id: sensor_port_fallback
+    promise: component.cli_view
+    criteria:
+      - criterion.viewer_cli_flags_and_port_fallback
+    must: "view.py binds 127.0.0.1, falls back to an available port when the requested port is busy, and supports --port 0."
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_view.ViewerModelTests.test_server_port_fallback_and_ephemeral
+  - id: sensor_watch_sse_lifecycle
+    promise: capability.specplane_viewer
+    criteria:
+      - criterion.viewer_live_watch_sse_and_parse_resilience
+    must: "SpecWatcher detects additions, edits, and deletions in specs/ and .specplane/evidence/ and streams SSE updates on /events (204 when --no-watch)."
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_view.ViewerModelTests.test_watch_sse_and_file_lifecycle
+  - id: sensor_parse_error_resilience
+    promise: capability.specplane_viewer
+    criteria:
+      - criterion.viewer_live_watch_sse_and_parse_resilience
+    must: "Mid-save YAML syntax errors never crash payload rebuilds, preserve last good snapshot with parse_errors, and recover automatically when fixed."
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_view.ViewerModelTests.test_parse_error_resilience_mid_save_and_recovery
+  - id: sensor_search_5c_and_sorting
+    promise: capability.specplane_viewer
+    criteria:
+      - criterion.viewer_search_5c_tabs_and_sortable_tables
+    must: "Live view provides 5C level filter pills, global text search with / shortcut, and newest-first sortable/filterable Changes and History tables."
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_view.ViewerModelTests.test_global_search_5c_tabs_and_sortable_tables
+  - id: sensor_auto_projected_diagrams
+    promise: capability.specplane_viewer
+    criteria:
+      - criterion.viewer_auto_projected_diagrams_and_roles
+    must: "Authored diagram_role is preserved and fallback Mermaid diagrams are auto-projected from structured flows, external_systems, and entities."
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_view.ViewerModelTests.test_authored_diagram_role_and_auto_projected_diagrams

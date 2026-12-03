@@ -1,0 +1,22 @@
+id: "cluster_a2_viewer_ergonomics"
+kind: "evolve"
+status: "promoted"
+opened: "2026-12-03"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_viewer
+  - component.cli_view
+why: >
+  Improve local SpecPlane viewer ergonomics and v9.2.0 diagram coverage:
+  add --port (default 8765 with busy-port fallback and --port 0 ephemeral)
+  and --watch/--no-watch flags; run a pure-stdlib file watcher over specs/
+  and .specplane/evidence/ with SSE /events auto-reload and mid-save YAML
+  parse-error resilience; add instant global search with / shortcut, 5C level
+  navigation pills with live counts, sortable/filterable Changes and History
+  tables defaulting newest-first, diagram_role badges on authored diagrams,
+  and Auto-projected fallback Mermaid diagrams for structured flows,
+  system_context.external_systems, and entities.
+non_goals:
+  - "No external network or CDN assets; Mermaid and fonts remain vendored."
+  - "No non-loopback bindings; 127.0.0.1 remains enforced."
+  - "No third-party Python file-watcher dependencies."
