@@ -1,0 +1,10 @@
+change_id: "cluster_b2_ai_native_v921"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_validate
+    summary: Validate v9.2.1 AI-native component types (guardrail, harness, loop, and upgraded evaluator) including required ai_config mapping on AI-native types and schema-version-aware checks (errors on >= 9.2.1 or --strict, warnings on < 9.2.1) for evaluator mode/sample_rate/open-ended metrics/target, guardrail scope/enforcement/fail_mode/targets, harness permissions/hooks, and loop max_turns/termination_criteria/feedback_flywheel.pii_scrubbed.
+  - id: component.cli_validate
+    summary: Add guardrail, harness, and loop to AI_NATIVE_TYPES in validate.py and implement check_ai_native_v921 (Rule 6 ai_config requirement and Rules 33-36) wired into validate() with v921_sev while preserving v9.1.0 and v9.2.0 backward compatibility.
+REMOVED: []
+RENAMED: []

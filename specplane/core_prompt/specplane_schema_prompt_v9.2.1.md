@@ -267,7 +267,7 @@ changelog:
 |---|---|---|---|
 | `status` | `planned\|in_progress\|launched\|deprecated` | `draft\|active\|deprecated\|archived` | `draft\|active\|deprecated\|archived` |
 | `review_state` | `unreviewed\|pm_approved\|eng_approved\|legal_reviewed\|shipped` | `unreviewed\|approved\|deprecated` | `unreviewed\|pm_approved\|eng_approved\|legal_reviewed\|shipped` |
-| `type` | — (not used) | — (not used) | `component\|widget\|service\|agent\|tool\|workflow\|tool_registry\|state_store\|evaluator\|container\|system` |
+| `type` | — (not used) | — (not used) | `component\|widget\|service\|agent\|tool\|workflow\|tool_registry\|state_store\|evaluator\|guardrail\|harness\|loop\|container\|system` |
 | `domain` | — (not used) | — (not used) | `frontend\|backend\|mobile\|infrastructure\|ai\|data\|ai_native` |
 
 **`version` semantics per level:**
@@ -539,7 +539,10 @@ diagrams: []
 #     workflow      → requires ai_config (pattern, nodes, edges, state_schema)
 #     tool_registry → requires ai_config (provides_discovery, mcp_compatible)
 #     state_store   → requires ai_config (persistence, access_pattern)
-#     evaluator     → requires ai_config (eval_type, target, scoring_method, threshold)
+#     evaluator     → requires ai_config (eval_type, target, scoring_method, threshold; optional v9.2.1 mode, dataset_ref, seed_sources, metrics, regression_gate, sample_rate)
+#     guardrail     → requires ai_config (scope, policy, enforcement, fail_mode; optional targets, circuit_breaker, privacy_foundation)
+#     harness       → requires ai_config (sandbox, permissions, context_budget, hooks; optional tool_policy, mcp_servers)
+#     loop          → requires ai_config (termination_criteria, max_turns; optional budget, compaction, escalation, feedback_flywheel)
 # ───────────────────────────────────────────────────────────────────
 
 # ── NEW in v9.0.0 ──────────────────────────────────────────────────
@@ -844,7 +847,7 @@ implementation:
 # AI CONFIG (for AI-native component types)
 # ============================================
 # Only include when meta.type is one of:
-# agent | tool | workflow | tool_registry | state_store | evaluator
+# agent | tool | workflow | tool_registry | state_store | evaluator | guardrail | harness | loop
 
 # ── FOR meta.type: "agent" ─────────────────────────────────────────
 ai_config:
@@ -930,9 +933,59 @@ ai_config:
   #                  e.g., "rate coherence 1–5", "check if answer is grounded in context"
   # sim_generator  → generates synthetic inputs to stress-test the system at scale
   #                  e.g., produce 1000 varied user queries to probe edge cases before launch
-  target: ""        # The component or workflow this evaluator tests (meta.id)
+  target: ""        # The component or workflow this evaluator tests (meta.id if spec-scoped)
   scoring_method: "" # How outputs are judged: e.g., "exact_match", "llm_judge", "human_review", "regex"
   threshold: ""      # Pass/fail threshold: e.g., ">0.85 accuracy", "0 invariant violations"
+  # ── Optional v9.2.1 fields (lean, framework-agnostic) ────────────
+  mode: "offline|online|both" # offline = PR/CI regression gate; online = sampled prod monitor; both = runs in both
+  dataset_ref: ""             # Path or URI to external dataset — never store dataset rows in YAML
+  seed_sources: []            # e.g., ["capability_flows", "golden_human", "synthetic_adversarial", "prod_failures"]
+  metrics:                    # Open-ended metric names (not a closed enum); see Metric Packs table below
+    - name: ""                # e.g., "correctness", "grounding", "faithfulness", "utility", "ndcg@10", "tool_accuracy", "safety"
+      threshold: ""           # Non-empty string or numeric pass/fail bar (e.g., ">= 0.85", 0.90)
+      scoring_method: ""      # Optional per-metric judge/scorer override
+      weight: 1.0             # Optional relative weight
+  regression_gate: ""         # Optional pass/block policy for offline mode (e.g., "block_pr_on_drop > 2%")
+  sample_rate: 0.05           # Optional sampling rate in [0.0, 1.0] for online mode
+
+# ── FOR meta.type: "guardrail" (v9.2.1) ────────────────────────────
+ai_config:
+  scope: "input|output|tool|runtime"
+  policy: ""                  # String or list: e.g., PII/PHI redaction, prompt-injection defense, destructive-tool confirmation, cost/latency circuit breaker
+  enforcement: "block|redact|confirm|fallback|log"
+  fail_mode: "fail_closed|fail_open"
+  targets: []                 # Optional list of protected component/workflow meta.ids
+  circuit_breaker:            # Optional runtime cost/latency/rate limits
+    max_cost_usd: 0.0
+    max_latency_ms: 0
+    max_calls_per_min: 0
+  privacy_foundation: ""      # Optional foundation ref (e.g., "foundation.privacy_consent")
+
+# ── FOR meta.type: "harness" (v9.2.1) ──────────────────────────────
+ai_config:
+  sandbox: ""                 # e.g., "none|process|container|microvm|read_only"
+  permissions: []             # Declared capability/tool/network/filesystem permissions
+  context_budget:             # String or mapping (max_tokens, compaction_trigger)
+    max_tokens: 0
+    compaction_trigger: ""
+  hooks: []                   # Pre/post tool or turn hooks
+  tool_policy: ""             # Optional tool allowlist/denylist or approval policy
+  mcp_servers: []             # Optional declared MCP server integrations
+
+# ── FOR meta.type: "loop" (v9.2.1) ─────────────────────────────────
+ai_config:
+  termination_criteria: []    # Explicit stop conditions (non-empty list when present)
+  max_turns: 10               # Positive integer upper bound on loop iterations
+  budget:                     # Optional execution resource limits
+    max_tokens: 0
+    max_cost_usd: 0.0
+    timeout_s: 0
+  compaction: ""              # Optional context compaction strategy across turns
+  escalation: ""              # Optional human-in-the-loop handoff condition/target
+  feedback_flywheel:          # Optional link from online prod failures back to offline evaluator datasets
+    signals: []               # e.g., ["thumbs_down", "human_override", "guardrail_block"]
+    target_dataset_ref: ""    # External dataset URI/path fed by scrubbed prod signals
+    pii_scrubbed: true        # Boolean; must scrub PII before storing in offline datasets
 
 # ============================================
 # OPTIONAL: IMPLEMENTATION HINTS
@@ -1030,7 +1083,7 @@ diagrams:
      capabilities: ["authentication"]
    ```
 
-6. **`ai_config` only on AI-native types**
+6. **`ai_config` only on (and required for) AI-native types** (`agent`, `tool`, `workflow`, `tool_registry`, `state_store`, `evaluator`, `guardrail`, `harness`, `loop`). Disallowed on non-AI types (ERROR); missing or non-mapping `ai_config` on an AI-native component type follows v9.2.1 version-aware severity.
    ```yaml
    # ✅ Valid
    meta:
@@ -1303,6 +1356,10 @@ Omitting any optional v9.2.1 field is **always valid** (progressive disclosure, 
 30. **Analytics event alignment & shape** — When a component declares `planning.analytics.events[]`, each event mapping must have a non-empty string `name`, optional `pii_safe` (boolean), and optional `pii_fields` (list). If any capability implemented by the component declares a non-empty `analytics_events[]` (as strings or mappings with `name`), each component event `name` must match an event declared on one of its implemented capabilities.
 31. **PII / PHI safety on analytics & observability** — An analytics event must not declare both `pii_safe: true` and a non-empty `pii_fields` list. When a component has `technical_constraints.security.data_classification` in `{"confidential", "regulated"}` and declares `planning.analytics.events[]`, it must either explicitly declare `pii_safe` on its events or list `foundation.privacy_consent` in `uses`.
 32. **Observability & `rollback_trigger` correlation** — When a component or container declares a non-empty `rollout.rollback_trigger` AND declares an `observability` block, `observability` must define at least one non-empty `slos`, `slis`, `metrics`, or `alerting` entry so the rollback trigger has a declared signal. When `observability.correlation.join_key` is present, it must be a string.
+33. **`evaluator` `ai_config` contract** — When `meta.type: "evaluator"` declares optional v9.2.1 fields: `mode` must be in `{"offline", "online", "both"}`; `sample_rate` must be numeric (not boolean) in `[0.0, 1.0]`; `metrics[]` must be a list of mappings each with a non-empty open-ended string `name` (never restricted to an enum) and a non-empty `threshold` (non-empty string or numeric, not boolean); and `target` must reference an existing spec ID when it matches the `level.id` pattern (`capability|foundation|system|container|component.<slug>`).
+34. **`guardrail` `ai_config` contract** — When `meta.type: "guardrail"` declares optional fields: `scope` must be in `{"input", "output", "tool", "runtime"}`; `enforcement` must be in `{"block", "redact", "confirm", "fallback", "log"}`; `fail_mode` must be in `{"fail_closed", "fail_open"}`; and `targets[]` must be a list of non-empty strings referencing existing spec IDs.
+35. **`harness` `ai_config` contract** — When `meta.type: "harness"` declares optional fields: `permissions` must be a list and `hooks` must be a list.
+36. **`loop` `ai_config` contract** — When `meta.type: "loop"` declares optional fields: `max_turns` must be a positive integer (`> 0`, not boolean); `termination_criteria` must be a non-empty list; and `feedback_flywheel` must be a mapping whose `pii_scrubbed` field (when present) is a boolean.
 
 ---
 
@@ -1328,6 +1385,17 @@ nodes:
       - "allowed_chart_types"
     output_contract: "baml_extract_plan"
 ```
+
+### AI Subsystem Metric Packs Quick-Reference
+
+`evaluator.ai_config.metrics[].name` is intentionally **open-ended** (not a closed enum). Pick the metric pack that fits the subsystem under test and add domain-specific metrics as needed:
+
+| AI Subsystem | Common Metric Pack (examples) | Typical Scoring Methods |
+|---|---|---|
+| **RAG / Q&A** | `grounding`, `faithfulness`, `context_recall`, `answer_relevance`, `citation_accuracy` | `llm_judge`, `nli_checker`, `human_review` |
+| **Search / Ranking** | `ndcg@10`, `mrr`, `recall@k`, `precision@k`, `zero_result_rate` | `deterministic_ir`, `click_through_eval` |
+| **Extraction / Classification** | `exact_match`, `f1`, `precision`, `recall`, `schema_validity` | `exact_match`, `regex`, `json_schema_validator` |
+| **Agent / Copilot** | `task_completion`, `tool_accuracy`, `trajectory_efficiency`, `safety`, `utility`, `cost_per_task` | `unit_assertion`, `llm_judge`, `rubric_grader`, `human_review` |
 
 ---
 
@@ -1845,13 +1913,17 @@ Before marking a **component or container** as `status: "active"`:
 - [ ] `rollout.strategy` set (not blank); `feature_flag` populated if strategy is `feature_flag` or `dark_launch`
 - [ ] `rollout.rollback_trigger` links to an SLO or has an explicit condition
 
-For **AI-native specs** (when meta.type is agent/tool/workflow/tool_registry/evaluator):
+For **AI-native specs** (when meta.type is agent/tool/workflow/tool_registry/state_store/evaluator/guardrail/harness/loop):
 - [ ] `ai_config` section present with type-appropriate fields
 - [ ] `computation_model` split defined (orchestration / computation / structure)
 - [ ] Every AI node has an `output_contract` ref
 - [ ] Nodes that select from finite sets use `constrained_inputs` (NodeContext pattern)
 - [ ] Tool `computation_type` is accurate (compute vs ai_structured vs hybrid)
 - [ ] Tool registries have `mcp_compatible` flag set
+- [ ] Evaluators keep datasets external via `dataset_ref` (never inline rows) and use open-ended `metrics[]`
+- [ ] Guardrails declare `scope`, `enforcement`, and `fail_mode` (`fail_closed` for destructive/regulated paths)
+- [ ] Harnesses declare least-privilege `sandbox`, `permissions`, and `hooks`
+- [ ] Loops bound execution with `max_turns` and `termination_criteria`, and scrub PII in `feedback_flywheel`
 - [ ] `implementation_hints.ai` populated with framework, output_schema, model
 
 ---

@@ -1,0 +1,112 @@
+change_id: "cluster_b2_ai_native_v921"
+kind: "evolve"
+criteria:
+  - id: criterion.v921_ai_native_types_and_ai_config
+    promise: capability.specplane_validate
+    outcome: "validate recognizes guardrail, harness, and loop as valid component meta.type values and requires an ai_config mapping on all AI-native component types with v9.2.1 severity."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_v921_ai_native_types_and_ai_config
+  - id: criterion.v921_evaluator_contract
+    promise: capability.specplane_validate
+    outcome: "validate checks evaluator ai_config.mode, numeric non-bool sample_rate in [0.0, 1.0], open-ended metrics[] items (non-empty name and threshold), and spec-ID target resolution (Rule 33)."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_v921_evaluator_contract
+  - id: criterion.v921_guardrail_contract
+    promise: capability.specplane_validate
+    outcome: "validate checks guardrail ai_config.scope, enforcement, fail_mode, and targets[] spec-ID resolution (Rule 34)."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_v921_guardrail_contract
+  - id: criterion.v921_harness_contract
+    promise: capability.specplane_validate
+    outcome: "validate checks harness ai_config.permissions and hooks are lists when present (Rule 35)."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_v921_harness_contract
+  - id: criterion.v921_loop_contract
+    promise: capability.specplane_validate
+    outcome: "validate checks loop ai_config.max_turns (positive non-bool int), non-empty termination_criteria list, and boolean feedback_flywheel.pii_scrubbed (Rule 36)."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_v921_loop_contract
+  - id: criterion.v921_ai_severity_and_boilerplates
+    promise: capability.specplane_validate
+    outcome: "validate enforces schema-version-aware severity (errors on >= 9.2.1 or --strict, warnings on < 9.2.1) and validates the three upgraded AI foundation boilerplates cleanly."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_v921_ai_severity_and_boilerplates
+sensors:
+  - id: sensor_v921_ai_native_types_and_ai_config
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v921_ai_native_types_and_ai_config
+    must: "validate recognizes guardrail, harness, and loop component types and requires ai_config mapping"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_cluster_b2_ai_native.TestClusterB2AINativeV921.test_ai_native_types_recognized_and_require_ai_config"
+  - id: sensor_v921_evaluator_contract
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v921_evaluator_contract
+    must: "validate checks evaluator mode, sample_rate, open-ended metrics[], and spec-ID target"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_cluster_b2_ai_native.TestClusterB2AINativeV921.test_evaluator_v921_contract_and_open_metrics"
+  - id: sensor_v921_guardrail_contract
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v921_guardrail_contract
+    must: "validate checks guardrail scope, enforcement, fail_mode, and targets[]"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_cluster_b2_ai_native.TestClusterB2AINativeV921.test_guardrail_v921_contract"
+  - id: sensor_v921_harness_contract
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v921_harness_contract
+    must: "validate checks harness permissions and hooks lists"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_cluster_b2_ai_native.TestClusterB2AINativeV921.test_harness_v921_contract"
+  - id: sensor_v921_loop_contract
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v921_loop_contract
+    must: "validate checks loop max_turns, termination_criteria, and feedback_flywheel.pii_scrubbed"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_cluster_b2_ai_native.TestClusterB2AINativeV921.test_loop_v921_contract"
+  - id: sensor_v921_ai_severity_and_boilerplates
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v921_ai_severity_and_boilerplates
+    must: "validate enforces v9.2.1 severity matrix and validates upgraded AI foundation boilerplates"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_cluster_b2_ai_native.TestClusterB2AINativeV921.test_v921_severity_matrix_and_ai_foundation_boilerplates"

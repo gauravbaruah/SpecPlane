@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from dataclasses import dataclass, field
@@ -28,6 +29,9 @@ AI_NATIVE_TYPES = {
     "tool_registry",
     "state_store",
     "evaluator",
+    "guardrail",
+    "harness",
+    "loop",
 }
 COMPONENT_TYPES = {
     "component",
@@ -68,6 +72,11 @@ CONTAINER_TYPES = {
 EXTERNAL_FAILURE_MODES = {"fail_open", "fail_closed", "degraded"}
 RESOURCE_INIT_VALUES = {"lazy", "eager"}
 DIAGRAM_ROLES = {"user_interaction", "info_trust_boundary", "data_persistence"}
+EVALUATOR_MODES = {"offline", "online", "both"}
+GUARDRAIL_SCOPES = {"input", "output", "tool", "runtime"}
+GUARDRAIL_ENFORCEMENTS = {"block", "redact", "confirm", "fallback", "log"}
+GUARDRAIL_FAIL_MODES = {"fail_closed", "fail_open"}
+SPEC_ID_LIKE_RE = re.compile(r"^(capability|foundation|system|container|component)\.\S+$")
 
 
 @dataclass
@@ -2188,6 +2197,283 @@ def check_observability_v921(doc: SpecDoc, report: Report, sev: str) -> None:
                     )
 
 
+def check_ai_native_v921(
+    doc: SpecDoc,
+    by_id: dict[str, SpecDoc],
+    report: Report,
+    sev: str,
+) -> None:
+    """Rules 6, 33-36 (v9.2.1): require ai_config on AI-native components and validate evaluator/guardrail/harness/loop contracts."""
+    if doc.level != "component" or doc.spec_type not in AI_NATIVE_TYPES:
+        return
+
+    if "ai_config" not in doc.data or doc.data.get("ai_config") is None:
+        report.findings.append(
+            Finding(
+                sev,
+                "6",
+                doc.path,
+                f"AI-native component type '{doc.spec_type}' requires an 'ai_config' mapping",
+            )
+        )
+        return
+
+    ai_cfg = doc.data.get("ai_config")
+    if not isinstance(ai_cfg, dict):
+        report.findings.append(
+            Finding(
+                sev,
+                "6",
+                doc.path,
+                f"ai_config on '{doc.spec_type}' must be a mapping (got {type(ai_cfg).__name__})",
+            )
+        )
+        return
+
+    if doc.spec_type == "evaluator":
+        if "mode" in ai_cfg and ai_cfg["mode"] is not None:
+            mode = ai_cfg["mode"]
+            if not isinstance(mode, str) or mode.strip() not in EVALUATOR_MODES:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "33",
+                        doc.path,
+                        f"evaluator ai_config.mode must be one of {sorted(EVALUATOR_MODES)} (got {mode!r})",
+                    )
+                )
+
+        if "sample_rate" in ai_cfg and ai_cfg["sample_rate"] is not None:
+            sr = ai_cfg["sample_rate"]
+            if (
+                isinstance(sr, bool)
+                or not isinstance(sr, (int, float))
+                or not (0.0 <= float(sr) <= 1.0)
+            ):
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "33",
+                        doc.path,
+                        f"evaluator ai_config.sample_rate must be a number in [0.0, 1.0] (got {sr!r})",
+                    )
+                )
+
+        if "metrics" in ai_cfg and ai_cfg["metrics"] is not None:
+            metrics = ai_cfg["metrics"]
+            if not isinstance(metrics, list):
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "33",
+                        doc.path,
+                        f"evaluator ai_config.metrics must be a list (got {type(metrics).__name__})",
+                    )
+                )
+            else:
+                for idx, item in enumerate(metrics):
+                    if not isinstance(item, dict):
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "33",
+                                doc.path,
+                                f"evaluator ai_config.metrics[{idx}] must be a mapping (got {type(item).__name__})",
+                            )
+                        )
+                        continue
+                    mname = item.get("name")
+                    if not isinstance(mname, str) or not mname.strip():
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "33",
+                                doc.path,
+                                f"evaluator ai_config.metrics[{idx}].name must be a non-empty string",
+                            )
+                        )
+                    mthresh = item.get("threshold")
+                    if (
+                        mthresh is None
+                        or isinstance(mthresh, bool)
+                        or not isinstance(mthresh, (str, int, float))
+                        or (isinstance(mthresh, float) and not math.isfinite(mthresh))
+                        or (isinstance(mthresh, str) and not mthresh.strip())
+                    ):
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "33",
+                                doc.path,
+                                f"evaluator ai_config.metrics[{idx}].threshold must be a non-empty string or finite number",
+                            )
+                        )
+
+        if "target" in ai_cfg and ai_cfg["target"] is not None:
+            target = ai_cfg["target"]
+            if not isinstance(target, str):
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "33",
+                        doc.path,
+                        f"evaluator ai_config.target must be a string (got {type(target).__name__})",
+                    )
+                )
+            else:
+                t = target.strip()
+                if SPEC_ID_LIKE_RE.match(t) and t not in by_id:
+                    report.findings.append(
+                        Finding(
+                            sev,
+                            "33",
+                            doc.path,
+                            f"evaluator ai_config.target '{t}' does not match any existing spec ID",
+                        )
+                    )
+
+    elif doc.spec_type == "guardrail":
+        if "scope" in ai_cfg and ai_cfg["scope"] is not None:
+            scope = ai_cfg["scope"]
+            if not isinstance(scope, str) or scope.strip() not in GUARDRAIL_SCOPES:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "34",
+                        doc.path,
+                        f"guardrail ai_config.scope must be one of {sorted(GUARDRAIL_SCOPES)} (got {scope!r})",
+                    )
+                )
+
+        if "enforcement" in ai_cfg and ai_cfg["enforcement"] is not None:
+            enf = ai_cfg["enforcement"]
+            if not isinstance(enf, str) or enf.strip() not in GUARDRAIL_ENFORCEMENTS:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "34",
+                        doc.path,
+                        f"guardrail ai_config.enforcement must be one of {sorted(GUARDRAIL_ENFORCEMENTS)} (got {enf!r})",
+                    )
+                )
+
+        if "fail_mode" in ai_cfg and ai_cfg["fail_mode"] is not None:
+            fm = ai_cfg["fail_mode"]
+            if not isinstance(fm, str) or fm.strip() not in GUARDRAIL_FAIL_MODES:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "34",
+                        doc.path,
+                        f"guardrail ai_config.fail_mode must be one of {sorted(GUARDRAIL_FAIL_MODES)} (got {fm!r})",
+                    )
+                )
+
+        if "targets" in ai_cfg and ai_cfg["targets"] is not None:
+            targets = ai_cfg["targets"]
+            if not isinstance(targets, list):
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "34",
+                        doc.path,
+                        f"guardrail ai_config.targets must be a list (got {type(targets).__name__})",
+                    )
+                )
+            else:
+                for idx, target_id in enumerate(targets):
+                    if not isinstance(target_id, str) or not target_id.strip():
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "34",
+                                doc.path,
+                                f"guardrail ai_config.targets[{idx}] must be a non-empty spec ID string",
+                            )
+                        )
+                    elif target_id.strip() not in by_id:
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "34",
+                                doc.path,
+                                f"guardrail ai_config.targets[{idx}] '{target_id.strip()}' does not match any existing spec ID",
+                            )
+                        )
+
+    elif doc.spec_type == "harness":
+        if "permissions" in ai_cfg and ai_cfg["permissions"] is not None:
+            perms = ai_cfg["permissions"]
+            if not isinstance(perms, list):
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "35",
+                        doc.path,
+                        f"harness ai_config.permissions must be a list (got {type(perms).__name__})",
+                    )
+                )
+
+        if "hooks" in ai_cfg and ai_cfg["hooks"] is not None:
+            hooks = ai_cfg["hooks"]
+            if not isinstance(hooks, list):
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "35",
+                        doc.path,
+                        f"harness ai_config.hooks must be a list (got {type(hooks).__name__})",
+                    )
+                )
+
+    elif doc.spec_type == "loop":
+        if "max_turns" in ai_cfg and ai_cfg["max_turns"] is not None:
+            mt = ai_cfg["max_turns"]
+            if isinstance(mt, bool) or not isinstance(mt, int) or mt <= 0:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "36",
+                        doc.path,
+                        f"loop ai_config.max_turns must be a positive integer (got {mt!r})",
+                    )
+                )
+
+        if "termination_criteria" in ai_cfg and ai_cfg["termination_criteria"] is not None:
+            tc = ai_cfg["termination_criteria"]
+            if not isinstance(tc, list) or len(tc) == 0:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "36",
+                        doc.path,
+                        "loop ai_config.termination_criteria must be a non-empty list",
+                    )
+                )
+
+        if "feedback_flywheel" in ai_cfg and ai_cfg["feedback_flywheel"] is not None:
+            ff = ai_cfg["feedback_flywheel"]
+            if not isinstance(ff, dict):
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "36",
+                        doc.path,
+                        f"loop ai_config.feedback_flywheel must be a mapping (got {type(ff).__name__})",
+                    )
+                )
+            elif "pii_scrubbed" in ff and ff["pii_scrubbed"] is not None:
+                if not isinstance(ff["pii_scrubbed"], bool):
+                    report.findings.append(
+                        Finding(
+                            sev,
+                            "36",
+                            doc.path,
+                            f"loop ai_config.feedback_flywheel.pii_scrubbed must be a boolean (got {type(ff['pii_scrubbed']).__name__})",
+                        )
+                    )
+
+
 def validate(spec_root: Path, *, strict: bool = False) -> Report:
     report = Report()
     schema_version = load_schema_version(spec_root)
@@ -2211,6 +2497,7 @@ def validate(spec_root: Path, *, strict: bool = False) -> Report:
         check_resources_v92(doc, report, v92_sev)
         check_diagram_roles(doc, report, v92_sev)
         check_observability_v921(doc, report, v921_sev)
+        check_ai_native_v921(doc, by_id, report, v921_sev)
 
     check_foundations_v92(docs, by_id, report, v92_sev)
     check_entities_v92(docs, report, v92_sev)

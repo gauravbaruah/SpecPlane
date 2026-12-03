@@ -14,20 +14,25 @@ description: Create or expand SpecPlane YAML specs (capability, foundation, syst
    - capability → `04-capability.md`
    - foundation → `05-foundation.md` and copy shape from `specplane/foundations/` if starting from boilerplate
    - system / container / component → `06-system-container-component.md`
-   - agent / tool / workflow / evaluator / tool_registry / state_store → `06` then `07-ai-native.md`
+   - agent / tool / workflow / evaluator / tool_registry / state_store / guardrail / harness / loop → `06` then `07-ai-native.md`
 5. Skim the matching example in `10-worked-examples.md` if the type is capability or component.
 6. If the user wants journey / lifecycle / information-flow richness or “what’s missing on this flow,” also load `specplane-flows`. String `flows` remain valid; mappings are optional.
 
-Do not load `specplane_schema_prompt_v9.2.0.md` unless a field is missing from those sections. Default schema is **v9.2.0** (backward-compatible with **v9.1.0**).
+Do not load `specplane_schema_prompt_v9.2.1.md` unless a field is missing from those sections. Default schema is **v9.2.1** (backward-compatible with **v9.2.0** and **v9.1.0**).
 
-### v9.2.0 Authoring Affordances
-When authoring or expanding specs, leverage the v9.2.0 capabilities where appropriate:
+### v9.2.0 & v9.2.1 Authoring Affordances
+When authoring or expanding specs, leverage the v9.2.0 and v9.2.1 capabilities where appropriate:
 - **Capabilities:** Domain object lifecycles via `entities[]` (with `states`, `terminal_states`, `transitions`, `stores`, `disposal.delete_cascade`) and cross-capability references via `uses_entities[]` or flow `entity_ref`.
 - **Foundations:** Enforceable cross-cutting rules via `invariants[]`, scoped exceptions via `waivers[]`, and hierarchical composition via `extends[]`.
 - **System Boundaries:** Detailed 3P external contracts in `system_context.external_systems[]` (auth, scopes, test_vs_live, rate_limit, timeout_s, retry, failure_mode, webhook_verification, idempotency, pii_egress, owner_component).
 - **Containers:** 8 recognized `container_architecture.type` values (`web_app`, `api_service`, `worker`, `cli`, `mobile_app`, `data_model`, `agentic_backend`, `evaluations`) plus optional container-level `resources[]`, `technical_constraints`, `observability`, `rollout`, and `diagrams`.
 - **Components:** Typed mapping items in `implementation.contracts` (`apis`, `events`, `states`) and runtime handles via `implementation.resources[]` (`name`, `kind`, `init: lazy|eager`, `bounds`, `failure_mode`, `teardown`).
 - **Diagrams:** Typed role tagging with `diagrams[].diagram_role` (`user_interaction`, `info_trust_boundary`, `data_persistence`) and Mermaid container/3P subgraph conventions.
+- **AI-Native Component Contracts (v9.2.1, all under `level: "component"`, requiring `ai_config`):**
+  - `evaluator`: offline/online/both `mode`, external `dataset_ref` (never inline rows), `seed_sources[]`, open-ended `metrics[{name, threshold, scoring_method?, weight?}]`, optional `regression_gate` and `sample_rate`.
+  - `guardrail`: `scope` (`input|output|tool|runtime`), `policy`, `enforcement` (`block|redact|confirm|fallback|log`), `fail_mode` (`fail_closed|fail_open`), optional `targets[]`, `circuit_breaker`, `privacy_foundation`.
+  - `harness`: `sandbox`, `permissions[]`, `context_budget`, `hooks[]`, optional `tool_policy`, `mcp_servers[]`.
+  - `loop`: `termination_criteria[]`, positive integer `max_turns`, optional `budget`, `compaction`, `escalation`, and `feedback_flywheel` (`signals[]`, `target_dataset_ref`, `pii_scrubbed`).
 
 ## Procedure
 
