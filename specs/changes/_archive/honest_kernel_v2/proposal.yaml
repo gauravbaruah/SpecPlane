@@ -1,6 +1,6 @@
 id: "honest_kernel_v2"
 kind: "evolve"
-status: "in-flight"
+status: "promoted"
 opened: "2026-12-03"
 evidence_contract: "required"
 promise_ids:

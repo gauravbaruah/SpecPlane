@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "reconcile"]
-  last_updated: "2026-09-24"
+  last_updated: "2026-12-03"
   status: "planned"
-  version: "1.0.0"
+  version: "1.0.1"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "honest_kernel_v2"
+    summary: "Always report mapped_components X/Y, emit a loud advisory warning on 0/Y mapped components, and exit 1 on missing declared paths or --strict."
+    breaking: false
   - date: "2026-09-24"
     author: "kernel-slice"
     summary: "Declared realization.paths and reconcile. Not infer. Not a source parser. CLI only. Realized by component.cli_reconcile and container.specplane_tools."
@@ -24,6 +28,7 @@ responsibilities:
   - "Do not copy inferred cites into realization.paths"
   - "Greenfield can declare maps with no infer step"
   - "CLI only. No MCP reconcile tool"
+  - "Always report mapped_components X/Y, emit a loud advisory warning on 0/Y mapped components, and exit 1 on missing declared paths or --strict."
 
 flows:
   - "Someone declares implementation.realization.paths on a component"

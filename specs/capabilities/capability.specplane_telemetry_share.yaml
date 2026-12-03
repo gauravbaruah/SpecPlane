@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "telemetry", "viewer"]
-  last_updated: "2026-10-02"
+  last_updated: "2026-12-03"
   status: "planned"
-  version: "1.2.0"
+  version: "1.2.1"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "honest_kernel_v2"
+    summary: "Surface strictly local loop friction signals (retrieve vs promote ratio/lag, top blasted IDs, check_sync failure counts) in usage report with zero identifiers or uploads."
+    breaking: false
   - date: "2026-10-02"
     author: "usage_report"
     summary: "The person-facing commands are usage status, show, enable, disable, and report. usage report prints counts for the last 30 days and sends nothing. The report has no installation id, project id, path, timestamp, or spec name. There is still no command that sends the report. The seven-day GitHub notice and the star request stay."
@@ -32,6 +36,7 @@ responsibilities:
   - "After that project's log on this machine is at least 2 days old, ask in the viewer for a star on the SpecPlane repository"
   - "Leave sending to the person. The viewer copies text and does not post it. The reminder names no email address"
   - "usage report prints counts for this machine for the last 30 days and sends nothing"
+  - "Surface strictly local loop friction signals (retrieve vs promote ratio/lag, top blasted IDs, check_sync failure counts) in usage report with zero identifiers or uploads."
 
 flows:
   - id: record_from_the_first_command
