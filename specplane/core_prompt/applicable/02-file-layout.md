@@ -1,13 +1,13 @@
 ---
 section: 02-file-layout
-canonical: ../specplane_schema_prompt_v9.1.0.md
+canonical: ../specplane_schema_prompt_v9.2.0.md
 ---
 
 # Applicable: File organization, naming, and what counts as a capability
 
 Load this file for the task in the [loading contract](README.md). Do not load the full master prompt unless you are changing the schema itself or the user asks for the complete reference.
 
-Canonical source: `../specplane_schema_prompt_v9.1.0.md` (same content, one file).
+Canonical source: `../specplane_schema_prompt_v9.2.0.md` (same content, one file).
 
 ---
 

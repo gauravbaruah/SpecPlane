@@ -110,7 +110,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
     if not spec_root.is_dir():
         sys.stderr.write(f"spec root does not exist: {spec_root} (pass --spec-root)\n")
         return 1
-    report = structural_validate(spec_root)
+    report = structural_validate(spec_root, strict=bool(args.strict_warnings))
     for finding in report.findings:
         sys.stderr.write(finding.format() + "\n")
     error_count = len(report.errors)

@@ -1,13 +1,13 @@
 ---
 section: 04-capability
-canonical: ../specplane_schema_prompt_v9.1.0.md
+canonical: ../specplane_schema_prompt_v9.2.0.md
 ---
 
 # Applicable: Capability spec schema (PM-owned Phase 1–3)
 
 Load this file for the task in the [loading contract](README.md). Do not load the full master prompt unless you are changing the schema itself or the user asks for the complete reference.
 
-Canonical source: `../specplane_schema_prompt_v9.1.0.md` (same content, one file).
+Canonical source: `../specplane_schema_prompt_v9.2.0.md` (same content, one file).
 
 ---
 
@@ -71,6 +71,31 @@ flows:
   #     destroyed_when: "invitation terminal and not accepted"
   #   exceptions: [existing_member, invalid_address, inviter_loses_permission]
   #   recovery: [resend, revoke, reinvite]
+  #   entity_ref: "invitation"        # optional reference to an entity id declared in `entities`
+
+# Optional (v9.2.0): Domain object lifecycles owned by this capability.
+# Keep ownership single-source: declare an entity on the owning capability;
+# other capabilities reference it via `uses_entities` or flow `entity_ref`.
+entities: []
+  # - id: "invitation"
+  #   name: "Workspace Invitation"
+  #   states: ["pending", "accepted", "declined", "expired", "revoked"]
+  #   terminal_states: ["accepted", "declined", "expired", "revoked"]
+  #   transitions:
+  #     - from: "pending"
+  #       to: "accepted"
+  #       trigger: "invitee accepts"
+  #       actor: "invited_user"
+  #       guard: "not expired"
+  #   stores: ["postgres.invitations"]
+  #   disposal:
+  #     policy: "purge_after_terminal"
+  #     retention: "90 days"
+  #     delete_cascade: ["invitation_tokens"]
+
+# Optional (v9.2.0): Entity IDs owned by other capabilities that this capability reads or references.
+uses_entities: []
+  # - "invitation"
 
 # Optional product-level uncertainty (same item shape as component validation.open_questions).
 # Prefer generated questions from specplane-flows over silently filling gaps.
@@ -152,6 +177,7 @@ refs: []          # Same structure as other specs — tickets, designs, research
 # This is the right home for cross-system flows that span multiple containers
 diagrams:
   - type: "sequence|flowchart|user_journey"
+    diagram_role: "user_interaction|info_trust_boundary|data_persistence"  # Optional (v9.2.0)
     title: ""
     description: ""
     mermaid: |

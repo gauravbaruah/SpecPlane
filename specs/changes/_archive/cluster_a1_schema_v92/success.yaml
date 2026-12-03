@@ -1,0 +1,94 @@
+change_id: "cluster_a1_schema_v92"
+kind: "evolve"
+criteria:
+  - id: criterion.v92_container_and_foundation_validation
+    promise: capability.specplane_validate
+    outcome: "validate accepts expanded v9.2.0 container types, optional container constraints/observability/rollout/diagrams, foundation invariants/waivers, and rejects dangling or cyclic foundation.extends."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_v92_container_and_foundation
+  - id: criterion.v92_external_systems_contracts
+    promise: capability.specplane_validate
+    outcome: "validate accepts rich system_context.external_systems boundary contracts and checks owner_component links while keeping plain string lists valid."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_v92_external_systems
+  - id: criterion.v92_entities_and_resources
+    promise: capability.specplane_validate
+    outcome: "validate enforces owning-capability entities (states, terminal_states, transitions, disposal/delete_cascade, uses_entities) and Container/Component implementation.resources lifecycles."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_v92_entities_and_resources
+  - id: criterion.v92_diagram_role_and_version_severity
+    promise: capability.specplane_validate
+    outcome: "validate checks diagrams[].diagram_role and applies schema-version-aware severity (errors on >= 9.2.0 or --strict, warnings on 9.1.0) without breaking existing 9.1.0 specs."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_v92_diagram_role_and_severity
+  - id: criterion.init_defaults_v92
+    promise: capability.specplane_init
+    outcome: "specplane init writes schemaVersion 9.2.0 and references v9.2.0 in generated AGENTS.md."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_init_defaults_v92
+sensors:
+  - id: sensor_v92_container_and_foundation
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v92_container_and_foundation_validation
+    must: "validate checks expanded container types, foundation invariants/waivers, and foundation.extends targets and cycles"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_cluster_a_schema.TestClusterASchemaV92.test_container_types_and_foundation_extends_invariants"
+  - id: sensor_v92_external_systems
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v92_external_systems_contracts
+    must: "validate checks rich system_context.external_systems boundary contracts and owner_component references"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_cluster_a_schema.TestClusterASchemaV92.test_external_systems_boundary_contracts"
+  - id: sensor_v92_entities_and_resources
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v92_entities_and_resources
+    must: "validate checks owning-capability entities, uses_entities, and implementation.resources"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_cluster_a_schema.TestClusterASchemaV92.test_entities_and_runtime_resources"
+  - id: sensor_v92_diagram_role_and_severity
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v92_diagram_role_and_version_severity
+    must: "validate checks diagram_role and applies schema-version-aware severity preserving v9.1.0 compatibility"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_cluster_a_schema.TestClusterASchemaV92.test_diagram_role_and_version_aware_severity"
+  - id: sensor_init_defaults_v92
+    promise: capability.specplane_init
+    criteria:
+      - criterion.init_defaults_v92
+    must: "specplane init writes schemaVersion 9.2.0 and v9.2.0 AGENTS guidance"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_init.InitKitTests"

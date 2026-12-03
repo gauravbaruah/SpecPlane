@@ -1,13 +1,13 @@
 ---
 section: 05-foundation
-canonical: ../specplane_schema_prompt_v9.1.0.md
+canonical: ../specplane_schema_prompt_v9.2.0.md
 ---
 
 # Applicable: Foundation spec schema
 
 Load this file for the task in the [loading contract](README.md). Do not load the full master prompt unless you are changing the schema itself or the user asks for the complete reference.
 
-Canonical source: `../specplane_schema_prompt_v9.1.0.md` (same content, one file).
+Canonical source: `../specplane_schema_prompt_v9.2.0.md` (same content, one file).
 
 ---
 
@@ -36,7 +36,22 @@ used_by:
   components: []    # component meta.ids
 
 # If this foundation builds on another foundation (e.g., component_library extends design_system)
+# Every target must exist as a foundation spec ID, and `extends` chains must be acyclic.
 extends: []         # foundation meta.ids
+
+# Optional (v9.2.0): Enforceable cross-cutting invariants owned by this foundation
+invariants: []
+  # - id: "inv_https_only"
+  #   rule: "All external endpoints must terminate TLS 1.3+"
+  #   enforcement: "ci|runtime|review"
+
+# Optional (v9.2.0): Scoped, time-bounded exceptions to invariants in this foundation or its `extends` chain
+waivers: []
+  # - invariant_id: "inv_https_only"
+  #   component: "component.local_dev_proxy"
+  #   reason: "Loopback-only dev proxy"
+  #   owner: "platform-team"
+  #   expires: "2026-12-31"
 
 # Foundation-specific content fields
 # These vary per foundation type — see boilerplate specs in specplane/foundations/

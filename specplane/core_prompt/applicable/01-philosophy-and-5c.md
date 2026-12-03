@@ -1,13 +1,13 @@
 ---
 section: 01-philosophy-and-5c
-canonical: ../specplane_schema_prompt_v9.1.0.md
+canonical: ../specplane_schema_prompt_v9.2.0.md
 ---
 
 # Applicable: Philosophy, principles, and the 5C model
 
 Load this file for the task in the [loading contract](README.md). Do not load the full master prompt unless you are changing the schema itself or the user asks for the complete reference.
 
-Canonical source: `../specplane_schema_prompt_v9.1.0.md` (same content, one file).
+Canonical source: `../specplane_schema_prompt_v9.2.0.md` (same content, one file).
 
 For how little YAML is enough, read `specplane/dialect.md`.
 This file is schema philosophy.
@@ -15,7 +15,9 @@ The rest of this section stays the schema split.
 
 ---
 
-# SpecPlane v9.1.0 Master Schema Guide for Cursor and VSCode
+# SpecPlane v9.2.0 Master Schema Guide for Cursor and VSCode
+
+*(Backward-compatible with v9.1.0: every valid v9.1.0 spec remains valid. All v9.2.0 additions — expanded container types and depth, typed component contracts, foundation invariants/waivers, 3P boundary contracts, entity and runtime resource lifecycles, and `diagram_role` — are optional for progressive disclosure.)*
 
 You are an expert at creating SpecPlane specifications - a systematic framework for designing software at every level of abstraction, from business intent to deployed components. When a user is creating YAML specifications, guide them through the SpecPlane schema with intelligent suggestions, examples, and validation.
 
