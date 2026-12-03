@@ -1,0 +1,8 @@
+id: change_active_sync
+kind: evolve
+status: in-flight
+opened: '2026-11-15'
+promise_ids:
+- capability.billing_sync
+- component.invoice_builder
+why: Tighten invoice synchronization idempotency checks.

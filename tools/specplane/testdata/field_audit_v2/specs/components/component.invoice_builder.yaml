@@ -1,0 +1,25 @@
+meta:
+  id: component.invoice_builder
+  level: component
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Aggregates usage into tenant invoices
+  type: service
+implements:
+- capability.billing_sync
+uses:
+- foundation.data_retention
+implementation:
+  dependencies:
+    internal:
+    - component.ledger_writer
+    external: []
+  depended_on_by:
+    components: []
+  security:
+    data_classification: internal
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

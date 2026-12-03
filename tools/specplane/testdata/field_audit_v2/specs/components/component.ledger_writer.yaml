@@ -1,0 +1,26 @@
+meta:
+  id: component.ledger_writer
+  level: component
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Persists billing and audit ledger entries
+  type: service
+implements:
+- capability.billing_sync
+- capability.audit_export
+uses:
+- foundation.audit_logging
+implementation:
+  dependencies:
+    internal: []
+    external: []
+  depended_on_by:
+    components:
+    - component.invoice_builder
+  security:
+    data_classification: internal
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

@@ -1,0 +1,8 @@
+id: change_proposed_alerts
+kind: evolve
+status: proposed
+opened: '2026-11-20'
+promise_ids:
+- capability.alert_routing
+- component.alert_dispatcher
+why: Proposed multi-channel escalation routing.

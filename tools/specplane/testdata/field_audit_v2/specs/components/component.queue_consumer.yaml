@@ -1,0 +1,25 @@
+meta:
+  id: component.queue_consumer
+  level: component
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Consumes and executes queued workspace tasks
+  type: service
+implements:
+- capability.task_dispatch
+uses:
+- foundation.data_retention
+implementation:
+  dependencies:
+    internal: []
+    external: []
+  depended_on_by:
+    components:
+    - component.job_scheduler
+  security:
+    data_classification: internal
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

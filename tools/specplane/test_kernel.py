@@ -444,6 +444,7 @@ class ListGapsTests(unittest.TestCase):
                 "replaced",
                 "missing_success_sensor",
                 "inferred_unpromoted",
+                "sensor_breakdown",
             ],
         )
         self.assertNotIn("missing_runnable", payload)
@@ -1757,8 +1758,9 @@ class TestReconcile(unittest.TestCase):
                 ["reconcile", "--spec-root", str(spec), "--repo", str(repo)]
             )
         text = buf.getvalue()
-        self.assertEqual(code, 0, text)
+        self.assertEqual(code, 1, text)
         self.assertTrue(text.startswith("reconcile\n"))
+        self.assertIn("mapped_components:", text)
         self.assertIn("path: src/gone.py", text)
         self.assertIn("path: src/pkg/a.py", text)
         self.assertIn("note: " + RECONCILE_NOTE, text)

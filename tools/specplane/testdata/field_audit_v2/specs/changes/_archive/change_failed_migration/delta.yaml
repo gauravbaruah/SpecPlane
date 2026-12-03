@@ -1,0 +1,8 @@
+change_id: change_failed_migration
+kind: evolve
+ADDED: []
+MODIFIED:
+- id: capability.task_dispatch
+  summary: Partitioned queue dispatch
+REMOVED: []
+RENAMED: []

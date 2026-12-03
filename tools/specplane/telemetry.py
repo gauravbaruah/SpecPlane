@@ -39,6 +39,7 @@ _COMMANDS = frozenset(
         "check_sync",
         "reconcile",
         "list_gaps",
+        "history",
         "run",
         "promote",
         "accept",
@@ -346,9 +347,10 @@ def _report_command(command: str) -> str:
 
 
 def usage_report(now: float | None = None) -> dict[str, object]:
-    """Counts for this machine over the last 30 days.
+    """Counts and local loop friction signals for this machine over the last 30 days.
 
-    The object has no installation id, project id, path, timestamp, or spec name.
+    The object has no installation id, project id, event id, session id, run id,
+    path, or timestamp. Nothing is uploaded.
     """
     moment = time.time() if now is None else now
     cutoff = moment - _WINDOW_S
@@ -356,6 +358,10 @@ def usage_report(now: float | None = None) -> dict[str, object]:
     callers: dict[str, int] = {}
     success = 0
     failure = 0
+    check_sync_failures = 0
+    blasted_counts: dict[str, int] = {}
+    timeline: list[tuple[float, str]] = []
+
     for line in read_events().splitlines():
         line = line.strip()
         if not line:
@@ -378,10 +384,49 @@ def usage_report(now: float | None = None) -> dict[str, object]:
         if caller not in _CALLERS:
             caller = "unknown"
         callers[caller] = callers.get(caller, 0) + 1
-        if str(item.get("result") or "") == "ok":
+        is_ok = str(item.get("result") or "") == "ok"
+        if is_ok:
             success += 1
         else:
             failure += 1
+            if command == "check_sync":
+                check_sync_failures += 1
+        if command in {"retrieve", "promote"}:
+            timeline.append((when, command))
+        if command == "blast":
+            target = str(item.get("target_id") or "").strip()
+            if target and _TOKEN.fullmatch(target):
+                blasted_counts[target] = blasted_counts.get(target, 0) + 1
+
+    retrieve_count = commands.get("retrieve", 0)
+    promote_count = commands.get("promote", 0)
+    retrieve_to_promote_ratio: float | None = (
+        round(retrieve_count / promote_count, 2) if promote_count > 0 else None
+    )
+
+    lags: list[float] = []
+    last_retrieve: float | None = None
+    for when, cmd in sorted(timeline, key=lambda pair: pair[0]):
+        if cmd == "retrieve":
+            last_retrieve = when
+        elif cmd == "promote" and last_retrieve is not None:
+            lags.append(max(0.0, when - last_retrieve))
+            last_retrieve = None
+    if lags:
+        lags.sort()
+        mid = len(lags) // 2
+        if len(lags) % 2 == 1:
+            lag_s: float | None = round(lags[mid], 2)
+        else:
+            lag_s = round((lags[mid - 1] + lags[mid]) / 2.0, 2)
+    else:
+        lag_s = None
+
+    top_blasted_ids = [
+        {"id": tid, "count": count}
+        for tid, count in sorted(blasted_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:10]
+    ]
+
     return {
         "schema": "specplane-usage/v1",
         "specplane_version": VERSION,
@@ -390,6 +435,14 @@ def usage_report(now: float | None = None) -> dict[str, object]:
         "callers": {key: callers[key] for key in sorted(callers)},
         "success": success,
         "failure": failure,
+        "friction": {
+            "retrieve_count": retrieve_count,
+            "promote_count": promote_count,
+            "retrieve_to_promote_ratio": retrieve_to_promote_ratio,
+            "retrieve_to_promote_lag_s": lag_s,
+            "check_sync_failures": check_sync_failures,
+            "top_blasted_ids": top_blasted_ids,
+        },
     }
 
 
@@ -411,7 +464,13 @@ def status_lines() -> list[str]:
     return lines
 
 
-def record_command(command: str, exit_code: int, started: float) -> None:
+def record_command(
+    command: str,
+    exit_code: int,
+    started: float,
+    *,
+    target_id: str | None = None,
+) -> None:
     """Append one structural event. Never raises. No-op when telemetry is off."""
     try:
         if not enabled():
@@ -431,6 +490,10 @@ def record_command(command: str, exit_code: int, started: float) -> None:
             "exit_code": int(exit_code),
             "result": "ok" if int(exit_code) == 0 else "nonzero",
         }
+        if command == "blast" and target_id:
+            clean_target = target_id.strip()
+            if clean_target and _TOKEN.fullmatch(clean_target):
+                payload["target_id"] = clean_target
         session = _token("SPECPLANE_SESSION_ID")
         if session:
             payload["session_id"] = session

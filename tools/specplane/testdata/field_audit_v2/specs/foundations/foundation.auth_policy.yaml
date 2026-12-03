@@ -1,0 +1,18 @@
+meta:
+  id: foundation.auth_policy
+  level: foundation
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Authentication and token verification standards
+provides:
+- Authentication and token verification standards
+used_by:
+  containers: []
+  components:
+  - component.auth_handler
+  - component.token_issuer
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline

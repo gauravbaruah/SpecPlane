@@ -1,0 +1,20 @@
+meta:
+  id: capability.alert_routing
+  level: capability
+  version: 1.0.0
+  introduced_in: 1.0.0
+  status: active
+  purpose: Route operational alerts to configured channels
+responsibilities:
+- Route operational alerts to configured channels
+constraints:
+  data_classification: internal
+realized_by:
+  containers:
+  - container.web_console
+  components:
+  - component.alert_dispatcher
+changelog:
+- version: 1.0.0
+  date: '2026-11-01'
+  summary: Initial synthetic baseline
