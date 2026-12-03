@@ -4532,8 +4532,8 @@ def receipt_validate(error_count: int) -> str:
     return ""
 
 
-def structural_validate(spec_root: Path):
-    return validate(spec_root)
+def structural_validate(spec_root: Path, *, strict: bool = False):
+    return validate(spec_root, strict=strict)
 
 
 SIGNOFF_OUTCOMES = {"passed", "failed", "rejected", "deferred"}

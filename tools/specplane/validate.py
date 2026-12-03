@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate SpecPlane YAML against v9.1.0 structural rules (applicable section 08)."""
+"""Validate SpecPlane YAML against v9.2.0 (and backward-compatible v9.1.0) structural rules (applicable section 08)."""
 
 from __future__ import annotations
 
@@ -55,6 +55,20 @@ TEST_TYPES = {
 }
 EXECUTION_MODES = {"programmatic", "browser_agent", "mcp", "manual"}
 
+CONTAINER_TYPES = {
+    "web_app",
+    "api_service",
+    "worker",
+    "cli",
+    "mobile_app",
+    "data_model",
+    "agentic_backend",
+    "evaluations",
+}
+EXTERNAL_FAILURE_MODES = {"fail_open", "fail_closed", "degraded"}
+RESOURCE_INIT_VALUES = {"lazy", "eager"}
+DIAGRAM_ROLES = {"user_interaction", "info_trust_boundary", "data_persistence"}
+
 
 @dataclass
 class Finding:
@@ -100,6 +114,21 @@ def load_config(start: Path) -> dict[str, Any]:
             data["_config_dir"] = str(path.parent)
             return data
     return {"specRoot": "specs", "_config_dir": str(start)}
+
+
+def parse_semver(raw: Any, default: tuple[int, int, int] = (9, 1, 0)) -> tuple[int, int, int]:
+    if not isinstance(raw, str):
+        return default
+    text = raw.strip()
+    if not SEMVER_RE.match(text):
+        return default
+    major, minor, patch = text.split(".")
+    return (int(major), int(minor), int(patch))
+
+
+def load_schema_version(spec_root: Path) -> tuple[int, int, int]:
+    cfg = load_config(spec_root.resolve())
+    return parse_semver(cfg.get("schemaVersion"), default=(9, 1, 0))
 
 
 def as_str_list(value: Any) -> list[str]:
@@ -1442,8 +1471,485 @@ def check_refs_and_names(doc: SpecDoc, report: Report) -> None:
         normalized.setdefault(key, name)
 
 
-def validate(spec_root: Path) -> Report:
+def check_container_architecture(doc: SpecDoc, report: Report, sev: str) -> None:
+    """Rule 23: container_architecture.type must be in the expanded 8-value enum when non-empty."""
+    if doc.level != "container":
+        return
+    ctype = dig(doc.data, "container_architecture", "type")
+    if ctype is None or ctype == "":
+        return
+    if not isinstance(ctype, str) or ctype.strip() not in CONTAINER_TYPES:
+        report.findings.append(
+            Finding(
+                sev,
+                "23",
+                doc.path,
+                f"invalid container_architecture.type {ctype!r} (expected one of: {', '.join(sorted(CONTAINER_TYPES))})",
+            )
+        )
+
+
+def check_foundations_v92(
+    docs: list[SpecDoc], by_id: dict[str, SpecDoc], report: Report, sev: str
+) -> None:
+    """Rules 24 & 25: foundation.extends targets/cycles, invariants, and waivers."""
+    foundations = [doc for doc in docs if doc.level == "foundation"]
+    extends_map: dict[str, list[str]] = {}
+
+    for doc in foundations:
+        raw_extends = doc.data.get("extends")
+        targets: list[str] = []
+        if raw_extends is not None:
+            if not isinstance(raw_extends, list):
+                report.findings.append(
+                    Finding(sev, "24", doc.path, "foundation.extends must be a list of foundation spec IDs")
+                )
+            else:
+                for idx, item in enumerate(raw_extends):
+                    if not isinstance(item, str) or not item.strip():
+                        report.findings.append(
+                            Finding(sev, "24", doc.path, f"foundation.extends[{idx}] must be a non-empty string")
+                        )
+                        continue
+                    target_id = item.strip()
+                    target_doc = by_id.get(target_id)
+                    if target_doc is None or target_doc.level != "foundation":
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "24",
+                                doc.path,
+                                f"foundation.extends target '{target_id}' does not exist as a foundation spec",
+                            )
+                        )
+                    else:
+                        targets.append(target_id)
+        if doc.spec_id:
+            extends_map[doc.spec_id] = targets
+
+    # Cycle detection across foundation.extends
+    reported_cycles: set[tuple[str, ...]] = set()
+    for doc in foundations:
+        if not doc.spec_id:
+            continue
+        path: list[str] = []
+        on_stack: set[str] = set()
+        visited_local: set[str] = set()
+
+        def dfs(node: str) -> None:
+            on_stack.add(node)
+            path.append(node)
+            for nxt in extends_map.get(node, []):
+                if nxt in on_stack:
+                    cycle_start = path.index(nxt)
+                    cycle = path[cycle_start:] + [nxt]
+                    canonical = tuple(sorted(set(cycle)))
+                    if canonical not in reported_cycles:
+                        reported_cycles.add(canonical)
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "24",
+                                doc.path,
+                                f"foundation.extends cycle detected: {' -> '.join(cycle)}",
+                            )
+                        )
+                elif nxt not in visited_local:
+                    dfs(nxt)
+            path.pop()
+            on_stack.remove(node)
+            visited_local.add(node)
+
+        dfs(doc.spec_id)
+
+    # Collect own invariant IDs and validate invariants shape
+    own_invariants: dict[str, set[str]] = {}
+    for doc in foundations:
+        inv_ids: set[str] = set()
+        raw_invariants = doc.data.get("invariants")
+        if raw_invariants is not None:
+            if not isinstance(raw_invariants, list):
+                report.findings.append(
+                    Finding(sev, "25", doc.path, "foundation.invariants must be a list")
+                )
+            else:
+                for idx, inv in enumerate(raw_invariants):
+                    if not isinstance(inv, dict):
+                        report.findings.append(
+                            Finding(sev, "25", doc.path, f"foundation.invariants[{idx}] must be a mapping")
+                        )
+                        continue
+                    iid = inv.get("id")
+                    rule = inv.get("rule")
+                    if not isinstance(iid, str) or not iid.strip():
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "25",
+                                doc.path,
+                                f"foundation.invariants[{idx}] requires a non-empty 'id'",
+                            )
+                        )
+                    else:
+                        inv_ids.add(iid.strip())
+                    if not isinstance(rule, str) or not rule.strip():
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "25",
+                                doc.path,
+                                f"foundation.invariants[{idx}] requires a non-empty 'rule'",
+                            )
+                        )
+        if doc.spec_id:
+            own_invariants[doc.spec_id] = inv_ids
+
+    def inherited_invariants(start_id: str) -> set[str]:
+        collected: set[str] = set()
+        seen: set[str] = set()
+        stack = [start_id]
+        while stack:
+            curr = stack.pop()
+            if curr in seen:
+                continue
+            seen.add(curr)
+            collected.update(own_invariants.get(curr, set()))
+            for nxt in extends_map.get(curr, []):
+                if nxt not in seen:
+                    stack.append(nxt)
+        return collected
+
+    for doc in foundations:
+        raw_waivers = doc.data.get("waivers")
+        if raw_waivers is None:
+            continue
+        if not isinstance(raw_waivers, list):
+            report.findings.append(
+                Finding(sev, "25", doc.path, "foundation.waivers must be a list")
+            )
+            continue
+        available = inherited_invariants(doc.spec_id) if doc.spec_id else set()
+        for idx, waiver in enumerate(raw_waivers):
+            if not isinstance(waiver, dict):
+                report.findings.append(
+                    Finding(sev, "25", doc.path, f"foundation.waivers[{idx}] must be a mapping")
+                )
+                continue
+            inv_id = waiver.get("invariant_id")
+            reason = waiver.get("reason")
+            owner = waiver.get("owner")
+            if not isinstance(inv_id, str) or not inv_id.strip():
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "25",
+                        doc.path,
+                        f"foundation.waivers[{idx}] requires a non-empty 'invariant_id'",
+                    )
+                )
+            elif inv_id.strip() not in available:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "25",
+                        doc.path,
+                        f"foundation.waivers[{idx}] references unknown invariant_id '{inv_id.strip()}' (not in this foundation or its extends chain)",
+                    )
+                )
+            if not isinstance(reason, str) or not reason.strip():
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "25",
+                        doc.path,
+                        f"foundation.waivers[{idx}] requires a non-empty 'reason'",
+                    )
+                )
+            if not isinstance(owner, str) or not owner.strip():
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "25",
+                        doc.path,
+                        f"foundation.waivers[{idx}] requires a non-empty 'owner'",
+                    )
+                )
+
+
+def check_external_systems(
+    doc: SpecDoc, by_id: dict[str, SpecDoc], report: Report, sev: str
+) -> None:
+    """Rule 26: system_context.external_systems[] boundary contracts (plain strings remain valid)."""
+    ext_list = dig(doc.data, "system_context", "external_systems")
+    if ext_list is None:
+        return
+    if not isinstance(ext_list, list):
+        report.findings.append(
+            Finding(sev, "26", doc.path, "system_context.external_systems must be a list")
+        )
+        return
+    for idx, item in enumerate(ext_list):
+        if isinstance(item, str):
+            continue
+        if not isinstance(item, dict):
+            report.findings.append(
+                Finding(
+                    sev,
+                    "26",
+                    doc.path,
+                    f"system_context.external_systems[{idx}] must be a string or mapping",
+                )
+            )
+            continue
+        eid = item.get("id")
+        if not isinstance(eid, str) or not eid.strip():
+            report.findings.append(
+                Finding(
+                    sev,
+                    "26",
+                    doc.path,
+                    f"system_context.external_systems[{idx}] mapping requires a non-empty 'id'",
+                )
+            )
+        if "failure_mode" in item and item["failure_mode"] is not None and item["failure_mode"] != "":
+            fm = item["failure_mode"]
+            if not isinstance(fm, str) or fm.strip() not in EXTERNAL_FAILURE_MODES:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "26",
+                        doc.path,
+                        f"system_context.external_systems[{idx}] invalid failure_mode {fm!r} (expected one of: {', '.join(sorted(EXTERNAL_FAILURE_MODES))})",
+                    )
+                )
+        if "owner_component" in item and item["owner_component"] is not None and item["owner_component"] != "":
+            owner_comp = item["owner_component"]
+            if not isinstance(owner_comp, str) or not owner_comp.strip():
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "26",
+                        doc.path,
+                        f"system_context.external_systems[{idx}] owner_component must be a component spec ID",
+                    )
+                )
+            else:
+                target = by_id.get(owner_comp.strip())
+                if target is None or target.level != "component":
+                    report.findings.append(
+                        Finding(
+                            sev,
+                            "26",
+                            doc.path,
+                            f"system_context.external_systems[{idx}] owner_component '{owner_comp.strip()}' does not reference an existing component",
+                        )
+                    )
+
+
+def check_entities_v92(docs: list[SpecDoc], report: Report, sev: str) -> None:
+    """Rule 27: capability.entities[] and capability.uses_entities[]."""
+    declared_entities: set[str] = set()
+    cap_docs = [doc for doc in docs if doc.level == "capability"]
+
+    for doc in cap_docs:
+        raw_entities = doc.data.get("entities")
+        if raw_entities is None:
+            continue
+        if not isinstance(raw_entities, list):
+            report.findings.append(
+                Finding(sev, "27", doc.path, "capability.entities must be a list")
+            )
+            continue
+        for idx, ent in enumerate(raw_entities):
+            if not isinstance(ent, dict):
+                report.findings.append(
+                    Finding(sev, "27", doc.path, f"entities[{idx}] must be a mapping")
+                )
+                continue
+            eid = ent.get("id")
+            if not isinstance(eid, str) or not eid.strip():
+                report.findings.append(
+                    Finding(sev, "27", doc.path, f"entities[{idx}] requires a non-empty 'id'")
+                )
+                label = f"entities[{idx}]"
+            else:
+                declared_entities.add(eid.strip())
+                label = f"entities[{idx}] ('{eid.strip()}')"
+
+            states = ent.get("states")
+            state_set: set[str] = set()
+            if not isinstance(states, list):
+                report.findings.append(
+                    Finding(sev, "27", doc.path, f"{label} requires 'states' as a list")
+                )
+            else:
+                state_set = {s for s in states if isinstance(s, str) and s.strip()}
+
+            terminal_states = ent.get("terminal_states")
+            if terminal_states is not None:
+                if not isinstance(terminal_states, list):
+                    report.findings.append(
+                        Finding(sev, "27", doc.path, f"{label} 'terminal_states' must be a list")
+                    )
+                elif state_set:
+                    for ts in terminal_states:
+                        if not isinstance(ts, str) or ts not in state_set:
+                            report.findings.append(
+                                Finding(
+                                    sev,
+                                    "27",
+                                    doc.path,
+                                    f"{label} terminal_state {ts!r} is not in states {sorted(state_set)}",
+                                )
+                            )
+
+            transitions = ent.get("transitions")
+            if transitions is not None:
+                if not isinstance(transitions, list):
+                    report.findings.append(
+                        Finding(sev, "27", doc.path, f"{label} 'transitions' must be a list")
+                    )
+                else:
+                    for tidx, tr in enumerate(transitions):
+                        if not isinstance(tr, dict):
+                            report.findings.append(
+                                Finding(
+                                    sev,
+                                    "27",
+                                    doc.path,
+                                    f"{label} transitions[{tidx}] must be a mapping",
+                                )
+                            )
+                            continue
+                        if state_set:
+                            src = tr.get("from")
+                            dst = tr.get("to")
+                            if src not in state_set:
+                                report.findings.append(
+                                    Finding(
+                                        sev,
+                                        "27",
+                                        doc.path,
+                                        f"{label} transitions[{tidx}].from {src!r} is not in states {sorted(state_set)}",
+                                    )
+                                )
+                            if dst not in state_set:
+                                report.findings.append(
+                                    Finding(
+                                        sev,
+                                        "27",
+                                        doc.path,
+                                        f"{label} transitions[{tidx}].to {dst!r} is not in states {sorted(state_set)}",
+                                    )
+                                )
+
+            disposal = ent.get("disposal")
+            if disposal is not None:
+                if not isinstance(disposal, dict):
+                    report.findings.append(
+                        Finding(sev, "27", doc.path, f"{label} 'disposal' must be a mapping")
+                    )
+                elif "delete_cascade" in disposal and disposal["delete_cascade"] is not None:
+                    if not isinstance(disposal["delete_cascade"], list):
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "27",
+                                doc.path,
+                                f"{label} disposal.delete_cascade must be a list",
+                            )
+                        )
+
+    for doc in cap_docs:
+        raw_uses = doc.data.get("uses_entities")
+        if raw_uses is None:
+            continue
+        if not isinstance(raw_uses, list):
+            report.findings.append(
+                Finding(sev, "27", doc.path, "capability.uses_entities must be a list")
+            )
+            continue
+        for idx, ref_id in enumerate(raw_uses):
+            if not isinstance(ref_id, str) or not ref_id.strip():
+                report.findings.append(
+                    Finding(sev, "27", doc.path, f"uses_entities[{idx}] must be a non-empty string")
+                )
+            elif ref_id.strip() not in declared_entities:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "27",
+                        doc.path,
+                        f"uses_entities references undeclared entity '{ref_id.strip()}'",
+                    )
+                )
+
+
+def check_resources_v92(doc: SpecDoc, report: Report, sev: str) -> None:
+    """Rule 28: implementation.resources[] and container_architecture.resources[]."""
+    buckets: list[tuple[Any, str]] = [
+        (dig(doc.data, "implementation", "resources"), "implementation.resources"),
+        (dig(doc.data, "container_architecture", "resources"), "container_architecture.resources"),
+    ]
+    for raw_resources, label in buckets:
+        if raw_resources is None:
+            continue
+        if not isinstance(raw_resources, list):
+            report.findings.append(
+                Finding(sev, "28", doc.path, f"{label} must be a list")
+            )
+            continue
+        for idx, res in enumerate(raw_resources):
+            if not isinstance(res, dict):
+                report.findings.append(
+                    Finding(sev, "28", doc.path, f"{label}[{idx}] must be a mapping")
+                )
+                continue
+            name = res.get("name")
+            if not isinstance(name, str) or not name.strip():
+                report.findings.append(
+                    Finding(sev, "28", doc.path, f"{label}[{idx}] requires a non-empty 'name'")
+                )
+            if "init" in res and res["init"] is not None and res["init"] != "":
+                init_val = res["init"]
+                if not isinstance(init_val, str) or init_val.strip() not in RESOURCE_INIT_VALUES:
+                    report.findings.append(
+                        Finding(
+                            sev,
+                            "28",
+                            doc.path,
+                            f"{label}[{idx}] invalid init {init_val!r} (expected 'lazy' or 'eager')",
+                        )
+                    )
+
+
+def check_diagram_roles(doc: SpecDoc, report: Report, sev: str) -> None:
+    """Rule 29: diagrams[].diagram_role must be in the 3-value taxonomy when present."""
+    diagrams = doc.data.get("diagrams")
+    if not isinstance(diagrams, list):
+        return
+    for idx, diagram in enumerate(diagrams):
+        if not isinstance(diagram, dict):
+            continue
+        if "diagram_role" not in diagram or diagram["diagram_role"] is None or diagram["diagram_role"] == "":
+            continue
+        role = diagram["diagram_role"]
+        if not isinstance(role, str) or role.strip() not in DIAGRAM_ROLES:
+            report.findings.append(
+                Finding(
+                    sev,
+                    "29",
+                    doc.path,
+                    f"diagrams[{idx}].diagram_role invalid value {role!r} (expected one of: {', '.join(sorted(DIAGRAM_ROLES))})",
+                )
+            )
+
+
+def validate(spec_root: Path, *, strict: bool = False) -> Report:
     report = Report()
+    schema_version = load_schema_version(spec_root)
+    v92_sev = "error" if (strict or schema_version >= (9, 2, 0)) else "warning"
+
     docs, load_findings = load_specs(spec_root)
     report.findings.extend(load_findings)
     report.file_count = len(docs)
@@ -1456,7 +1962,13 @@ def validate(spec_root: Path) -> Report:
         check_references(doc, by_id, report)
         check_rollout_and_tests(doc, report)
         check_refs_and_names(doc, report)
+        check_container_architecture(doc, report, v92_sev)
+        check_external_systems(doc, by_id, report, v92_sev)
+        check_resources_v92(doc, report, v92_sev)
+        check_diagram_roles(doc, report, v92_sev)
 
+    check_foundations_v92(docs, by_id, report, v92_sev)
+    check_entities_v92(docs, report, v92_sev)
     check_bidirectional(docs, by_id, report)
     check_classification(docs, by_id, report)
     check_analytics(docs, by_id, report)
@@ -1498,7 +2010,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     spec_root = resolve_spec_root(args.spec_root, args.config_dir)
 
-    report = validate(spec_root)
+    report = validate(spec_root, strict=bool(args.strict_warnings))
     for finding in report.findings:
         print(finding.format())
 

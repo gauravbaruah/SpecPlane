@@ -1,0 +1,24 @@
+id: "cluster_a1_schema_v92"
+kind: "evolve"
+status: "promoted"
+opened: "2026-12-03"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_validate
+  - component.cli_validate
+  - capability.specplane_init
+  - component.cli_init
+why: >
+  Cluster A Wave 1 bumps the SpecPlane schema to v9.2.0 (preserving 100%
+  backward compatibility with v9.1.0 specs), adding expanded container types
+  and optional container constraints/observability/rollout/diagrams, typed
+  component contracts, foundation invariants/waivers and extends link
+  validation, system-level rich third-party external_systems boundary
+  contracts, owning-capability domain object entities and Container/Component
+  implementation.resources lifecycles, and explicit diagram_role taxonomy.
+  validate enforces schema-version-aware rules (errors on schemaVersion >= 9.2.0
+  or --strict, warnings on 9.1.0) and initkit defaults new projects to 9.2.0.
+non_goals:
+  - "No local viewer UI or live-watch changes (deferred to PR 2 cluster-a2-viewer-ergonomics)."
+  - "No agent skill updates (deferred to PR 3 cluster-a3-skills-v92)."
+  - "No breaking changes to existing v9.1.0 specs."

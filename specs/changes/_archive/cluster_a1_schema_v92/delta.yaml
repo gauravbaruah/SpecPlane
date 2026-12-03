@@ -1,0 +1,14 @@
+change_id: "cluster_a1_schema_v92"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_validate
+    summary: Validate v9.2.0 schema additions (expanded container types, container optional constraints/observability/rollout/diagrams, foundation invariants/waivers and extends links, rich system external_systems boundary contracts, owning-capability entities and Container/Component implementation.resources, and diagram_role taxonomy) with schema-version-aware severity (errors on >= 9.2.0 or --strict, warnings on 9.1.0).
+  - id: component.cli_validate
+    summary: Implement schema-version-aware v9.2.0 validation rules in validate.py covering container_architecture.type, foundation.extends cycles and targets, foundation invariants/waivers, rich system_context.external_systems owner_component links, capability.entities and uses_entities integrity, implementation.resources shape, and diagrams[].diagram_role.
+  - id: capability.specplane_init
+    summary: Initialize new SpecPlane projects with schemaVersion 9.2.0 and the v9.2.0 schema kit while preserving v9.1.0 compatibility.
+  - id: component.cli_init
+    summary: Update initkit.py and specplane.config.json.example to default new projects to schemaVersion 9.2.0 and point generated AGENTS.md guidance to specplane_schema_prompt_v9.2.0.md.
+REMOVED: []
+RENAMED: []

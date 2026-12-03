@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli"]
   last_updated: "2026-12-03"
   status: "draft"
-  version: "1.4.2"
+  version: "1.4.3"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "cluster_a1_schema_v92"
+    summary: "Implement schema-version-aware v9.2.0 validation rules in validate.py covering container_architecture.type, foundation.extends cycles and targets, foundation invariants/waivers, rich system_context.external_systems owner_component links, capability.entities and uses_entities integrity, implementation.resources shape, and diagrams[].diagram_role."
+    breaking: false
   - date: "2026-12-03"
     author: "wave_1b_promote_qa"
     summary: "Enforce schema checks for replace/retire ops, deferred/no_spec_impact governance, acceptance/activation meta fields, and test_type/execution_mode hints in validate_open_changes and live spec validation."

@@ -1,13 +1,13 @@
 ---
 section: 08-validation-rules
-canonical: ../specplane_schema_prompt_v9.1.0.md
+canonical: ../specplane_schema_prompt_v9.2.0.md
 ---
 
 # Applicable: File validation rules and bidirectional-link checks
 
 Load this file for the task in the [loading contract](README.md). Do not load the full master prompt unless you are changing the schema itself or the user asks for the complete reference.
 
-Canonical source: `../specplane_schema_prompt_v9.1.0.md` (same content, one file).
+Canonical source: `../specplane_schema_prompt_v9.2.0.md` (same content, one file).
 
 ---
 
@@ -319,3 +319,17 @@ Canonical source: `../specplane_schema_prompt_v9.1.0.md` (same content, one file
     flows:
       - goal: "Add a member"
     ```
+
+### **v9.2.0 Schema Additions & Version-Aware Severity**
+
+Omitting any optional v9.2.0 field is **always valid** (progressive disclosure). When a v9.2.0 field is present and malformed or has a broken referential link:
+- `schemaVersion >= 9.2.0` (in `specplane.config.json`) **or** `--strict` → **ERROR**
+- `schemaVersion < 9.2.0` (default when `specplane.config.json` is absent: `9.1.0`) without `--strict` → **WARNING**
+
+23. **`container_architecture.type` enum** — When non-empty on a container spec, must be one of `web_app`, `api_service`, `worker`, `cli`, `mobile_app`, `data_model`, `agentic_backend`, `evaluations`.
+24. **`foundation.extends` targets and acyclicity** — Every target in `extends` must reference an existing `level: "foundation"` spec ID, and the `extends` graph must have no cycles.
+25. **`foundation.invariants` and `foundation.waivers`** — Each invariant mapping requires non-empty `id` and `rule`. Each waiver mapping requires non-empty `invariant_id`, `reason`, and `owner`, and `invariant_id` must match an invariant `id` declared on that foundation or in its `extends` chain.
+26. **`system_context.external_systems[]` boundary contracts** — Plain strings remain valid (v9.1.0). Mapping items require non-empty `id`, valid `failure_mode` (`fail_open | fail_closed | degraded`) when present, and when `owner_component` is present it must reference an existing component spec ID.
+27. **`capability.entities[]` and `capability.uses_entities[]`** — Each entity mapping requires non-empty `id` and `states` (list). When `states` is non-empty, `terminal_states` must be a subset of `states` and every transition's `from` and `to` must be in `states`. When `disposal` is present and specifies `delete_cascade`, `delete_cascade` must be a list. Every ID in `uses_entities` must match an entity `id` declared in some capability's `entities[]`.
+28. **Runtime `resources[]`** — Under `implementation.resources` (component or container) or `container_architecture.resources` (container), each item must be a mapping with a non-empty `name`, and when `init` is present it must be `lazy` or `eager`.
+29. **`diagrams[].diagram_role`** — When present and non-empty, must be one of `user_interaction`, `info_trust_boundary`, or `data_persistence`.

@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "init"]
   last_updated: "2026-12-03"
   status: "draft"
-  version: "1.9.1"
+  version: "1.9.2"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "cluster_a1_schema_v92"
+    summary: "Update initkit.py and specplane.config.json.example to default new projects to schemaVersion 9.2.0 and point generated AGENTS.md guidance to specplane_schema_prompt_v9.2.0.md."
+    breaking: false
   - date: "2026-12-03"
     author: "wave_1b_promote_qa"
     summary: "Update initkit.py to manage both **/.specplane/view/ and **/.specplane/evidence/ in consumer .gitignore and document promote-before-merge in specplane-implement skills."

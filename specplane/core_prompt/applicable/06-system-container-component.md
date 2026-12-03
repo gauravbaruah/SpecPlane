@@ -1,13 +1,13 @@
 ---
 section: 06-system-container-component
-canonical: ../specplane_schema_prompt_v9.1.0.md
+canonical: ../specplane_schema_prompt_v9.2.0.md
 ---
 
 # Applicable: System, container, and component specs: implements, uses, planning, implementation
 
 Load this file for the task in the [loading contract](README.md). Do not load the full master prompt unless you are changing the schema itself or the user asks for the complete reference.
 
-Canonical source: `../specplane_schema_prompt_v9.1.0.md` (same content, one file).
+Canonical source: `../specplane_schema_prompt_v9.2.0.md` (same content, one file).
 
 ---
 
@@ -95,9 +95,24 @@ refs:
 # ─────────────────────────────────────────
 system_context:
   actors: []
+  # Each item may be a plain string (v9.1.0) or a rich 3P boundary contract mapping (v9.2.0).
+  # Containers/components may reference external system IDs in dependencies.external / communication / integrations.
   external_systems: []
+    # - id: "stripe_billing"
+    #   name: "Stripe Billing"
+    #   auth: "api_key_secret_manager"
+    #   scopes: ["charges:write", "webhooks:read"]
+    #   test_vs_live: "separate test/live keys per environment"
+    #   rate_limit: "100 req/s"
+    #   timeout_s: 10
+    #   retry: "exponential backoff, max 3 on 429/5xx"
+    #   failure_mode: "fail_closed"   # fail_open | fail_closed | degraded
+    #   webhook_verification: "HMAC-SHA256 Stripe-Signature header"
+    #   idempotency: "Idempotency-Key header per charge"
+    #   pii_egress: ["customer_email", "billing_address"]
+    #   owner_component: "component.billing_adapter"
   system_boundaries: []
-  capabilities: []    # ← NEW: capability meta.ids this system enables
+  capabilities: []    # capability meta.ids this system enables
                       # e.g., ["capability.authentication", "capability.data_analytics"]
 
 relationships:
@@ -108,17 +123,37 @@ relationships:
 # When level="container"
 # ─────────────────────────────────────────
 container_architecture:
-  type: ""            # Recognized types: "agentic_backend" | "data_model" | "evaluations"
+  # Recognized types (v9.2.0):
+  #   web_app | api_service | worker | cli | mobile_app | data_model | agentic_backend | evaluations
+  type: ""
   technology_stack: []
   deployment_unit: ""
   data_stores: []
   communication: []
+  # Optional (v9.2.0): Runtime resources owned at container scope (also accepted under implementation.resources)
+  resources: []
+    # - name: "db_connection_pool"
+    #   kind: "connection_pool"
+    #   init: "eager"          # lazy | eager
+    #   bounds: "min=2, max=20"
+    #   failure_mode: "fail_closed"
+    #   teardown: "drain active queries within 10s on SIGTERM"
 
 relationships:
   contains: []
   depends_on: []
   used_by: []
   integrates_with: []
+
+# Optional (v9.2.0) on container specs (same shapes as component implementation.*):
+# technical_constraints: {}
+# observability: {}
+# rollout: {}
+# diagrams:
+#   - type: "container|sequence|flowchart"
+#     diagram_role: "user_interaction|info_trust_boundary|data_persistence"
+#     title: ""
+#     mermaid: ""
 
 # ─────────────────────────────────────────
 # When level="component"
@@ -180,11 +215,24 @@ implementation:
     outputs: []
     side_effects: []
 
+  # Each item in apis / events / states may be a string (v9.1.0) or a structured mapping (v9.2.0):
+  #   apis:   {name, method, path, request_schema, response_schema, auth}
+  #   events: {name, payload_schema, producer, consumers}
+  #   states: {name, schema, persistence, owner}
   contracts:
     apis: []
     events: []
     states: []
     data_models: {}
+
+  # Optional (v9.2.0): Runtime resources owned by this component (or container)
+  resources: []
+    # - name: "oauth_jwks_cache"
+    #   kind: "in_memory_cache"
+    #   init: "lazy"           # lazy | eager
+    #   bounds: "max 64 keys, TTL 15m"
+    #   failure_mode: "serve stale up to 1h, else fail_closed"
+    #   teardown: "clear on shutdown"
 
   dependencies:
     internal: []    # component meta.ids this component depends on
