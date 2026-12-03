@@ -70,6 +70,8 @@ python3 tools/specplane/cli.py validate --spec-root specs
 python3 tools/specplane/cli.py check_sync --spec-root specs --change <slug> --changed-ids id1,id2
 python3 tools/specplane/cli.py reconcile --spec-root specs
 python3 tools/specplane/cli.py run --spec-root specs --change <slug>
+python3 tools/specplane/cli.py promote --dry-run <slug> --spec-root specs
+python3 tools/specplane/cli.py promote <slug> --spec-root specs
 ```
 
 When you run the CLI, set `SPECPLANE_CALLER=cursor_skill`. That is the only signal that a skill invoked it. A local event is recorded unless the human has run `usage disable`. Nothing is uploaded. Do not put a path, a spec id, or a secret in `SPECPLANE_CALLER`, `SPECPLANE_RUN_ID`, or `SPECPLANE_SESSION_ID`.
@@ -116,7 +118,7 @@ Do not invent a graph by reading the whole tree. You may open files the CLI alre
 
 8. **POST reconcile.** Run `validate`, `check_sync --change <slug> --changed-ids` for ids you touched (including realization files), then `run --change <slug>`. If this change already has a check, bind it (`run.unittest` or `run.argv`). Do not invent a test so SpecPlane has something to run. Do not parse `test_strategy`. Unbound `must:` is `not_run` on `run`, not a pass and not a certificate. When `evidence_contract: required`, scoped `check_sync` must pass criteria linkage and evidence-contract checks (or fail visibly). When a component already declares `realization.paths`, also run `reconcile` or report missing / unmapped_changed. Maps are optional. Do not invent one by copying inferred cites. Coverage pass is declared coverage, not behavioral agreement. A `run` pass means bound checks exited 0, not that the implementation satisfies the spec. Optionally `python3 tools/specplane/drift.py --scope changed` as a coarse reminder; `reconcile` is the declared-path check. Do not pick spec vs code when they disagree — report it.
 
-9. **Promote only after the user accepts.** Run `specplane promote <slug>`: apply the delta to live YAML, bump `meta.version` + changelog on those live files, move the folder to `specs/changes/_archive/<slug>/`. Retrieve should then show one live graph. Do not `git mv` by hand unless the command is missing.
+9. **Promote-before-merge only after human approval.** During PR prep on the PR branch, run `specplane promote --dry-run <slug>` to preview exact live-YAML diffs without writing files and to detect semantic overlap with other open changes or stale `evidence.json`. Right before merge, after the human approves, run `specplane promote <slug>`: apply the delta to live YAML, bump `meta.version` + changelog on those live files, and move the folder to `specs/changes/_archive/<slug>/`. Retrieve should then show one live graph. Do not `git mv` by hand unless the command is missing.
 
 If this repo has no `specs/`, say so and point at bootstrap. Do not copy SpecPlane’s own `specs/` into another app.
 

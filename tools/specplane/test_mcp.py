@@ -38,7 +38,17 @@ class McpCatalogTests(unittest.TestCase):
     def test_catalog_lists_kernel_tools(self) -> None:
         self.assertEqual(
             MCP_TOOLS,
-            ("retrieve", "blast", "impact", "check_sync", "list_gaps", "history", "run"),
+            (
+                "retrieve",
+                "blast",
+                "impact",
+                "check_sync",
+                "list_gaps",
+                "history",
+                "run",
+                "get_acceptance_criteria",
+                "record_evidence",
+            ),
         )
         names = [row["name"] for row in tool_descriptors()]
         self.assertEqual(names, list(MCP_TOOLS))
@@ -56,7 +66,17 @@ class McpCatalogTests(unittest.TestCase):
         names = [row["name"] for row in reply["result"]["tools"]]
         self.assertEqual(
             names,
-            ["retrieve", "blast", "impact", "check_sync", "list_gaps", "history", "run"],
+            [
+                "retrieve",
+                "blast",
+                "impact",
+                "check_sync",
+                "list_gaps",
+                "history",
+                "run",
+                "get_acceptance_criteria",
+                "record_evidence",
+            ],
         )
 
     def test_list_gaps_dispatch_matches_kernel(self) -> None:
@@ -118,7 +138,17 @@ class McpCatalogTests(unittest.TestCase):
     def test_run_dispatch_matches_kernel(self) -> None:
         self.assertEqual(
             MCP_TOOLS,
-            ("retrieve", "blast", "impact", "check_sync", "list_gaps", "history", "run"),
+            (
+                "retrieve",
+                "blast",
+                "impact",
+                "check_sync",
+                "list_gaps",
+                "history",
+                "run",
+                "get_acceptance_criteria",
+                "record_evidence",
+            ),
         )
         names = [row["name"] for row in tool_descriptors()]
         self.assertNotIn("validate", names)

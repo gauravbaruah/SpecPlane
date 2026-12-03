@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "mcp"]
   last_updated: "2026-12-03"
   status: "draft"
-  version: "1.6.2"
+  version: "1.6.3"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "wave_1b_promote_qa"
+    summary: "Expose get_acceptance_criteria and record_evidence MCP tools alongside existing kernel tools."
+    breaking: false
   - date: "2026-12-03"
     author: "honest_kernel_v2"
     summary: "Preserve backward-compatible defaults on run_sensors and list_gaps for MCP callers."

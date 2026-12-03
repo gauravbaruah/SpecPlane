@@ -7,6 +7,7 @@ Simple commands. Agents call them. No LLM in the loop.
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 import time
@@ -19,13 +20,16 @@ if str(ROOT) not in sys.path:
 from impact import format_impact, impact  # noqa: E402
 from kernel import (  # noqa: E402
     blast,
+    build_acceptance_criteria,
     build_context,
     change_ledger,
     check_sync,
     default_changed_ids,
     format_accept,
+    format_acceptance_criteria,
     format_blast,
     format_check_sync,
+    format_checklist,
     format_context,
     format_history,
     format_list_gaps,
@@ -39,9 +43,11 @@ from kernel import (  # noqa: E402
     accept_ids,
     promote_change,
     reconcile,
+    record_external_evidence,
     run_sensors,
     retrieve,
     SENSOR_TIMEOUT_S,
+    sign_off_criterion,
     structural_validate,
 )
 from initkit import default_kit_root, init_kit, uninstall_kit  # noqa: E402
@@ -198,6 +204,7 @@ def cmd_check_sync(args: argparse.Namespace) -> int:
         changed_ids,
         change_slug=args.change or None,
         changed_files=files,
+        repo=args.repo.resolve() if args.repo else None,
     )
     if unmapped:
         payload["unmapped_changed"] = unmapped
@@ -234,7 +241,8 @@ def cmd_list_gaps(args: argparse.Namespace) -> int:
         sys.stderr.write(f"spec root does not exist: {spec_root} (pass --spec-root)\n")
         return 1
     kernel = load_kernel(spec_root)
-    print(format_list_gaps(list_gaps(kernel)), end="")
+    repo = args.repo.resolve() if getattr(args, "repo", None) else None
+    print(format_list_gaps(list_gaps(kernel, repo=repo)), end="")
     return 0
 
 
@@ -272,6 +280,119 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_checklist(args: argparse.Namespace) -> int:
+    spec_root = resolve_spec_root(args.spec_root, args.config_dir)
+    if not spec_root.is_dir():
+        sys.stderr.write(f"spec root does not exist: {spec_root} (pass --spec-root)\n")
+        return 1
+    kernel = load_kernel(spec_root)
+    repo = (args.repo or spec_root.parent).resolve()
+    sign_off_id = str(getattr(args, "sign_off", "") or "").strip()
+    if sign_off_id:
+        reviewer = str(getattr(args, "reviewer", "") or "").strip()
+        if not reviewer:
+            sys.stderr.write("--reviewer is required when using --sign-off\n")
+            return 1
+        try:
+            payload = sign_off_criterion(
+                kernel,
+                args.change,
+                repo=repo,
+                criterion_id=sign_off_id,
+                reviewer=reviewer,
+                outcome=str(getattr(args, "outcome", "passed") or "passed"),
+                notes=str(getattr(args, "notes", "") or ""),
+            )
+        except ValueError as exc:
+            sys.stderr.write(f"{exc}\n")
+            return 1
+        if not payload.get("ok"):
+            sys.stderr.write(f"{payload.get('error') or 'sign-off failed'}\n")
+            return 1
+        if getattr(args, "json", False):
+            print(json.dumps(payload, indent=2))
+        else:
+            print(
+                f"Signed off {sign_off_id} ({payload['signoff']['outcome']}) by {reviewer}\n"
+                f"acceptance: {payload['acceptance']}\n"
+                f"source: {payload['source']}\n"
+                f"evidence_manifest: {payload['evidence_manifest_path']}"
+            )
+        return 0
+    payload = build_acceptance_criteria(kernel, args.change, repo=repo)
+    if not payload.get("ok"):
+        sys.stderr.write(f"unknown change: {payload.get('unknown_change') or args.change}\n")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(payload, indent=2))
+    else:
+        print(format_checklist(payload), end="")
+    return 0
+
+
+def cmd_criteria(args: argparse.Namespace) -> int:
+    spec_root = resolve_spec_root(args.spec_root, args.config_dir)
+    if not spec_root.is_dir():
+        sys.stderr.write(f"spec root does not exist: {spec_root} (pass --spec-root)\n")
+        return 1
+    kernel = load_kernel(spec_root)
+    repo = (args.repo or spec_root.parent).resolve()
+    payload = build_acceptance_criteria(kernel, args.change, repo=repo)
+    if not payload.get("ok"):
+        sys.stderr.write(f"unknown change: {payload.get('unknown_change') or args.change}\n")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(payload, indent=2))
+    else:
+        print(format_acceptance_criteria(payload), end="")
+    return 0
+
+
+def cmd_record_evidence(args: argparse.Namespace) -> int:
+    spec_root = resolve_spec_root(args.spec_root, args.config_dir)
+    if not spec_root.is_dir():
+        sys.stderr.write(f"spec root does not exist: {spec_root} (pass --spec-root)\n")
+        return 1
+    kernel = load_kernel(spec_root)
+    repo = (args.repo or spec_root.parent).resolve()
+    try:
+        payload = record_external_evidence(
+            kernel,
+            args.change,
+            repo=repo,
+            criterion_id=args.criterion_id,
+            outcome=args.outcome,
+            test_type=args.test_type,
+            runner=args.runner,
+            commit_sha=str(getattr(args, "commit_sha", "") or ""),
+            artifact_refs=list(getattr(args, "artifact_ref", None) or []),
+            notes=str(getattr(args, "notes", "") or ""),
+            sensor_id=str(getattr(args, "sensor_id", "") or ""),
+        )
+    except ValueError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 1
+    if not payload.get("ok"):
+        sys.stderr.write(f"{payload.get('error') or 'record-evidence failed'}\n")
+        return 1
+    if getattr(args, "json", False):
+        print(json.dumps(payload, indent=2))
+    else:
+        entry = payload["entry"]
+        print(
+            f"record-evidence\n"
+            f"change: {payload['change']}\n"
+            f"criterion_id: {entry['criterion_id']}\n"
+            f"outcome: {entry['outcome']}\n"
+            f"test_type: {entry['test_type']}\n"
+            f"runner: {entry['runner']}\n"
+            f"source: {payload['source']}\n"
+            f"run_id: {payload['run_id']}\n"
+            f"evidence_manifest: {payload['evidence_manifest_path']}"
+        )
+    return 0
+
+
 def cmd_promote(args: argparse.Namespace) -> int:
     spec_root = resolve_spec_root(args.spec_root, args.config_dir)
     if not spec_root.is_dir():
@@ -285,10 +406,18 @@ def cmd_promote(args: argparse.Namespace) -> int:
         sys.stderr.write("promote requires a change slug\n")
         return 1
     kernel = load_kernel(spec_root)
-    payload = promote_change(kernel, slug)
+    payload = promote_change(
+        kernel,
+        slug,
+        dry_run=bool(getattr(args, "dry_run", False)),
+        repo=getattr(args, "repo", None),
+        record=bool(getattr(args, "record", False)),
+    )
     if not payload["ok"]:
         for problem in payload["problems"]:
             sys.stderr.write(problem + "\n")
+        for conflict in payload.get("conflicts") or []:
+            sys.stderr.write(f"conflict: {conflict.get('reason')}\n")
         print(format_promote(payload), end="")
         return 1
     print(format_promote(payload), end="")
@@ -481,6 +610,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Kernel-generic gap queue (advisory; exit 0)",
     )
     add_root_args(p_gaps)
+    p_gaps.add_argument(
+        "--repo",
+        type=Path,
+        default=None,
+        help="Git repo root for evidence.json staleness checks",
+    )
     p_gaps.set_defaults(func=cmd_list_gaps)
 
     p_history = sub.add_parser(
@@ -524,12 +659,130 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_run.set_defaults(func=cmd_run)
 
+    p_checklist = sub.add_parser(
+        "checklist",
+        help="Render a human QA checklist or record a human sign-off for a change",
+    )
+    add_root_args(p_checklist)
+    p_checklist.add_argument(
+        "--change",
+        required=True,
+        help="Change slug (OPEN or PROMOTED)",
+    )
+    p_checklist.add_argument(
+        "--repo",
+        type=Path,
+        default=None,
+        help="Git repo root for evidence records (default: parent of spec root)",
+    )
+    p_checklist.add_argument(
+        "--sign-off",
+        default="",
+        help="Criterion id to sign off",
+    )
+    p_checklist.add_argument(
+        "--reviewer",
+        default="",
+        help="Reviewer name (required with --sign-off)",
+    )
+    p_checklist.add_argument(
+        "--outcome",
+        default="passed",
+        help="Sign-off outcome: passed, failed, rejected, or deferred (default: passed)",
+    )
+    p_checklist.add_argument(
+        "--notes",
+        default="",
+        help="Optional sign-off notes",
+    )
+    p_checklist.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit JSON output",
+    )
+    p_checklist.set_defaults(func=cmd_checklist)
+
+    p_criteria = sub.add_parser(
+        "criteria",
+        help="Show merged acceptance criteria (live spec + open change + realization paths + evidence)",
+    )
+    add_root_args(p_criteria)
+    p_criteria.add_argument(
+        "--change",
+        required=True,
+        help="Change slug (OPEN or PROMOTED)",
+    )
+    p_criteria.add_argument(
+        "--repo",
+        type=Path,
+        default=None,
+        help="Git repo root for evidence staleness checks (default: parent of spec root)",
+    )
+    p_criteria.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit machine-readable JSON",
+    )
+    p_criteria.set_defaults(func=cmd_criteria)
+
+    p_rec_ev = sub.add_parser(
+        "record-evidence",
+        help="Record structured external QA agent evidence (source=external_agent)",
+    )
+    add_root_args(p_rec_ev)
+    p_rec_ev.add_argument("--change", required=True, help="Change slug (OPEN or PROMOTED)")
+    p_rec_ev.add_argument("--criterion-id", required=True, help="Criterion id verified")
+    p_rec_ev.add_argument(
+        "--outcome",
+        required=True,
+        help="Outcome: pass, fail, error, skipped, or blocked",
+    )
+    p_rec_ev.add_argument(
+        "--test-type",
+        required=True,
+        help="Test type: unit, module, api, integration, ux, smoke, regression, or manual",
+    )
+    p_rec_ev.add_argument("--runner", required=True, help="External test runner or agent name")
+    p_rec_ev.add_argument("--commit-sha", default="", help="Commit SHA tested (defaults to HEAD)")
+    p_rec_ev.add_argument(
+        "--artifact-ref",
+        action="append",
+        default=None,
+        help="Artifact path or reference (repeatable)",
+    )
+    p_rec_ev.add_argument("--notes", default="", help="Optional notes")
+    p_rec_ev.add_argument("--sensor-id", default="", help="Optional linked sensor id")
+    p_rec_ev.add_argument(
+        "--repo",
+        type=Path,
+        default=None,
+        help="Git repo root for evidence records (default: parent of spec root)",
+    )
+    p_rec_ev.add_argument("--json", action="store_true", help="Emit JSON output")
+    p_rec_ev.set_defaults(func=cmd_record_evidence)
+
     p_promote = sub.add_parser(
         "promote",
         help="Apply an open change into live YAML and archive it. CLI only.",
     )
     add_root_args(p_promote)
     p_promote.add_argument("slug", nargs="?", default="", help="Open specs/changes/<slug> to promote")
+    p_promote.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview exact live-YAML diffs and check open-change overlap/evidence staleness without writing",
+    )
+    p_promote.add_argument(
+        "--repo",
+        type=Path,
+        default=None,
+        help="Git repo root for evidence.json staleness checks",
+    )
+    p_promote.add_argument(
+        "--record",
+        action="store_true",
+        help="Mirror lifecycle state into evidence.json on promote",
+    )
     p_promote.add_argument(
         "--ids",
         default="",
@@ -591,10 +844,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_mcp = sub.add_parser(
         "mcp",
-        help="Start the stdio MCP server (retrieve, blast, impact, check_sync, list_gaps, run)",
+        help="Start the stdio MCP server (retrieve, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence)",
         description=(
             "Start the existing stdio MCP server. "
-            "Tools: retrieve, blast, impact, check_sync, list_gaps, run."
+            "Tools: retrieve, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence."
         ),
     )
     add_root_args(p_mcp)

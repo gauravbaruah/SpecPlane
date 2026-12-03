@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "run"]
   last_updated: "2026-12-03"
   status: "draft"
-  version: "1.5.3"
+  version: "1.5.4"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "wave_1b_promote_qa"
+    summary: "Add checklist (--sign-off), criteria --json, and record-evidence CLI subcommands and mirror acceptance/activation into evidence.json on --record."
+    breaking: false
   - date: "2026-12-03"
     author: "honest_kernel_v2"
     summary: "Add --timeout and --record CLI options, per-sensor timeout_s parsing, structured outcome/error_kind, local .specplane/evidence persistence, and staleness detection."

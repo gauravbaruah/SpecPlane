@@ -1,6 +1,7 @@
 """Thin stdio MCP wrapping the same kernel as the CLI.
 
-Catalog: retrieve, blast, impact, check_sync, list_gaps, history, run.
+Catalog: retrieve, blast, impact, check_sync, list_gaps, history, run,
+get_acceptance_criteria, record_evidence.
 Validate, promote, accept, and reconcile are CLI-only.
 No infer, specify, or implement tools.
 """
@@ -19,6 +20,7 @@ if str(ROOT) not in sys.path:
 from impact import format_impact, impact  # noqa: E402
 from kernel import (  # noqa: E402
     blast,
+    build_acceptance_criteria,
     change_ledger,
     check_sync,
     format_blast,
@@ -29,12 +31,23 @@ from kernel import (  # noqa: E402
     format_run,
     list_gaps,
     load_kernel,
+    record_external_evidence,
     retrieve,
     run_sensors,
 )
 from validate import resolve_spec_root  # noqa: E402
 
-MCP_TOOLS = ("retrieve", "blast", "impact", "check_sync", "list_gaps", "history", "run")
+MCP_TOOLS = (
+    "retrieve",
+    "blast",
+    "impact",
+    "check_sync",
+    "list_gaps",
+    "history",
+    "run",
+    "get_acceptance_criteria",
+    "record_evidence",
+)
 
 _SCHEMAS: dict[str, dict[str, Any]] = {
     "retrieve": {
@@ -106,6 +119,50 @@ _SCHEMAS: dict[str, dict[str, Any]] = {
             },
         },
         "required": ["change"],
+    },
+    "get_acceptance_criteria": {
+        "type": "object",
+        "properties": {
+            "change": {
+                "type": "string",
+                "description": "Open or promoted specs/changes/<slug>. Required.",
+            },
+            "spec_root": {"type": "string"},
+            "repo": {
+                "type": "string",
+                "description": "Repository root for evidence and staleness lookup",
+            },
+        },
+        "required": ["change"],
+    },
+    "record_evidence": {
+        "type": "object",
+        "properties": {
+            "change": {
+                "type": "string",
+                "description": "Open or promoted specs/changes/<slug>. Required.",
+            },
+            "criterion_id": {"type": "string"},
+            "outcome": {
+                "type": "string",
+                "description": "pass, fail, error, skipped, or blocked",
+            },
+            "test_type": {
+                "type": "string",
+                "description": "unit, module, api, integration, ux, smoke, regression, or manual",
+            },
+            "runner": {"type": "string"},
+            "commit_sha": {"type": "string"},
+            "artifact_refs": {
+                "type": "array",
+                "items": {"type": "string"},
+            },
+            "notes": {"type": "string"},
+            "sensor_id": {"type": "string"},
+            "spec_root": {"type": "string"},
+            "repo": {"type": "string"},
+        },
+        "required": ["change", "criterion_id", "outcome", "test_type", "runner"],
     },
 }
 
@@ -181,6 +238,49 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
     if name == "history":
         spec_id = str(arguments.get("spec_id") or "").strip() or None
         return format_history(change_ledger(kernel, spec_id))
+    if name == "get_acceptance_criteria":
+        change = str(arguments.get("change") or "").strip()
+        if not change:
+            raise ValueError("change is required")
+        raw_repo = str(arguments.get("repo") or "").strip()
+        repo = Path(raw_repo).resolve() if raw_repo else kernel.spec_root.parent.resolve()
+        payload = build_acceptance_criteria(kernel, change, repo=repo)
+        if not payload.get("ok"):
+            raise KeyError(f"unknown change: {change}")
+        return json.dumps(payload, indent=2)
+    if name == "record_evidence":
+        change = str(arguments.get("change") or "").strip()
+        if not change:
+            raise ValueError("change is required")
+        raw_repo = str(arguments.get("repo") or "").strip()
+        repo = Path(raw_repo).resolve() if raw_repo else kernel.spec_root.parent.resolve()
+        raw_refs = arguments.get("artifact_refs")
+        if raw_refs is None:
+            artifact_refs = None
+        else:
+            if not isinstance(raw_refs, list):
+                raise ValueError("artifact_refs must be a list of non-empty strings")
+            artifact_refs = []
+            for item in raw_refs:
+                if not isinstance(item, str) or not item.strip():
+                    raise ValueError("artifact_refs must be a list of non-empty strings")
+                artifact_refs.append(item.strip())
+        payload = record_external_evidence(
+            kernel,
+            change,
+            repo=repo,
+            criterion_id=str(arguments.get("criterion_id") or ""),
+            outcome=str(arguments.get("outcome") or ""),
+            test_type=str(arguments.get("test_type") or ""),
+            runner=str(arguments.get("runner") or ""),
+            commit_sha=str(arguments.get("commit_sha") or ""),
+            artifact_refs=artifact_refs,
+            notes=str(arguments.get("notes") or ""),
+            sensor_id=str(arguments.get("sensor_id") or ""),
+        )
+        if not payload.get("ok"):
+            raise KeyError(f"unknown change: {change}")
+        return json.dumps(payload, indent=2)
     return format_list_gaps(list_gaps(kernel))
 
 

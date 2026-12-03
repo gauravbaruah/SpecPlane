@@ -21,6 +21,7 @@ from kernel import (  # noqa: E402
     CHANGE_MIXED,
     CHANGE_PROMOTED,
     load_kernel,
+    merge_governance_policy,
     packet_inconsistencies,
     packet_slugs_in_files,
     resolve_change,
@@ -95,7 +96,28 @@ def _invoke(repo: Path, args: list[str]) -> int:
     return int(completed.returncode)
 
 
-def gate(repo: Path, spec_root: Path, base: str, *, apply_diff: bool) -> int:
+def _commit_no_spec_impact_trailer(repo: Path, merge_base: str) -> tuple[bool, str]:
+    """Detect SpecPlane-No-Spec-Impact trailer in commits between merge_base and HEAD."""
+    try:
+        log = _git(repo, ["log", "--format=%B", f"{merge_base}..HEAD"])
+    except subprocess.CalledProcessError:
+        return False, ""
+    for line in log.splitlines():
+        stripped = line.strip()
+        if stripped.lower().startswith("specplane-no-spec-impact:"):
+            reason = stripped.split(":", 1)[1].strip()
+            return True, reason
+    return False, ""
+
+
+def gate(
+    repo: Path,
+    spec_root: Path,
+    base: str,
+    *,
+    apply_diff: bool,
+    no_spec_impact: str | None = None,
+) -> int:
     repo = repo.resolve()
     spec_root = spec_root.resolve()
     if not apply_diff:
@@ -108,11 +130,62 @@ def gate(repo: Path, spec_root: Path, base: str, *, apply_diff: bool) -> int:
     except (subprocess.CalledProcessError, RuntimeError) as exc:
         sys.stderr.write(f"ci_gate: {exc}\n")
         return 2
+    trailer_present, trailer_reason = _commit_no_spec_impact_trailer(repo, merge_base)
+    if no_spec_impact is not None or trailer_present:
+        reason = (no_spec_impact if no_spec_impact is not None else trailer_reason).strip()
+        if not reason:
+            sys.stderr.write("ci_gate no_spec_impact invalid: non-empty reason is required\n")
+            return 1
+        print(f"ci_gate no_spec_impact: {reason}", flush=True)
+        subprocess.check_call(["git", "reset", "--soft", merge_base], cwd=repo)
+        config_dir = product_root(spec_root)
+        root = ["--spec-root", str(spec_root), "--config-dir", str(config_dir)]
+        return 0 if _invoke(repo, ["validate", *root]) == 0 else 1
+
     slugs = open_change_slugs(repo, files, spec_root)
     mixed = [
         slug for slug in slugs if resolve_change_state(spec_root, slug) == CHANGE_MIXED
     ]
     partial = [slug for slug in partial_slugs(spec_root, slugs) if slug not in mixed]
+
+    deferred_valid: set[str] = set()
+    deferred_invalid: set[str] = set()
+    nsi_valid: set[str] = set()
+    nsi_invalid: set[str] = set()
+    if slugs:
+        kernel = load_kernel(spec_root)
+        for slug in slugs:
+            if slug in mixed or slug in partial:
+                continue
+            _, change = resolve_change(kernel, slug)
+            if change is None:
+                continue
+            gov = merge_governance_policy(change)
+            if gov["policy"] == "deferred":
+                if gov["valid"]:
+                    deferred_valid.add(slug)
+                    when = gov["due"] or gov["trigger"]
+                    print(
+                        f"ci_gate deferred: {slug} (owner={gov['owner']}, due/trigger={when}, reason={gov['reason']})",
+                        flush=True,
+                    )
+                else:
+                    deferred_invalid.add(slug)
+                    print(
+                        f"ci_gate deferred invalid: {slug} (missing {', '.join(gov['missing'])})",
+                        flush=True,
+                    )
+            elif gov["policy"] == "no_spec_impact":
+                if gov["valid"]:
+                    nsi_valid.add(slug)
+                    print(f"ci_gate no_spec_impact: {gov['reason']}", flush=True)
+                else:
+                    nsi_invalid.add(slug)
+                    print(
+                        f"ci_gate no_spec_impact invalid: {slug} (missing {', '.join(gov['missing'])})",
+                        flush=True,
+                    )
+
     if mixed:
         print("ci_gate mixed: " + ", ".join(mixed), flush=True)
     if partial:
@@ -125,14 +198,24 @@ def gate(repo: Path, spec_root: Path, base: str, *, apply_diff: bool) -> int:
     config_dir = product_root(spec_root)
     root = ["--spec-root", str(spec_root), "--config-dir", str(config_dir)]
     repo_args = ["--repo", str(repo)]
-    failed = bool(mixed) or bool(partial)
+    failed = bool(mixed) or bool(partial) or bool(deferred_invalid) or bool(nsi_invalid)
     if _invoke(repo, ["validate", *root]) != 0:
         failed = True
-    if _invoke(repo, ["check_sync", *root, *repo_args]) != 0:
-        failed = True
-    for slug in slugs:
-        if slug in mixed or slug in partial:
-            continue
+    normal_slugs = [
+        slug
+        for slug in slugs
+        if slug not in mixed
+        and slug not in partial
+        and slug not in deferred_valid
+        and slug not in deferred_invalid
+        and slug not in nsi_valid
+        and slug not in nsi_invalid
+    ]
+    exempt_pr = bool(slugs) and not normal_slugs and not mixed and not partial and not deferred_invalid and not nsi_invalid
+    if not exempt_pr:
+        if _invoke(repo, ["check_sync", *root, *repo_args]) != 0:
+            failed = True
+    for slug in normal_slugs:
         if _invoke(repo, ["check_sync", *root, *repo_args, "--change", slug]) != 0:
             failed = True
         if _invoke(repo, ["run", *root, *repo_args, "--change", slug]) != 0:
@@ -150,9 +233,20 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Soft-reset this checkout so the default changed-set is the PR diff",
     )
+    parser.add_argument(
+        "--no-spec-impact",
+        default=None,
+        help="Declare no_spec_impact with a non-empty audit reason (skips uncovered-code failure, still runs validate)",
+    )
     args = parser.parse_args(argv)
     spec_root = args.spec_root if args.spec_root.is_absolute() else args.repo / args.spec_root
-    return gate(args.repo, spec_root, args.base, apply_diff=args.apply_diff)
+    return gate(
+        args.repo,
+        spec_root,
+        args.base,
+        apply_diff=args.apply_diff,
+        no_spec_impact=args.no_spec_impact,
+    )
 
 
 if __name__ == "__main__":
