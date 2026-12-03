@@ -1,0 +1,94 @@
+change_id: "cluster_b1_analytics_privacy_qa"
+kind: "evolve"
+criteria:
+  - id: criterion.v921_analytics_event_alignment
+    promise: capability.specplane_validate
+    outcome: "validate checks component planning.analytics.events[] shape (name, optional pii_safe bool, pii_fields list) and alignment against implemented capabilities' non-empty analytics_events[]."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_v921_analytics_alignment
+  - id: criterion.v921_pii_phi_analytics_safety
+    promise: capability.specplane_validate
+    outcome: "validate rejects contradictory pii_safe: true + non-empty pii_fields and flags confidential/regulated components emitting analytics events without explicit pii_safe or foundation.privacy_consent."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_v921_pii_phi_safety
+  - id: criterion.v921_observability_rollback_correlation
+    promise: capability.specplane_validate
+    outcome: "validate enforces that non-empty rollout.rollback_trigger paired with an observability block has at least one slos, slis, metrics, or alerting signal, and validates observability.correlation.join_key is a string."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_v921_observability_correlation
+  - id: criterion.v921_version_severity_and_boilerplates
+    promise: capability.specplane_validate
+    outcome: "validate applies schema-version-aware severity (errors on >= 9.2.1 or --strict, warnings on < 9.2.1) and accepts the upgraded v9.2.1 analytics, observability, and privacy foundation boilerplates."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_v921_severity_and_boilerplates
+  - id: criterion.init_defaults_v921
+    promise: capability.specplane_init
+    outcome: "specplane init writes schemaVersion 9.2.1, references v9.2.1 in generated AGENTS.md, and includes the QA handshake note."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_init_defaults_v921
+sensors:
+  - id: sensor_v921_analytics_alignment
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v921_analytics_event_alignment
+    must: "validate checks component planning.analytics.events alignment and shape"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_cluster_b1.TestClusterB1AnalyticsPrivacyQA.test_analytics_event_alignment_and_shape"
+  - id: sensor_v921_pii_phi_safety
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v921_pii_phi_analytics_safety
+    must: "validate enforces PII/PHI safety rules on analytics events and confidential/regulated components"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_cluster_b1.TestClusterB1AnalyticsPrivacyQA.test_pii_phi_analytics_safety_rules"
+  - id: sensor_v921_observability_correlation
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v921_observability_rollback_correlation
+    must: "validate enforces observability signal presence for rollback_trigger and string correlation.join_key"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_cluster_b1.TestClusterB1AnalyticsPrivacyQA.test_observability_rollback_trigger_correlation"
+  - id: sensor_v921_severity_and_boilerplates
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v921_version_severity_and_boilerplates
+    must: "validate applies v9.2.1 version-aware severity and accepts upgraded v9.2.1 foundation boilerplates"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_cluster_b1.TestClusterB1AnalyticsPrivacyQA.test_v921_version_aware_severity_and_foundation_boilerplates"
+  - id: sensor_init_defaults_v921
+    promise: capability.specplane_init
+    criteria:
+      - criterion.init_defaults_v921
+    must: "specplane init writes schemaVersion 9.2.1 and v9.2.1 AGENTS guidance with QA handshake"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_init.InitKitTests"

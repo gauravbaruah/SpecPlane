@@ -1,24 +1,60 @@
 # ============================================
-# FOUNDATION: Observability Standards
+# FOUNDATION: Observability Standards (v9.2.1)
 # ============================================
 meta:
   id: "foundation.observability_standards"
-  purpose: "Define metric naming, trace conventions, SLO baseline expectations, and alert escalation policy"
+  purpose: "Define metric naming, trace conventions, correlation.join_key, SLO/alerting contracts, and rollback-trigger signal requirements"
   level: "foundation"
   owner: ""
-  tags: ["observability", "metrics", "tracing", "alerting", "slo"]
-  status: "draft"
-  last_updated: "2026-02-26"
+  tags: ["observability", "metrics", "tracing", "alerting", "slo", "correlation"]
+  status: "active"
+  version: "0.2.0"
+  introduced_in: "0.6.0"
+  last_updated: "2026-12-03"
+
+changelog:
+  - date: "2026-12-03"
+    author: ""
+    summary: "v0.2.0 (v9.2.1) — add correlation.join_key contract, SLO/alerting and rollback_trigger signal invariants, and structured invariants[]/waivers[]"
+    breaking: false
+  - date: "2026-02-26"
+    author: ""
+    summary: "v0.1.0 — initial observability standards boilerplate"
+    breaking: false
 
 provides:
   - "Metric naming conventions"
-  - "Distributed trace conventions"
-  - "Baseline SLO expectations for all services"
+  - "Distributed trace conventions and correlation.join_key contract"
+  - "Baseline SLO/SLI expectations and alerting contract for all services"
+  - "Rollback-trigger to observability signal alignment rules"
   - "Alert severity definitions and escalation policy"
 
 used_by:
   containers: []
   components: []
+
+# ── ENFORCEABLE INVARIANTS & WAIVERS (v9.2.1) ────────────────────────────────
+
+invariants:
+  - id: "inv_obs_rollback_signal"
+    rule: "Every component or container with a non-empty rollout.rollback_trigger and an observability block must declare at least one slos, slis, metrics, or alerting signal"
+    enforcement: "ci"
+  - id: "inv_obs_correlation_join_key"
+    rule: "Services emitting both observability traces and product analytics events must propagate a consistent string correlation.join_key (e.g., request_id)"
+    enforcement: "ci"
+  - id: "inv_obs_no_pii_in_telemetry"
+    rule: "Structured logs, trace attributes, and metric labels must never contain raw PII, PHI, or secrets"
+    enforcement: "ci"
+  - id: "inv_obs_critical_alert_runbook"
+    rule: "Every critical alert must declare a runbook reference and acknowledgment target"
+    enforcement: "review"
+
+waivers: []
+  # - invariant_id: "inv_obs_critical_alert_runbook"
+  #   component: "component.prototype_worker"
+  #   reason: "Pre-production pilot without paging"
+  #   owner: "sre-team"
+  #   expires: "2027-01-01"
 
 metrics:
   naming:
@@ -33,14 +69,16 @@ metrics:
 tracing:
   propagation: ""       # e.g., "W3C TraceContext (traceparent header)"
   required_spans: []    # e.g., ["http_request", "db_query", "external_api_call", "llm_call"]
-  correlation:
-    join_key: ""        # e.g., "request_id — attach to both traces and analytics events"
-    note: ""            # e.g., "Enables cross-analysis of technical performance and user behavior"
+
+correlation:
+  join_key: "request_id"  # Shared string key attached to both traces/logs and analytics events
+  note: "Enables cross-analysis of technical performance and user behavior without duplicating event definitions"
 
 slo_baselines:
   availability: ""      # e.g., "> 99.9% for all production services"
   latency_p95: ""       # e.g., "< 500ms for synchronous API endpoints"
   error_rate: ""        # e.g., "< 1% 5xx errors over any 5-minute window"
+  rollback_contract: "rollout.rollback_trigger thresholds must reference a declared SLO, SLI, metric, or alert in observability"
   note: "Individual component specs may define stricter SLOs; these are system minimums"
 
 alerting:

@@ -2,7 +2,7 @@
 
 Git-native YAML specifications for what a system should do and how well — not how it is implemented.
 
-Default schema: **v9.2.0** (5C: Capability, System, Container, Component, plus Foundations; backward-compatible with **v9.1.0**). Simpler C4-only path: **v6.1.0**.
+Default schema: **v9.2.1** (5C: Capability, System, Container, Component, plus Foundations; backward-compatible with **v9.2.0** and **v9.1.0**). Simpler C4-only path: **v6.1.0**.
 
 ## Two trees in this repo
 
@@ -23,7 +23,7 @@ Please leave the full master prompt out of a coding session.
 
 1. Read this file.
 2. For spec work, open [`specplane/core_prompt/applicable/README.md`](specplane/core_prompt/applicable/README.md) and load **only** the section that matches the task.
-3. Open [`specplane/core_prompt/specplane_schema_prompt_v9.2.0.md`](specplane/core_prompt/specplane_schema_prompt_v9.2.0.md) only when changing the schema itself or when the user asks for the complete reference.
+3. Open [`specplane/core_prompt/specplane_schema_prompt_v9.2.1.md`](specplane/core_prompt/specplane_schema_prompt_v9.2.1.md) only when changing the schema itself or when the user asks for the complete reference.
 
 | Task | Skill | Applicable sections |
 |---|---|---|
@@ -34,6 +34,7 @@ Please leave the full master prompt out of a coding session.
 | Enhance journeys / lifecycles / info flows | `specplane-flows` | 04 (and 06 if a component sliver); do not invent answers |
 | Review or check a spec | `specplane-validate` | 08, 11; `cli.py validate` / `check_sync` |
 | Map an existing repo (brownfield) | `specplane-infer` | 03, 04; stop and ask which ids to accept |
+| Verify acceptance criteria & record QA evidence | `specplane-qa` | `get_acceptance_criteria` → verify → `record_evidence` |
 
 Intended chat shape (human never types `retrieve`): [`docs/golden-journey.md`](docs/golden-journey.md).
 
@@ -69,7 +70,7 @@ Private and gitignored. Please leave these uncommitted and unpublished: `trial-i
 
 Two different jobs — pick one per session:
 
-1. **Kit / schema** — field changes go in the v9.2.0 **reference** first, then the matching applicable section. Do not put schema prose into `specs/`.
+1. **Kit / schema** — field changes go in the v9.2.1 **reference** first, then the matching applicable section. Do not put schema prose into `specs/`.
 2. **Kernel product** — if it could move a kernel promise, PRE retrieve. If nothing live matches, wait on interpretations before the folder; after blast, wait on reuse, extend, compose, or build. On a hit, one wait, and do not add a parallel capability or component. Then implement in `tools/specplane/`. That tree is the app: POST must `check_sync --change <slug> --changed-ids`, then `run --change <slug>`, for the matching `component.cli_*`. Do not invent CLI behavior that is not in `specs/`.
 
 Please leave the Docusaurus viewer archived. Please leave private consumer toolkits (Bhajami, Progress Flow) out of this repo. `specplane/foundations/` boilerplates are starters, not the kernel product tree.

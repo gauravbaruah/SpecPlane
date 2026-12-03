@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli"]
   last_updated: "2026-12-03"
   status: "draft"
-  version: "1.4.3"
+  version: "1.4.4"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "cluster_b1_analytics_privacy_qa"
+    summary: "Implement v9.2.1 schema-version-aware rules 30-32 in validate.py covering component-to-capability analytics_events alignment and pii_safe/pii_fields shape, PII/PHI safety checks, and observability.correlation.join_key plus rollback_trigger signal alignment."
+    breaking: false
   - date: "2026-12-03"
     author: "cluster_a1_schema_v92"
     summary: "Implement schema-version-aware v9.2.0 validation rules in validate.py covering container_architecture.type, foundation.extends cycles and targets, foundation invariants/waivers, rich system_context.external_systems owner_component links, capability.entities and uses_entities integrity, implementation.resources shape, and diagrams[].diagram_role."

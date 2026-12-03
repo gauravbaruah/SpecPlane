@@ -1,13 +1,13 @@
 ---
 section: 08-validation-rules
-canonical: ../specplane_schema_prompt_v9.2.0.md
+canonical: ../specplane_schema_prompt_v9.2.1.md
 ---
 
 # Applicable: File validation rules and bidirectional-link checks
 
 Load this file for the task in the [loading contract](README.md). Do not load the full master prompt unless you are changing the schema itself or the user asks for the complete reference.
 
-Canonical source: `../specplane_schema_prompt_v9.2.0.md` (same content, one file).
+Canonical source: `../specplane_schema_prompt_v9.2.1.md` (same content, one file).
 
 ---
 
@@ -333,3 +333,13 @@ Omitting any optional v9.2.0 field is **always valid** (progressive disclosure).
 27. **`capability.entities[]` and `capability.uses_entities[]`** — Each entity mapping requires non-empty `id` and `states` (list). When `states` is non-empty, `terminal_states` must be a subset of `states` and every transition's `from` and `to` must be in `states`. When `disposal` is present and specifies `delete_cascade`, `delete_cascade` must be a list. Every ID in `uses_entities` must match an entity `id` declared in some capability's `entities[]`.
 28. **Runtime `resources[]`** — Under `implementation.resources` (component or container) or `container_architecture.resources` (container), each item must be a mapping with a non-empty `name`, and when `init` is present it must be `lazy` or `eager`.
 29. **`diagrams[].diagram_role`** — When present and non-empty, must be one of `user_interaction`, `info_trust_boundary`, or `data_persistence`.
+
+### **v9.2.1 Schema Additions & Version-Aware Severity**
+
+Omitting any optional v9.2.1 field is **always valid** (progressive disclosure, 100% backward-compatible with v9.1.0 and v9.2.0). When a v9.2.1 contract is violated:
+- `schemaVersion >= 9.2.1` (in `specplane.config.json`) **or** `--strict` → **ERROR**
+- `schemaVersion < 9.2.1` without `--strict` → **WARNING**
+
+30. **Analytics event alignment & shape** — When a component declares `planning.analytics.events[]`, each event mapping must have a non-empty string `name`, optional `pii_safe` (boolean), and optional `pii_fields` (list). If any capability implemented by the component declares a non-empty `analytics_events[]` (as strings or mappings with `name`), each component event `name` must match an event declared on one of its implemented capabilities.
+31. **PII / PHI safety on analytics & observability** — An analytics event must not declare both `pii_safe: true` and a non-empty `pii_fields` list. When a component has `technical_constraints.security.data_classification` in `{"confidential", "regulated"}` and declares `planning.analytics.events[]`, it must either explicitly declare `pii_safe` on its events or list `foundation.privacy_consent` in `uses`.
+32. **Observability & `rollback_trigger` correlation** — When a component or container declares a non-empty `rollout.rollback_trigger` AND declares an `observability` block, `observability` must define at least one non-empty `slos`, `slis`, `metrics`, or `alerting` entry so the rollback trigger has a declared signal. When `observability.correlation.join_key` is present, it must be a string.

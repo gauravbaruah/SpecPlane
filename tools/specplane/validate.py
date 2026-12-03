@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate SpecPlane YAML against v9.2.0 (and backward-compatible v9.1.0) structural rules (applicable section 08)."""
+"""Validate SpecPlane YAML against v9.2.1 (and backward-compatible v9.2.0 / v9.1.0) structural rules (applicable section 08)."""
 
 from __future__ import annotations
 
@@ -1945,10 +1945,254 @@ def check_diagram_roles(doc: SpecDoc, report: Report, sev: str) -> None:
             )
 
 
+def _extract_cap_event_names(raw_events: Any) -> list[str]:
+    names: list[str] = []
+    if not isinstance(raw_events, list):
+        return names
+    for item in raw_events:
+        if isinstance(item, str) and item.strip():
+            names.append(item.strip())
+        elif isinstance(item, dict):
+            name = item.get("name")
+            if isinstance(name, str) and name.strip():
+                names.append(name.strip())
+    return names
+
+
+def _has_observability_signal(obs: dict[str, Any]) -> bool:
+    for key in ("slos", "slis", "metrics"):
+        val = obs.get(key)
+        if isinstance(val, (list, dict)) and len(val) > 0:
+            return True
+        if isinstance(val, str) and val.strip():
+            return True
+    alerting = obs.get("alerting")
+    if isinstance(alerting, dict):
+        for aval in alerting.values():
+            if isinstance(aval, (list, dict)) and len(aval) > 0:
+                return True
+            if isinstance(aval, str) and aval.strip():
+                return True
+    elif isinstance(alerting, list) and len(alerting) > 0:
+        return True
+    elif isinstance(alerting, str) and alerting.strip():
+        return True
+    return False
+
+
+def check_analytics_and_privacy_v921(
+    docs: list[SpecDoc], by_id: dict[str, SpecDoc], report: Report, sev: str
+) -> None:
+    """Rules 30 & 31 (v9.2.1): analytics event alignment/shape and PII/PHI safety."""
+    for doc in docs:
+        # Capability-level analytics_events shape & pii_safe/pii_fields contradiction
+        if doc.level == "capability":
+            cap_events = doc.data.get("analytics_events")
+            if isinstance(cap_events, list):
+                for idx, ev in enumerate(cap_events):
+                    if not isinstance(ev, dict):
+                        continue
+                    ev_name = str(ev.get("name") or f"analytics_events[{idx}]")
+                    if "pii_safe" in ev and ev["pii_safe"] is not None and not isinstance(ev["pii_safe"], bool):
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "30",
+                                doc.path,
+                                f"analytics_events[{idx}] ('{ev_name}') pii_safe must be a boolean",
+                            )
+                        )
+                    if "pii_fields" in ev and ev["pii_fields"] is not None and not isinstance(ev["pii_fields"], list):
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "30",
+                                doc.path,
+                                f"analytics_events[{idx}] ('{ev_name}') pii_fields must be a list",
+                            )
+                        )
+                    if ev.get("pii_safe") is True and isinstance(ev.get("pii_fields"), list) and len(ev["pii_fields"]) > 0:
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "31",
+                                doc.path,
+                                f"analytics event '{ev_name}' declares pii_safe: true alongside non-empty pii_fields {ev['pii_fields']!r}",
+                            )
+                        )
+            continue
+
+        if doc.level != "component":
+            continue
+
+        planning_events = dig(doc.data, "planning", "analytics", "events")
+        if planning_events is None:
+            continue
+        if not isinstance(planning_events, list):
+            report.findings.append(
+                Finding(sev, "30", doc.path, "planning.analytics.events must be a list")
+            )
+            continue
+
+        # Collect parent capability analytics_events if any implemented capability declares them
+        cap_declared_events: set[str] = set()
+        has_cap_analytics = False
+        for cap_id in as_str_list(doc.data.get("implements")):
+            cap = by_id.get(cap_id)
+            if not cap or cap.level != "capability":
+                continue
+            names = _extract_cap_event_names(cap.data.get("analytics_events"))
+            if names:
+                has_cap_analytics = True
+                cap_declared_events.update(names)
+
+        all_events_declare_pii_safe = len(planning_events) > 0
+        for idx, ev in enumerate(planning_events):
+            if not isinstance(ev, dict):
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "30",
+                        doc.path,
+                        f"planning.analytics.events[{idx}] must be a mapping",
+                    )
+                )
+                all_events_declare_pii_safe = False
+                continue
+
+            raw_name = ev.get("name")
+            if not isinstance(raw_name, str) or not raw_name.strip():
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "30",
+                        doc.path,
+                        f"planning.analytics.events[{idx}] requires a non-empty 'name'",
+                    )
+                )
+                ev_name = f"planning.analytics.events[{idx}]"
+            else:
+                ev_name = raw_name.strip()
+                if has_cap_analytics and ev_name not in cap_declared_events:
+                    report.findings.append(
+                        Finding(
+                            sev,
+                            "30",
+                            doc.path,
+                            f"planning.analytics.events '{ev_name}' does not match any event declared in implemented capability analytics_events",
+                        )
+                    )
+
+            if "pii_safe" in ev and ev["pii_safe"] is not None:
+                if not isinstance(ev["pii_safe"], bool):
+                    report.findings.append(
+                        Finding(
+                            sev,
+                            "30",
+                            doc.path,
+                            f"planning.analytics.events[{idx}] ('{ev_name}') pii_safe must be a boolean",
+                        )
+                    )
+                    all_events_declare_pii_safe = False
+            else:
+                all_events_declare_pii_safe = False
+
+            if "pii_fields" in ev and ev["pii_fields"] is not None:
+                if not isinstance(ev["pii_fields"], list):
+                    report.findings.append(
+                        Finding(
+                            sev,
+                            "30",
+                            doc.path,
+                            f"planning.analytics.events[{idx}] ('{ev_name}') pii_fields must be a list",
+                        )
+                    )
+
+            if ev.get("pii_safe") is True and isinstance(ev.get("pii_fields"), list) and len(ev["pii_fields"]) > 0:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "31",
+                        doc.path,
+                        f"analytics event '{ev_name}' declares pii_safe: true alongside non-empty pii_fields {ev['pii_fields']!r}",
+                    )
+                )
+
+        # Confidential/regulated component privacy guard on analytics events
+        classification = dig(
+            doc.data,
+            "implementation",
+            "technical_constraints",
+            "security",
+            "data_classification",
+        ) or dig(
+            doc.data,
+            "technical_constraints",
+            "security",
+            "data_classification",
+        )
+        if (
+            isinstance(classification, str)
+            and classification.strip() in {"confidential", "regulated"}
+            and len(planning_events) > 0
+        ):
+            uses_list = as_str_list(doc.data.get("uses"))
+            if "foundation.privacy_consent" not in uses_list and not all_events_declare_pii_safe:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "31",
+                        doc.path,
+                        f"component with data_classification '{classification.strip()}' declares planning.analytics.events without explicit pii_safe on events or 'foundation.privacy_consent' in uses",
+                    )
+                )
+
+
+def check_observability_v921(doc: SpecDoc, report: Report, sev: str) -> None:
+    """Rule 32 (v9.2.1): observability.correlation.join_key type & rollback_trigger signal alignment."""
+    if doc.level not in {"component", "container"}:
+        return
+
+    observability = dig(doc.data, "implementation", "observability")
+    if observability is None:
+        observability = doc.data.get("observability")
+
+    rollout = dig(doc.data, "implementation", "rollout")
+    if rollout is None:
+        rollout = doc.data.get("rollout")
+
+    if isinstance(observability, dict):
+        corr = observability.get("correlation")
+        if isinstance(corr, dict) and "join_key" in corr and corr["join_key"] is not None:
+            if not isinstance(corr["join_key"], str):
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "32",
+                        doc.path,
+                        f"observability.correlation.join_key must be a string (got {type(corr['join_key']).__name__})",
+                    )
+                )
+
+        if isinstance(rollout, dict):
+            trigger = rollout.get("rollback_trigger")
+            if isinstance(trigger, str) and trigger.strip():
+                if not _has_observability_signal(observability):
+                    report.findings.append(
+                        Finding(
+                            sev,
+                            "32",
+                            doc.path,
+                            "rollout.rollback_trigger is non-empty alongside an observability block, but observability defines no slos, slis, metrics, or alerting entry",
+                        )
+                    )
+
+
 def validate(spec_root: Path, *, strict: bool = False) -> Report:
     report = Report()
     schema_version = load_schema_version(spec_root)
     v92_sev = "error" if (strict or schema_version >= (9, 2, 0)) else "warning"
+    v921_sev = "error" if (strict or schema_version >= (9, 2, 1)) else "warning"
 
     docs, load_findings = load_specs(spec_root)
     report.findings.extend(load_findings)
@@ -1966,9 +2210,11 @@ def validate(spec_root: Path, *, strict: bool = False) -> Report:
         check_external_systems(doc, by_id, report, v92_sev)
         check_resources_v92(doc, report, v92_sev)
         check_diagram_roles(doc, report, v92_sev)
+        check_observability_v921(doc, report, v921_sev)
 
     check_foundations_v92(docs, by_id, report, v92_sev)
     check_entities_v92(docs, report, v92_sev)
+    check_analytics_and_privacy_v921(docs, by_id, report, v921_sev)
     check_bidirectional(docs, by_id, report)
     check_classification(docs, by_id, report)
     check_analytics(docs, by_id, report)

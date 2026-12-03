@@ -1,0 +1,16 @@
+change_id: "cluster_b1_analytics_privacy_qa"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_validate
+    summary: Validate v9.2.1 analytics event alignment and shape, PII/PHI safety rules on analytics events and confidential/regulated components, and observability/rollback_trigger correlation (including correlation.join_key) with schema-version-aware severity (errors on >= 9.2.1 or --strict, warnings on < 9.2.1).
+  - id: component.cli_validate
+    summary: Implement v9.2.1 schema-version-aware rules 30-32 in validate.py covering component-to-capability analytics_events alignment and pii_safe/pii_fields shape, PII/PHI safety checks, and observability.correlation.join_key plus rollback_trigger signal alignment.
+  - id: capability.specplane_init
+    summary: Initialize new SpecPlane projects with schemaVersion 9.2.1, the v9.2.1 schema kit and upgraded analytics/observability/privacy foundations, and a QA handshake pointer in generated AGENTS.md while preserving v9.1.0 and v9.2.0 compatibility.
+  - id: component.cli_init
+    summary: Update initkit.py and specplane.config.json.example to default new projects to schemaVersion 9.2.1, reference specplane_schema_prompt_v9.2.1.md, and include the QA handshake note pointing external/browser QA agents to specplane-qa (get_acceptance_criteria -> verify -> record_evidence).
+  - id: foundation.observability_standards
+    summary: Upgrade the kit observability standards boilerplate to v9.2.1 with invariants, waivers, correlation.join_key, and rollback_trigger signal alignment.
+REMOVED: []
+RENAMED: []

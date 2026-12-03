@@ -6,11 +6,15 @@ meta:
   tags: ["kernel", "cli", "validate"]
   last_updated: "2026-12-03"
   status: "planned"
-  version: "1.2.3"
+  version: "1.2.4"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "cluster_b1_analytics_privacy_qa"
+    summary: "Validate v9.2.1 analytics event alignment and shape, PII/PHI safety rules on analytics events and confidential/regulated components, and observability/rollback_trigger correlation (including correlation.join_key) with schema-version-aware severity (errors on >= 9.2.1 or --strict, warnings on < 9.2.1)."
+    breaking: false
   - date: "2026-12-03"
     author: "cluster_a1_schema_v92"
     summary: "Validate v9.2.0 schema additions (expanded container types, container optional constraints/observability/rollout/diagrams, foundation invariants/waivers and extends links, rich system external_systems boundary contracts, owning-capability entities and Container/Component implementation.resources, and diagram_role taxonomy) with schema-version-aware severity (errors on >= 9.2.0 or --strict, warnings on 9.1.0)."
@@ -50,6 +54,7 @@ responsibilities:
   - "Validate open change packets alongside live specs, detect duplicate spec IDs and nested spec roots, and enforce tiered exit codes with --strict."
   - "Validate replace/retire delta operations, deferred and no_spec_impact merge governance fields, and optional 3-dimension lifecycle enums (acceptance, activation) and sensor hints (test_type, execution_mode)."
   - "Validate v9.2.0 schema additions (expanded container types, container optional constraints/observability/rollout/diagrams, foundation invariants/waivers and extends links, rich system external_systems boundary contracts, owning-capability entities and Container/Component implementation.resources, and diagram_role taxonomy) with schema-version-aware severity (errors on >= 9.2.0 or --strict, warnings on 9.1.0)."
+  - "Validate v9.2.1 analytics event alignment and shape, PII/PHI safety rules on analytics events and confidential/regulated components, and observability/rollback_trigger correlation (including correlation.join_key) with schema-version-aware severity (errors on >= 9.2.1 or --strict, warnings on < 9.2.1)."
 
 flows:
   - "Point at a spec root and report errors/warnings"

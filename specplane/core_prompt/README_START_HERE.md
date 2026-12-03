@@ -8,6 +8,6 @@ Do **not** attach the full master prompt.
 
 Using SpecPlane **inside a product repo**: [docs/use-in-your-project.md](../../docs/use-in-your-project.md).
 
-Human reference (complete prompt, one file): `specplane_schema_prompt_v9.2.0.md` (backward-compatible with `v9.1.0`)
+Human reference (complete prompt, one file): `specplane_schema_prompt_v9.2.1.md` (backward-compatible with `v9.2.0` and `v9.1.0`)
 
 Older single-file loaders (`@specplane_schema_prompt_v5.5.1_balanced.md`, etc.) are archived and should not be used.
