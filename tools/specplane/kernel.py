@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 import os
@@ -18,7 +19,18 @@ from typing import Any
 
 import yaml
 
-from validate import SpecDoc, as_str_list, dig, index_by_id, load_specs, validate
+from validate import (
+    ACCEPTANCE_VALUES,
+    ACTIVATION_VALUES,
+    EXECUTION_MODES,
+    TEST_TYPES,
+    SpecDoc,
+    as_str_list,
+    dig,
+    index_by_id,
+    load_specs,
+    validate,
+)
 
 
 LIVE_STATUSES = {
@@ -212,6 +224,122 @@ def bit_of(doc: SpecDoc) -> str:
     return "live"
 
 
+def acceptance_of(doc: SpecDoc) -> str:
+    """Return explicit meta.acceptance if set as a non-empty string, else empty string."""
+    raw = doc.meta.get("acceptance")
+    if isinstance(raw, str):
+        return raw.strip()
+    return ""
+
+
+def activation_of(doc: SpecDoc) -> str:
+    """Return explicit meta.activation if set as a non-empty string, else empty string."""
+    raw = doc.meta.get("activation")
+    if isinstance(raw, str):
+        return raw.strip()
+    return ""
+
+
+def lifecycle_summary(doc: SpecDoc) -> dict[str, Any]:
+    """Return the 3-dimension lifecycle summary (bit, acceptance, activation, merged_dark)."""
+    bit = bit_of(doc)
+    acc_raw = acceptance_of(doc)
+    act_raw = activation_of(doc)
+    acc = acc_raw or "accepted"
+    act = act_raw or "on"
+    merged_dark = bit == "live" and (act == "off" or acc == "pending")
+    return {
+        "bit": bit,
+        "acceptance": acc,
+        "acceptance_explicit": bool(acc_raw),
+        "activation": act,
+        "activation_explicit": bool(act_raw),
+        "merged_dark": merged_dark,
+    }
+
+
+def _change_lifecycle_snapshot(kernel: Kernel, change: Change) -> dict[str, Any]:
+    """Aggregate 3-dimension lifecycle snapshot across all specs touched by a change."""
+    per_spec: dict[str, dict[str, Any]] = {}
+    for spec_id in sorted(_change_touched_ids(change)):
+        doc = kernel.by_id.get(spec_id)
+        if doc is None:
+            continue
+        per_spec[spec_id] = lifecycle_summary(doc)
+
+    bits = [item["bit"] for item in per_spec.values()]
+    accs = [item["acceptance"] for item in per_spec.values()]
+    acts = [item["activation"] for item in per_spec.values()]
+
+    if "inferred" in bits:
+        agg_bit = "inferred"
+    elif "replaced" in bits:
+        agg_bit = "replaced"
+    else:
+        agg_bit = "live"
+
+    if "rejected" in accs:
+        agg_acc = "rejected"
+    elif "pending" in accs:
+        agg_acc = "pending"
+    elif "deferred" in accs:
+        agg_acc = "deferred"
+    else:
+        agg_acc = "accepted"
+
+    if "off" in acts:
+        agg_act = "off"
+    elif "pilot" in acts:
+        agg_act = "pilot"
+    else:
+        agg_act = "on"
+
+    return {
+        "bit": agg_bit,
+        "acceptance": agg_acc,
+        "activation": agg_act,
+        "merged_dark": any(item["merged_dark"] for item in per_spec.values()),
+        "specs": per_spec,
+    }
+
+
+def _read_evidence_summary(change: Change) -> dict[str, Any]:
+    """Read lifecycle and source metadata from change.path / 'evidence.json' if present."""
+    manifest = change.path / "evidence.json"
+    if not manifest.is_file():
+        return {}
+    try:
+        loaded = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(loaded, dict):
+        return {}
+    lifecycle = loaded.get("lifecycle") if isinstance(loaded.get("lifecycle"), dict) else {}
+    sources: set[str] = set()
+    for src in loaded.get("sources_present") or []:
+        if isinstance(src, str) and src.strip():
+            sources.add(src.strip())
+    if isinstance(loaded.get("source"), str) and loaded["source"].strip():
+        sources.add(loaded["source"].strip())
+    for bucket in ("sensors", "external_evidence", "signoffs"):
+        rows = loaded.get(bucket)
+        if isinstance(rows, list):
+            for item in rows:
+                if isinstance(item, dict):
+                    s = str(item.get("source") or "").strip()
+                    if s:
+                        sources.add(s)
+    return {
+        "exists": True,
+        "latest_run_id": str(loaded.get("latest_run_id") or "").strip(),
+        "bit": str(lifecycle.get("bit") or "").strip(),
+        "acceptance": str(lifecycle.get("acceptance") or "").strip(),
+        "activation": str(lifecycle.get("activation") or "").strip(),
+        "merged_dark": bool(lifecycle.get("merged_dark")),
+        "sources": sorted(sources),
+    }
+
+
 def leftovers_for(kernel: Kernel, spec_id: str) -> list[str]:
     found: list[str] = []
     for doc in kernel.docs:
@@ -301,11 +429,15 @@ def slice_fields(doc: SpecDoc, spec_root: Path | None = None) -> dict[str, Any]:
     realized = doc.data.get("realized_by") if isinstance(doc.data.get("realized_by"), dict) else {}
     deps = dig(doc.data, "implementation", "dependencies", "internal")
     depended = dig(doc.data, "implementation", "depended_on_by", "components")
+    lc = lifecycle_summary(doc)
     fields: dict[str, Any] = {
         "id": doc.spec_id,
         "purpose": doc.meta.get("purpose") or "",
         "level": doc.level,
-        "bit": bit_of(doc),
+        "bit": lc["bit"],
+        "acceptance": lc["acceptance"],
+        "activation": lc["activation"],
+        "merged_dark": lc["merged_dark"],
         "responsibilities": as_str_list(doc.data.get("responsibilities")),
         "implements": as_str_list(doc.data.get("implements")),
         "uses": as_str_list(doc.data.get("uses")),
@@ -329,7 +461,8 @@ def retrieve(kernel: Kernel, spec_id: str) -> dict[str, Any] | None:
     doc = kernel.by_id.get(spec_id)
     if not doc:
         return None
-    bit = bit_of(doc)
+    lc = lifecycle_summary(doc)
+    bit = lc["bit"]
     fields = slice_fields(doc, kernel.spec_root)
     live_slice = fields if bit == "live" else None
     declared = fields if bit == "inferred" else None
@@ -337,6 +470,12 @@ def retrieve(kernel: Kernel, spec_id: str) -> dict[str, Any] | None:
     payload: dict[str, Any] = {
         "id": spec_id,
         "bit": bit,
+        "acceptance": lc["acceptance"],
+        "acceptance_explicit": lc["acceptance_explicit"],
+        "activation": lc["activation"],
+        "activation_explicit": lc["activation_explicit"],
+        "merged_dark": lc["merged_dark"],
+        "lifecycle": lc,
         "review_state": str(doc.meta.get("review_state") or ""),
         "status": str(doc.meta.get("status") or ""),
         "live": live_slice,
@@ -365,7 +504,7 @@ def retrieve(kernel: Kernel, spec_id: str) -> dict[str, Any] | None:
 
 def _change_touched_ids(change: Change) -> list[str]:
     touched = {item for item in change.promise_ids if looks_like_spec_id(item)}
-    for key in ("ADDED", "MODIFIED", "REMOVED"):
+    for key in ("ADDED", "MODIFIED", "REMOVED", "REPLACED", "RETIRED"):
         rows = change.data.get(key) or []
         if not isinstance(rows, list):
             continue
@@ -522,6 +661,7 @@ def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
             continue
         summary = " ".join(str(change.data.get("why") or "").split())
         decision_meta = _read_decision_meta(change)
+        evidence_meta = _read_evidence_summary(change)
         opened, opened_inferred = _change_opened_info(change)
         rows.append(
             {
@@ -563,6 +703,12 @@ def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
                 "decision_superseded_by": decision_meta.get("superseded_by") or "",
                 "decision_warnings": decision_meta.get("warnings") or [],
                 "evidence_ref": _change_ref(change, "success.yaml"),
+                "evidence_manifest_ref": _change_ref(change, "evidence.json"),
+                "evidence_bit": evidence_meta.get("bit") or "",
+                "evidence_acceptance": evidence_meta.get("acceptance") or "",
+                "evidence_activation": evidence_meta.get("activation") or "",
+                "evidence_merged_dark": bool(evidence_meta.get("merged_dark")),
+                "evidence_sources": list(evidence_meta.get("sources") or []),
                 "proposal_ref": _change_ref(change, "proposal.yaml"),
                 "delta_ref": _change_ref(change, "delta.yaml"),
             }
@@ -574,7 +720,10 @@ def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
         ),
         reverse=True,
     )
-    return {"spec_id": wanted, "rows": rows}
+    result: dict[str, Any] = {"spec_id": wanted, "rows": rows}
+    if wanted and wanted in kernel.by_id:
+        result["spec_lifecycle"] = lifecycle_summary(kernel.by_id[wanted])
+    return result
 
 
 def history_for_spec(kernel: Kernel, spec_id: str) -> list[dict[str, Any]]:
@@ -774,6 +923,8 @@ def success_criteria(change: Change) -> list[dict[str, Any]]:
         if not criterion_id:
             continue
         checks = _as_clean_list(row.get("checks"))
+        raw_tt = row.get("test_type")
+        raw_em = row.get("execution_mode")
         item: dict[str, Any] = {
             "id": criterion_id,
             "promise": str(row.get("promise") or "").strip(),
@@ -782,6 +933,8 @@ def success_criteria(change: Change) -> list[dict[str, Any]]:
             "methods": _as_clean_list(row.get("methods")),
             "expected": str(row.get("expected") or "").strip(),
             "exemption": str(row.get("exemption") or "").strip(),
+            "test_type": raw_tt.strip() if isinstance(raw_tt, str) else "",
+            "execution_mode": raw_em.strip() if isinstance(raw_em, str) else "",
         }
         out.append(item)
     return out
@@ -799,18 +952,34 @@ def success_sensors(change: Change) -> list[dict[str, Any]]:
         must = str(row.get("must") or "").strip()
         if not must:
             continue
+        method = str(row.get("method") or "").strip()
+        raw_tt = row.get("test_type")
+        raw_em = row.get("execution_mode")
+        test_type = raw_tt.strip() if isinstance(raw_tt, str) else ""
+        execution_mode = raw_em.strip() if isinstance(raw_em, str) else ""
+        ev_label = evidence_label(row)
+        bound = ev_label != "none"
+        is_manual = (
+            method.lower().startswith("manual")
+            or test_type.lower() == "manual"
+            or execution_mode.lower() == "manual"
+        )
         item: dict[str, Any] = {
             "must": must,
             "promise": str(row.get("promise") or "").strip(),
-            "evidence": evidence_label(row),
+            "evidence": ev_label,
             "criteria": _as_clean_list(row.get("criteria")),
-            "method": str(row.get("method") or "").strip(),
+            "method": method,
             "expected": str(row.get("expected") or "").strip(),
             "actual": str(row.get("actual") or "").strip(),
             "evidence_ref": str(row.get("evidence_ref") or "").strip(),
             "revision": str(row.get("revision") or "").strip(),
             "performed_by": str(row.get("performed_by") or "").strip(),
             "limitations": _as_clean_list(row.get("limitations")),
+            "test_type": test_type,
+            "execution_mode": execution_mode,
+            "bound": bound,
+            "sensor_type": "manual" if is_manual else "automated",
         }
         sensor_id = str(row.get("id") or "").strip()
         if sensor_id:
@@ -1379,6 +1548,8 @@ def check_sync(
     changed_ids: list[str],
     change_slug: str | None = None,
     changed_files: list[str] | None = None,
+    *,
+    repo: Path | None = None,
 ) -> dict[str, Any]:
     changed_ids = sorted({cid for cid in changed_ids if cid})
     scoped: Change | None = None
@@ -1495,6 +1666,37 @@ def check_sync(
     else:
         sensors = "declared"
 
+    repo_root = (repo or kernel.spec_root.parent).resolve()
+    stale_evidence: list[dict[str, Any]] = []
+    seen_stale_changes: set[str] = set()
+    stale_candidates = list(contributors)
+    if scoped is not None and all(c.path != scoped.path for c in stale_candidates):
+        stale_candidates.append(scoped)
+    for change in stale_candidates:
+        slug_name = change.path.name
+        if slug_name in seen_stale_changes:
+            continue
+        seen_stale_changes.add(slug_name)
+        staleness = check_evidence_staleness(kernel, change, repo=repo_root)
+        if staleness.get("exists") and staleness.get("stale"):
+            stale_evidence.append(
+                {
+                    "change": slug_name,
+                    "latest_run_id": str(staleness.get("latest_run_id") or ""),
+                    "stale_reasons": list(staleness.get("stale_reasons") or []),
+                    "recorded_spec_revision": str(staleness.get("recorded_spec_revision") or ""),
+                    "current_spec_revision": str(staleness.get("current_spec_revision") or ""),
+                    "recorded_commit_sha": str(staleness.get("recorded_commit_sha") or ""),
+                    "current_commit_sha": str(staleness.get("current_commit_sha") or ""),
+                }
+            )
+
+    lifecycle: dict[str, dict[str, Any]] = {}
+    for cid in changed_ids:
+        doc = kernel.by_id.get(cid)
+        if doc is not None:
+            lifecycle[cid] = lifecycle_summary(doc)
+
     return {
         "changed_ids": changed_ids,
         "change": change_slug or "",
@@ -1515,6 +1717,8 @@ def check_sync(
         "sensors": sensors,
         "sensor_rows": sensor_rows,
         "missing_sensor_changes": missing_slugs,
+        "stale_evidence": stale_evidence,
+        "lifecycle": lifecycle,
         "behavior": "unverified",
         "decision_required": decision,
     }
@@ -1605,7 +1809,7 @@ def _sensor_breakdown_for_open_changes(kernel: Kernel) -> dict[str, int]:
     return counts
 
 
-def list_gaps(kernel: Kernel) -> dict[str, Any]:
+def list_gaps(kernel: Kernel, *, repo: Path | None = None) -> dict[str, Any]:
     """Kernel-generic gap queue (Q108). Advisory only (Q109)."""
     phase1_no_join = sorted(
         doc.spec_id
@@ -1622,8 +1826,36 @@ def list_gaps(kernel: Kernel) -> dict[str, Any]:
     inferred_unpromoted = sorted(
         doc.spec_id for doc in kernel.docs if bit_of(doc) == "inferred"
     )
+    pending_acceptance = sorted(
+        doc.spec_id
+        for doc in kernel.docs
+        if acceptance_of(doc) in {"pending", "rejected", "deferred"}
+    )
+    inactive_live = sorted(
+        doc.spec_id
+        for doc in kernel.docs
+        if bit_of(doc) == "live" and activation_of(doc) in {"off", "pilot"}
+    )
+    repo_root = (repo or kernel.spec_root.parent).resolve()
+    stale_evidence: list[dict[str, Any]] = []
+    for change in sorted(kernel.changes, key=lambda c: c.path.name):
+        if not change.open:
+            continue
+        staleness = check_evidence_staleness(kernel, change, repo=repo_root)
+        if staleness.get("exists") and staleness.get("stale"):
+            stale_evidence.append(
+                {
+                    "change": change.path.name,
+                    "latest_run_id": str(staleness.get("latest_run_id") or ""),
+                    "stale_reasons": list(staleness.get("stale_reasons") or []),
+                    "recorded_spec_revision": str(staleness.get("recorded_spec_revision") or ""),
+                    "current_spec_revision": str(staleness.get("current_spec_revision") or ""),
+                    "recorded_commit_sha": str(staleness.get("recorded_commit_sha") or ""),
+                    "current_commit_sha": str(staleness.get("current_commit_sha") or ""),
+                }
+            )
     sensor_breakdown = _sensor_breakdown_for_open_changes(kernel)
-    return {
+    payload: dict[str, Any] = {
         "phase1_no_join": phase1_no_join,
         "open_changes": open_changes,
         "replaced": replaced,
@@ -1632,6 +1864,13 @@ def list_gaps(kernel: Kernel) -> dict[str, Any]:
         "sensor_breakdown": sensor_breakdown,
         "advisory": True,
     }
+    if pending_acceptance:
+        payload["pending_acceptance"] = pending_acceptance
+    if inactive_live:
+        payload["inactive_live"] = inactive_live
+    if stale_evidence:
+        payload["stale_evidence"] = stale_evidence
+    return payload
 
 
 def format_list_gaps(payload: dict[str, Any]) -> str:
@@ -1649,6 +1888,23 @@ def format_list_gaps(payload: dict[str, Any]) -> str:
             lines.append("  (none)")
         for item in values:
             lines.append(f"  - {item}")
+    for key in ("pending_acceptance", "inactive_live"):
+        values = payload.get(key) or []
+        if values:
+            lines.append(f"{key}:")
+            for item in values:
+                lines.append(f"  - {item}")
+    stale_rows = payload.get("stale_evidence") or []
+    if stale_rows:
+        lines.append("stale_evidence:")
+        for row in stale_rows:
+            if isinstance(row, dict):
+                reasons = ", ".join(row.get("stale_reasons") or ["stale"])
+                run_id = str(row.get("latest_run_id") or "").strip()
+                suffix = f" [run={run_id}]" if run_id else ""
+                lines.append(f"  - {row.get('change') or ''}: {reasons}{suffix}")
+            else:
+                lines.append(f"  - {row}")
     breakdown = payload.get("sensor_breakdown") or {}
     lines.append("sensor_breakdown:")
     for key in ("bound", "manual", "unexecuted", "failed"):
@@ -1661,6 +1917,13 @@ def format_history(payload: dict[str, Any]) -> str:
     lines = ["history"]
     if payload.get("spec_id"):
         lines.append(f"spec_id: {payload['spec_id']}")
+    spec_lc = payload.get("spec_lifecycle")
+    if isinstance(spec_lc, dict) and spec_lc:
+        lines.append(f"bit: {spec_lc.get('bit') or ''}")
+        lines.append(f"acceptance: {spec_lc.get('acceptance') or 'accepted'}")
+        lines.append(f"activation: {spec_lc.get('activation') or 'on'}")
+        if spec_lc.get("merged_dark"):
+            lines.append("merged_dark: true")
     lines.append("changes:")
     rows = payload.get("rows") or []
     if not rows:
@@ -1687,10 +1950,19 @@ def format_history(payload: dict[str, Any]) -> str:
             lines.append(f"    {key}:")
             for item in values:
                 lines.append(f"      - {item}")
-        for key in ("proposal_ref", "delta_ref", "decision_ref", "evidence_ref"):
+        for key in ("proposal_ref", "delta_ref", "decision_ref", "evidence_ref", "evidence_manifest_ref"):
             value = str(row.get(key) or "").strip()
             if value:
                 lines.append(f"    {key}: {value}")
+        for key in ("evidence_bit", "evidence_acceptance", "evidence_activation"):
+            value = str(row.get(key) or "").strip()
+            if value:
+                lines.append(f"    {key}: {value}")
+        if row.get("evidence_merged_dark"):
+            lines.append("    evidence_merged_dark: true")
+        ev_sources = row.get("evidence_sources") or []
+        if ev_sources:
+            lines.append(f"    evidence_sources: {', '.join(ev_sources)}")
         decision_status = str(row.get("decision_status") or "").strip()
         if decision_status:
             lines.append(f"    decision_status: {decision_status}")
@@ -1882,6 +2154,37 @@ def _replace_meta_scalar(text: str, key: str, new_value: str) -> str | None:
     return None
 
 
+def _set_meta_scalar(text: str, key: str, new_value: str) -> str:
+    """Replace or insert one scalar inside the top-level meta block."""
+    replaced = _replace_meta_scalar(text, key, new_value)
+    if replaced is not None:
+        return replaced
+    lines = text.splitlines(keepends=True)
+    in_meta = False
+    insert_at = len(lines)
+    indent: str | None = None
+    for index, line in enumerate(lines):
+        body = line.rstrip("\r\n")
+        if body.startswith("meta:"):
+            in_meta = True
+            insert_at = index + 1
+            continue
+        if in_meta:
+            if body and not body[0].isspace() and not body.startswith("#"):
+                break
+            if body.strip() and not body.lstrip().startswith("#"):
+                leading = len(body) - len(body.lstrip(" \t"))
+                if leading > 0 and (indent is None or leading < len(indent)):
+                    indent = body[:leading]
+                insert_at = index + 1
+    indent_str = indent if indent is not None else "  "
+    row = f"{indent_str}{key}: {_yaml_double(new_value)}\n"
+    if insert_at > 0 and not lines[insert_at - 1].endswith("\n"):
+        row = "\n" + row
+    lines.insert(insert_at, row)
+    return "".join(lines)
+
+
 def _changelog_item(today: str, slug: str, summary: str) -> str:
     return (
         f"  - date: {_yaml_double(today)}\n"
@@ -1933,6 +2236,66 @@ def _append_responsibility(text: str, summary: str) -> str:
     return text
 
 
+def _normalize_clause(value: str) -> str:
+    return " ".join(value.split()).strip().lower()
+
+
+def _replace_responsibility(text: str, match_text: str, replacement: str) -> tuple[str, bool]:
+    """Replace one matching item inside top-level responsibilities: in-place."""
+    norm_match = _normalize_clause(match_text)
+    if not norm_match:
+        return text, False
+    lines = text.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        if line.strip() != "responsibilities:":
+            continue
+        cursor = index + 1
+        while cursor < len(lines):
+            raw = lines[cursor]
+            stripped = raw.strip()
+            if stripped == "" or raw.lstrip().startswith("#"):
+                cursor += 1
+                continue
+            if not raw.startswith((" ", "\t")):
+                break
+            item_match = re.match(r"^(?P<indent>[ \t]+)-[ \t]+(?P<rest>.*)$", raw.rstrip("\r\n"))
+            if not item_match:
+                cursor += 1
+                continue
+            indent = item_match.group("indent")
+            item_indent_len = len(indent)
+            end_cursor = cursor + 1
+            cont_lines = [item_match.group("rest")]
+            while end_cursor < len(lines):
+                nxt = lines[end_cursor]
+                nxt_stripped = nxt.strip()
+                if nxt_stripped == "":
+                    break
+                if not nxt.startswith((" ", "\t")):
+                    break
+                nxt_leading = len(nxt) - len(nxt.lstrip(" \t"))
+                if nxt_leading <= item_indent_len and nxt.lstrip().startswith("-"):
+                    break
+                if nxt_leading <= item_indent_len:
+                    break
+                cont_lines.append(nxt_stripped)
+                end_cursor += 1
+            raw_scalar = " ".join(cont_lines).strip()
+            try:
+                parsed = yaml.safe_load(raw_scalar)
+                item_val = str(parsed) if isinstance(parsed, str) else raw_scalar
+            except yaml.YAMLError:
+                item_val = raw_scalar
+            norm_item = _normalize_clause(item_val)
+            if norm_item == norm_match or norm_match in norm_item:
+                new_line = f"{indent}- {_yaml_double(replacement)}\n"
+                lines[cursor:end_cursor] = [new_line]
+                return "".join(lines), True
+            cursor = end_cursor
+        return text, False
+    return text, False
+
+
 def _mark_promoted(text: str) -> str:
     if re.search(r"(?m)^status:", text):
         return re.sub(r'(?m)^status:.*$', 'status: "promoted"', text, count=1)
@@ -1971,15 +2334,65 @@ def _changelog_has(loaded: dict[str, Any], slug: str, summary: str) -> bool:
     )
 
 
+def _iter_delta_ops(change: Change) -> list[dict[str, Any]]:
+    """Normalize MODIFIED, REPLACED, and RETIRED delta entries into uniform op dicts."""
+    ops: list[dict[str, Any]] = []
+    for row in _delta_rows(change, "MODIFIED"):
+        op = str(row.get("op") or "modify").strip().lower()
+        ops.append({"op": op, "row": row})
+    for row in _delta_rows(change, "REPLACED"):
+        ops.append({"op": "replace", "row": row})
+    raw_retired = change.data.get("RETIRED") or []
+    if isinstance(raw_retired, list):
+        for item in raw_retired:
+            if isinstance(item, dict):
+                ops.append({"op": "retire", "row": item})
+            elif isinstance(item, str) and item.strip():
+                ops.append({"op": "retire", "row": {"id": item.strip()}})
+    return ops
+
+
 def _plan_modified(
     kernel: Kernel, change: Change, slug: str, today: str
 ) -> tuple[list[str], list[tuple[Path, str]]]:
     """Planned live-file edits. Does not write. Leaves unrelated lines alone."""
     problems: list[str] = []
-    pending: list[tuple[Path, str]] = []
-    for row in _delta_rows(change, "MODIFIED"):
+    working: dict[Path, str] = {}
+    bumped_paths: dict[Path, str] = {}
+    order: list[Path] = []
+
+    def _get_text(path: Path) -> str:
+        if path in working:
+            return working[path]
+        return path.read_text(encoding="utf-8")
+
+    def _set_text(path: Path, text: str) -> None:
+        if path not in working:
+            order.append(path)
+        working[path] = text
+
+    def _ensure_bumped(path: Path, text: str, target_id: str) -> tuple[str | None, str | None]:
+        if path in bumped_paths:
+            return text, bumped_paths[path]
+        current = _meta_scalar(text, "version")
+        if current is None:
+            problems.append(f"missing meta.version: {target_id}")
+            return None, None
+        new_ver = _bump_patch(current)
+        bumped = _replace_meta_scalar(text, "version", new_ver)
+        if bumped is None:
+            problems.append(f"missing meta.version: {target_id}")
+            return None, None
+        stamped = _replace_meta_scalar(bumped, "last_updated", today)
+        if stamped is not None:
+            bumped = stamped
+        bumped_paths[path] = new_ver
+        return bumped, new_ver
+
+    for entry in _iter_delta_ops(change):
+        op = entry["op"]
+        row = entry["row"]
         spec_id = str(row.get("id") or "").strip()
-        summary = str(row.get("summary") or "").strip()
         if not spec_id:
             continue
         target_id = _rename_target(change, spec_id)
@@ -1987,11 +2400,82 @@ def _plan_modified(
         if doc is None:
             problems.append(f"not found: {target_id}")
             continue
-        text = doc.path.read_text(encoding="utf-8")
+        text = _get_text(doc.path)
         loaded = yaml.safe_load(text)
         if not isinstance(loaded, dict):
             problems.append(f"not a mapping: {target_id}")
             continue
+
+        if op == "replace":
+            match_text = str(row.get("match") or row.get("old") or row.get("target") or "").strip()
+            new_text = str(row.get("summary") or row.get("new") or row.get("with") or "").strip()
+            if not match_text:
+                problems.append(f"replace missing match clause: {target_id}")
+                continue
+            if not new_text:
+                problems.append(f"replace missing replacement summary: {target_id}")
+                continue
+            expected = _promoted_summary(new_text)
+            need_changelog = not _changelog_has(loaded, slug, expected)
+            updated, replaced_ok = _replace_responsibility(text, match_text, new_text)
+            if not replaced_ok:
+                resp = loaded.get("responsibilities")
+                already_present = isinstance(resp, list) and new_text in resp
+                if not already_present:
+                    problems.append(f"replace target not found on {target_id}: {match_text}")
+                    continue
+                if not need_changelog:
+                    continue
+                updated = text
+            text = updated
+            if need_changelog:
+                bumped, _ = _ensure_bumped(doc.path, text, target_id)
+                if bumped is None:
+                    continue
+                text = _prepend_changelog(bumped, today, slug, expected)
+            _set_text(doc.path, text)
+            continue
+
+        if op == "retire":
+            successor = str(row.get("successor") or row.get("replaced_by") or "").strip()
+            summary = str(row.get("summary") or "").strip()
+            if successor and successor not in kernel.by_id:
+                problems.append(f"retire successor not found: {successor}")
+                continue
+            default_summary = (
+                f"Retired in favor of {successor}" if successor else f"Retired {target_id}"
+            )
+            expected = _promoted_summary(summary or default_summary)
+            need_changelog = not _changelog_has(loaded, slug, expected)
+            cur_status = str(dig(loaded, "meta", "status") or "").strip().lower()
+            cur_replaced_by = str(dig(loaded, "meta", "replaced_by") or "").strip()
+            desired_status = "deprecated" if successor else "archived"
+            need_status = cur_status != desired_status or (
+                bool(successor) and cur_replaced_by != successor
+            )
+            if not need_changelog and not need_status:
+                continue
+            bumped, new_ver = _ensure_bumped(doc.path, text, target_id)
+            if bumped is None or new_ver is None:
+                continue
+            text = bumped
+            if need_changelog:
+                text = _prepend_changelog(text, today, slug, expected)
+            if successor:
+                text = _set_meta_scalar(text, "status", "deprecated")
+                text = _set_meta_scalar(text, "deprecated_in", new_ver)
+                text = _set_meta_scalar(text, "replaced_by", successor)
+            else:
+                text = _set_meta_scalar(text, "status", "archived")
+            _set_text(doc.path, text)
+            continue
+
+        if op not in {"modify", "replace", "retire"}:
+            problems.append(f"invalid delta op '{op}' on {target_id}")
+            continue
+
+        # Default op == "modify"
+        summary = str(row.get("summary") or "").strip()
         expected = _promoted_summary(summary)
         need_changelog = not _changelog_has(loaded, slug, expected)
         resp = loaded.get("responsibilities")
@@ -1999,22 +2483,23 @@ def _plan_modified(
         if not need_changelog and not need_resp:
             continue
         if need_changelog:
-            current = _meta_scalar(text, "version")
-            if current is None:
-                problems.append(f"missing meta.version: {target_id}")
-                continue
-            bumped = _replace_meta_scalar(text, "version", _bump_patch(current))
+            bumped, _ = _ensure_bumped(doc.path, text, target_id)
             if bumped is None:
-                problems.append(f"missing meta.version: {target_id}")
                 continue
-            text = bumped
-            stamped = _replace_meta_scalar(text, "last_updated", today)
-            if stamped is not None:
-                text = stamped
-            text = _prepend_changelog(text, today, slug, expected)
+            text = _prepend_changelog(bumped, today, slug, expected)
         if need_resp:
             text = _append_responsibility(text, summary)
-        pending.append((doc.path, text))
+        _set_text(doc.path, text)
+
+    pending = [(path, working[path]) for path in order]
+    for path, planned_text in pending:
+        try:
+            parsed = yaml.safe_load(planned_text)
+        except yaml.YAMLError as exc:
+            problems.append(f"planned YAML invalid for {path.name}: {exc}")
+            continue
+        if not isinstance(parsed, dict):
+            problems.append(f"planned YAML not a mapping for {path.name}")
     return problems, pending
 
 
@@ -2041,9 +2526,10 @@ def _promote_preflight(kernel: Kernel, change: Change) -> list[str]:
 def packet_inconsistencies(kernel: Kernel, change: Change, slug: str) -> list[str]:
     """Archive exists, but the live graph does not match that packet."""
     problems = _promote_preflight(kernel, change)
-    for row in _delta_rows(change, "MODIFIED"):
+    for entry in _iter_delta_ops(change):
+        op = entry["op"]
+        row = entry["row"]
         spec_id = str(row.get("id") or "").strip()
-        summary = str(row.get("summary") or "").strip()
         if not spec_id:
             continue
         target_id = _rename_target(change, spec_id)
@@ -2055,6 +2541,31 @@ def packet_inconsistencies(kernel: Kernel, change: Change, slug: str) -> list[st
         if not isinstance(loaded, dict):
             problems.append(f"not a mapping: {target_id}")
             continue
+        if op == "replace":
+            match_text = str(row.get("match") or row.get("old") or row.get("target") or "").strip()
+            new_text = str(row.get("summary") or row.get("new") or row.get("with") or "").strip()
+            expected = _promoted_summary(new_text)
+            if not _changelog_has(loaded, slug, expected):
+                problems.append(f"live spec missing promoted summary: {target_id}")
+            resp = loaded.get("responsibilities")
+            if new_text and isinstance(resp, list) and new_text not in resp:
+                problems.append(f"live responsibilities missing replacement: {target_id}")
+            if (
+                match_text
+                and match_text != new_text
+                and isinstance(resp, list)
+                and any(_normalize_clause(str(item)) == _normalize_clause(match_text) for item in resp)
+            ):
+                problems.append(f"live responsibilities still contain replaced clause: {target_id}")
+            continue
+        if op == "retire":
+            successor = str(row.get("successor") or row.get("replaced_by") or "").strip()
+            if bit_of(doc) != "replaced":
+                problems.append(f"retired spec is not replaced: {target_id}")
+            if successor and str(dig(loaded, "meta", "replaced_by") or "").strip() != successor:
+                problems.append(f"retired spec missing replaced_by {successor}: {target_id}")
+            continue
+        summary = str(row.get("summary") or "").strip()
         expected = _promoted_summary(summary)
         if not _changelog_has(loaded, slug, expected):
             problems.append(f"live spec missing promoted summary: {target_id}")
@@ -2062,6 +2573,158 @@ def packet_inconsistencies(kernel: Kernel, change: Change, slug: str) -> list[st
         if summary and isinstance(resp, list) and summary not in resp:
             problems.append(f"live responsibilities missing summary: {target_id}")
     return problems
+
+
+def merge_governance_policy(change: Change) -> dict[str, Any]:
+    """Inspect proposal.yaml merge governance policy (promote | deferred | no_spec_impact)."""
+    data = change.data if isinstance(change.data, dict) else {}
+    raw_policy = str(data.get("merge_policy") or "").strip().lower()
+    if not raw_policy and isinstance(data.get("governance"), dict):
+        raw_policy = str(data["governance"].get("policy") or "").strip().lower()
+    if not raw_policy and change.kind.strip().lower() == "no_spec_impact":
+        raw_policy = "no_spec_impact"
+    if (
+        not raw_policy
+        and change.status.strip().lower() == "deferred"
+        and isinstance(data.get("deferred"), dict)
+    ):
+        raw_policy = "deferred"
+    if raw_policy == "deferred":
+        deferred = data.get("deferred") if isinstance(data.get("deferred"), dict) else {}
+        reason = str(deferred.get("reason") or data.get("reason") or "").strip()
+        owner = str(deferred.get("owner") or data.get("owner") or "").strip()
+        due = str(deferred.get("due") or data.get("due") or "").strip()
+        trigger = str(deferred.get("trigger") or data.get("trigger") or "").strip()
+        missing: list[str] = []
+        if not reason:
+            missing.append("reason")
+        if not owner:
+            missing.append("owner")
+        if not (due or trigger):
+            missing.append("due_or_trigger")
+        return {
+            "policy": "deferred",
+            "valid": not missing,
+            "reason": reason,
+            "owner": owner,
+            "due": due,
+            "trigger": trigger,
+            "missing": missing,
+        }
+    if raw_policy == "no_spec_impact":
+        nsi = data.get("no_spec_impact") if isinstance(data.get("no_spec_impact"), dict) else {}
+        reason = str(nsi.get("reason") or data.get("reason") or data.get("why") or "").strip()
+        missing = [] if reason else ["reason"]
+        return {
+            "policy": "no_spec_impact",
+            "valid": not missing,
+            "reason": reason,
+            "owner": "",
+            "due": "",
+            "trigger": "",
+            "missing": missing,
+        }
+    return {
+        "policy": raw_policy or "promote",
+        "valid": True,
+        "reason": "",
+        "owner": "",
+        "due": "",
+        "trigger": "",
+        "missing": [],
+    }
+
+
+def _change_touched_targets(change: Change) -> dict[str, set[str]]:
+    """Map each spec_id touched by a change packet to normalized clause/summary hints."""
+    touched: dict[str, set[str]] = {}
+
+    def _add(spec_id: str, clause: str = "") -> None:
+        sid = spec_id.strip()
+        if not sid:
+            return
+        bucket = touched.setdefault(sid, set())
+        if clause.strip():
+            bucket.add(_normalize_clause(clause))
+
+    for pid in change.promise_ids:
+        _add(pid)
+    for row in _delta_rows(change, "ADDED"):
+        _add(str(row.get("id") or ""))
+    for row in _delta_rows(change, "REMOVED"):
+        _add(str(row.get("id") or row.get("from") or ""))
+    for row in _delta_rows(change, "RENAMED"):
+        _add(str(row.get("from") or ""))
+        _add(str(row.get("to") or ""))
+    for entry in _iter_delta_ops(change):
+        row = entry["row"]
+        sid = str(row.get("id") or "").strip()
+        if not sid:
+            continue
+        _add(sid)
+        for key in ("match", "old", "target", "summary", "new", "with"):
+            val = str(row.get(key) or "").strip()
+            if val:
+                _add(sid, val)
+    return touched
+
+
+def _detect_promote_conflicts(
+    kernel: Kernel, change: Change, name: str
+) -> list[dict[str, Any]]:
+    """Detect semantic overlap with any other open change touching the same spec/responsibility."""
+    mine = _change_touched_targets(change)
+    conflicts: list[dict[str, Any]] = []
+    for other in kernel.changes:
+        if not other.open or other.path.name == name:
+            continue
+        theirs = _change_touched_targets(other)
+        for spec_id in sorted(set(mine) & set(theirs)):
+            clause_overlap = sorted(mine[spec_id] & theirs[spec_id])
+            if clause_overlap:
+                reason = (
+                    f"open change '{other.path.name}' also targets '{spec_id}' "
+                    f"(overlapping responsibility/clause)"
+                )
+            else:
+                reason = f"open change '{other.path.name}' also touches '{spec_id}'"
+            conflicts.append(
+                {
+                    "other_change": other.path.name,
+                    "spec_id": spec_id,
+                    "reason": reason,
+                }
+            )
+    return conflicts
+
+
+def _build_unified_diffs(
+    spec_root: Path,
+    pending: list[tuple[Path, str]],
+    proposal_path: Path | None = None,
+    proposal_text: str = "",
+) -> list[dict[str, str]]:
+    base_dir = spec_root.parent
+    items = list(pending)
+    if proposal_path is not None and proposal_text:
+        items.append((proposal_path, proposal_text))
+    diffs: list[dict[str, str]] = []
+    for path, new_text in items:
+        old_text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        try:
+            rel = str(path.relative_to(base_dir))
+        except ValueError:
+            rel = str(path)
+        diff_lines = list(
+            difflib.unified_diff(
+                old_text.splitlines(keepends=True),
+                new_text.splitlines(keepends=True),
+                fromfile=f"a/{rel}",
+                tofile=f"b/{rel}",
+            )
+        )
+        diffs.append({"path": rel, "diff": "".join(diff_lines)})
+    return diffs
 
 
 def _validate_problems(spec_root: Path) -> list[str]:
@@ -2074,8 +2737,14 @@ def promote_change(
     slug: str,
     *,
     today: str | None = None,
+    dry_run: bool = False,
+    repo: Path | None = None,
+    record: bool = False,
 ) -> dict[str, Any]:
     """Apply an OPEN change into live YAML, archive it, and validate.
+
+    With dry_run=True, preview exact live-YAML diffs, check cross-change overlap
+    and evidence.json staleness, and write zero files.
 
     MIXED, PARTIAL, and MISSING write nothing. PROMOTED is a no-op only when
     the live specs still match the archived packet and validation passes.
@@ -2083,33 +2752,117 @@ def promote_change(
     name = (slug or "").strip()
     state, change = resolve_change(kernel, name)
     if state == CHANGE_MISSING or not name:
-        return {"ok": False, "state": CHANGE_MISSING, "slug": name, "problems": [f"unknown change: {name}"]}
+        return {
+            "ok": False,
+            "state": CHANGE_MISSING,
+            "slug": name,
+            "dry_run": dry_run,
+            "diffs": [],
+            "conflicts": [],
+            "stale_evidence": {"exists": False, "stale": False, "stale_reasons": []},
+            "problems": [f"unknown change: {name}"],
+        }
     if state == CHANGE_MIXED:
-        return {"ok": False, "state": CHANGE_MIXED, "slug": name, "problems": [f"mixed change: {name}"]}
+        return {
+            "ok": False,
+            "state": CHANGE_MIXED,
+            "slug": name,
+            "dry_run": dry_run,
+            "diffs": [],
+            "conflicts": [],
+            "stale_evidence": {"exists": False, "stale": False, "stale_reasons": []},
+            "problems": [f"mixed change: {name}"],
+        }
     if state == CHANGE_PROMOTED:
         assert change is not None
         problems = packet_inconsistencies(kernel, change, name)
         if problems:
-            return {"ok": False, "state": CHANGE_PARTIAL, "slug": name, "problems": problems}
+            return {
+                "ok": False,
+                "state": CHANGE_PARTIAL,
+                "slug": name,
+                "dry_run": dry_run,
+                "diffs": [],
+                "conflicts": [],
+                "stale_evidence": {"exists": False, "stale": False, "stale_reasons": []},
+                "problems": problems,
+            }
         problems = _validate_problems(kernel.spec_root)
         if problems:
-            return {"ok": False, "state": CHANGE_PROMOTED, "slug": name, "problems": problems}
-        return {"ok": True, "state": CHANGE_PROMOTED, "slug": name, "noop": True, "problems": []}
+            return {
+                "ok": False,
+                "state": CHANGE_PROMOTED,
+                "slug": name,
+                "dry_run": dry_run,
+                "diffs": [],
+                "conflicts": [],
+                "stale_evidence": {"exists": False, "stale": False, "stale_reasons": []},
+                "problems": problems,
+            }
+        return {
+            "ok": True,
+            "state": CHANGE_PROMOTED,
+            "slug": name,
+            "noop": True,
+            "dry_run": dry_run,
+            "diffs": [],
+            "conflicts": [],
+            "stale_evidence": {"exists": False, "stale": False, "stale_reasons": []},
+            "problems": [],
+        }
     assert change is not None
     dest = kernel.spec_root / "changes" / "_archive" / name
     if dest.exists():
-        return {"ok": False, "state": CHANGE_MIXED, "slug": name, "problems": [f"mixed change: {name}"]}
+        return {
+            "ok": False,
+            "state": CHANGE_MIXED,
+            "slug": name,
+            "dry_run": dry_run,
+            "diffs": [],
+            "conflicts": [],
+            "stale_evidence": {"exists": False, "stale": False, "stale_reasons": []},
+            "problems": [f"mixed change: {name}"],
+        }
     problems = _promote_preflight(kernel, change)
-    if problems:
-        return {"ok": False, "state": CHANGE_OPEN, "slug": name, "problems": problems}
     stamp = today or date.today().isoformat()
-    problems, pending = _plan_modified(kernel, change, name, stamp)
-    if problems:
-        return {"ok": False, "state": CHANGE_OPEN, "slug": name, "problems": problems}
+    plan_problems, pending = _plan_modified(kernel, change, name, stamp)
+    problems.extend(plan_problems)
+    conflicts = _detect_promote_conflicts(kernel, change, name)
+    repo_root = (repo or kernel.spec_root.parent).resolve()
+    staleness = check_evidence_staleness(kernel, change, repo=repo_root)
+    if staleness.get("exists") and staleness.get("stale"):
+        reasons = ", ".join(staleness.get("stale_reasons") or ["stale"])
+        problems.append(f"stale evidence.json: {reasons}")
     proposal = change.path / "proposal.yaml"
     proposal_text = ""
     if proposal.is_file():
         proposal_text = _mark_promoted(proposal.read_text(encoding="utf-8"))
+    pre_lifecycle = _change_lifecycle_snapshot(kernel, change)
+    if dry_run:
+        diffs = _build_unified_diffs(kernel.spec_root, pending, proposal, proposal_text)
+        return {
+            "ok": not problems and not conflicts,
+            "state": CHANGE_OPEN,
+            "slug": name,
+            "dry_run": True,
+            "diffs": diffs,
+            "conflicts": conflicts,
+            "stale_evidence": staleness,
+            "lifecycle": pre_lifecycle,
+            "problems": problems,
+        }
+    if problems or conflicts:
+        return {
+            "ok": False,
+            "state": CHANGE_OPEN,
+            "slug": name,
+            "dry_run": False,
+            "diffs": [],
+            "conflicts": conflicts,
+            "stale_evidence": staleness,
+            "lifecycle": pre_lifecycle,
+            "problems": problems,
+        }
     for path, text in pending:
         path.write_text(text, encoding="utf-8")
     if proposal_text:
@@ -2118,15 +2871,113 @@ def promote_change(
     archive_root.mkdir(parents=True, exist_ok=True)
     shutil.move(str(change.path), str(dest))
     problems = _validate_problems(kernel.spec_root)
+    reloaded = load_kernel(kernel.spec_root)
+    _, archived_change = resolve_change(reloaded, name)
+    post_change = archived_change or change
+    post_lifecycle = _change_lifecycle_snapshot(reloaded, post_change)
     if problems:
-        return {"ok": False, "state": CHANGE_PROMOTED, "slug": name, "noop": False, "problems": problems}
-    return {"ok": True, "state": CHANGE_PROMOTED, "slug": name, "noop": False, "problems": []}
+        return {
+            "ok": False,
+            "state": CHANGE_PROMOTED,
+            "slug": name,
+            "noop": False,
+            "dry_run": False,
+            "diffs": [],
+            "conflicts": [],
+            "stale_evidence": staleness,
+            "lifecycle": post_lifecycle,
+            "problems": problems,
+        }
+    evidence_manifest_path = ""
+    if record:
+        manifest_file = dest / "evidence.json"
+        existing: dict[str, Any] = {}
+        if manifest_file.is_file():
+            try:
+                loaded_ev = json.loads(manifest_file.read_text(encoding="utf-8"))
+                if isinstance(loaded_ev, dict):
+                    existing = loaded_ev
+            except (OSError, json.JSONDecodeError):
+                existing = {}
+        timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        sources = sorted(
+            {
+                *(str(s).strip() for s in (existing.get("sources_present") or []) if str(s).strip()),
+                "promote",
+            }
+        )
+        manifest_payload: dict[str, Any] = {
+            **existing,
+            "schema": "specplane-evidence/v1",
+            "change_id": name,
+            "promoted_at": stamp,
+            "timestamp": timestamp,
+            "spec_revision": _spec_revision_fingerprint(reloaded, post_change),
+            "commit_sha": _git_revision(repo_root),
+            "lifecycle": post_lifecycle,
+            "sources_present": sources,
+            "stale": False,
+            "stale_reasons": [],
+        }
+        try:
+            manifest_file.write_text(
+                json.dumps(manifest_payload, indent=2) + "\n", encoding="utf-8"
+            )
+            evidence_manifest_path = manifest_file.as_posix()
+        except OSError:
+            evidence_manifest_path = ""
+    return {
+        "ok": True,
+        "state": CHANGE_PROMOTED,
+        "slug": name,
+        "noop": False,
+        "dry_run": False,
+        "diffs": [],
+        "conflicts": [],
+        "stale_evidence": staleness,
+        "lifecycle": post_lifecycle,
+        "evidence_manifest_path": evidence_manifest_path,
+        "problems": [],
+    }
 
 
 def format_promote(payload: dict[str, Any]) -> str:
     lines = ["promote", f"state: {payload.get('state') or ''}", f"slug: {payload.get('slug') or ''}"]
+    if payload.get("dry_run"):
+        lines.append("dry_run: true")
     if payload.get("noop"):
         lines.append("noop: true")
+    lc = payload.get("lifecycle")
+    if isinstance(lc, dict) and lc:
+        lines.append(
+            f"lifecycle: bit={lc.get('bit') or 'live'}, "
+            f"acceptance={lc.get('acceptance') or 'accepted'}, "
+            f"activation={lc.get('activation') or 'on'}"
+        )
+        if lc.get("merged_dark"):
+            lines.append("merged_dark: true")
+    if payload.get("evidence_manifest_path"):
+        lines.append(f"evidence_manifest: {payload['evidence_manifest_path']}")
+    staleness = payload.get("stale_evidence") or {}
+    if isinstance(staleness, dict) and staleness.get("exists") and staleness.get("stale"):
+        reasons = ", ".join(staleness.get("stale_reasons") or ["stale"])
+        lines.append(f"stale_evidence: {reasons}")
+    conflicts = payload.get("conflicts") or []
+    if conflicts:
+        lines.append("conflicts:")
+        for item in conflicts:
+            lines.append(
+                f"  - {item.get('spec_id')}: {item.get('reason')} (other={item.get('other_change')})"
+            )
+    diffs = payload.get("diffs") or []
+    if diffs:
+        lines.append("diffs:")
+        for entry in diffs:
+            lines.append(f"  - path: {entry.get('path')}")
+            diff_text = str(entry.get("diff") or "").rstrip("\n")
+            if diff_text:
+                for diff_line in diff_text.splitlines():
+                    lines.append(f"    {diff_line}")
     problems = payload.get("problems") or []
     if problems:
         lines.append("problems:")
@@ -2206,6 +3057,14 @@ def _format_brief(lines: list[str], live: dict[str, Any], item: dict[str, Any]) 
 
 def format_retrieve(payload: dict[str, Any]) -> str:
     lines = [f"retrieve {payload['id']}", f"bit: {payload['bit']}"]
+    acceptance = str(payload.get("acceptance") or "accepted")
+    activation = str(payload.get("activation") or "on")
+    if payload.get("acceptance_explicit") or acceptance != "accepted":
+        lines.append(f"acceptance: {acceptance}")
+    if payload.get("activation_explicit") or activation != "on":
+        lines.append(f"activation: {activation}")
+    if payload.get("merged_dark"):
+        lines.append("merged_dark: true")
     review_state = str(payload.get("review_state") or "")
     if review_state:
         lines.append(f"review_state: {review_state}")
@@ -2711,6 +3570,38 @@ def format_check_sync(payload: dict[str, Any]) -> str:
     elif payload.get("missing_sensor_changes"):
         for slug in payload["missing_sensor_changes"]:
             lines.append(f"  - change: {slug}")
+    stale_rows = payload.get("stale_evidence") or []
+    if stale_rows:
+        lines.append("stale_evidence:")
+        for row in stale_rows:
+            reasons = ", ".join(row.get("stale_reasons") or ["stale"])
+            run_id = str(row.get("latest_run_id") or "").strip()
+            suffix = f" (run={run_id})" if run_id else ""
+            lines.append(f"  - {row.get('change') or ''}: {reasons}{suffix}")
+        lines.append("  advisory: committed evidence.json is stale; re-run specplane run --change <slug> --record")
+    lifecycle_map = payload.get("lifecycle") or {}
+    non_default_lc = {
+        cid: info
+        for cid, info in lifecycle_map.items()
+        if isinstance(info, dict)
+        and (
+            info.get("merged_dark")
+            or info.get("acceptance_explicit")
+            or info.get("activation_explicit")
+            or info.get("acceptance") != "accepted"
+            or info.get("activation") != "on"
+        )
+    }
+    if non_default_lc:
+        lines.append("lifecycle:")
+        for cid in sorted(non_default_lc):
+            info = non_default_lc[cid]
+            dark_tag = " [merged_dark]" if info.get("merged_dark") else ""
+            lines.append(
+                f"  - {cid}: bit={info.get('bit')}, "
+                f"acceptance={info.get('acceptance')}, "
+                f"activation={info.get('activation')}{dark_tag}"
+            )
     lines.append("behavior: unverified")
     if payload.get("decision_required"):
         lines.append("DECISION REQUIRED")
@@ -3120,6 +4011,16 @@ def check_evidence_staleness(
         reasons.append("spec_revision_changed")
     if (recorded_commit or current_commit) and recorded_commit != current_commit:
         reasons.append("commit_sha_changed")
+    local_spec_rev = str(stored.get("local_run_spec_revision") or "")
+    local_commit = str(stored.get("local_run_commit_sha") or "")
+    if local_spec_rev and local_spec_rev != current_spec_rev and "spec_revision_changed" not in reasons:
+        reasons.append("spec_revision_changed")
+    if (
+        (local_commit or (local_spec_rev and current_commit))
+        and local_commit != current_commit
+        and "commit_sha_changed" not in reasons
+    ):
+        reasons.append("commit_sha_changed")
     return {
         "exists": True,
         "stale": bool(reasons),
@@ -3305,6 +4206,7 @@ def run_sensors(
                 "sensor_id": "",
                 "criterion_id": "",
                 "criteria": [],
+                "source": "local_run",
                 "outcome": "infra_error",
                 "result": "error",
                 "error_kind": "infra_error",
@@ -3377,6 +4279,7 @@ def run_sensors(
                     "sensor_id": sensor_id,
                     "criterion_id": criteria_list[0] if criteria_list else "",
                     "criteria": criteria_list,
+                    "source": "local_run",
                     "outcome": outcome,
                     "result": result,
                     "error_kind": error_kind,
@@ -3388,16 +4291,19 @@ def run_sensors(
             )
 
     ok = _RESULT_RANK[worst] < _RESULT_RANK["fail"]
+    lifecycle = _change_lifecycle_snapshot(kernel, change)
 
     # Always write immutable local JSON run record to <repo>/.specplane/evidence/<slug>/<run_id>.json
     record_payload = {
         "schema": "specplane-run-record/v1",
+        "source": "local_run",
         "run_id": run_id,
         "timestamp": timestamp,
         "change_id": slug,
         "spec_revision": spec_revision,
         "commit_sha": revision,
         "ok": ok,
+        "lifecycle": lifecycle,
         "sensors": persisted_sensors,
     }
     evidence_record_path = ""
@@ -3413,20 +4319,63 @@ def run_sensors(
     # Optionally update committed summary manifest at specs/changes/<slug>/evidence.json
     evidence_manifest_path = ""
     if record:
-        manifest_payload = {
+        manifest_file = change.path / "evidence.json"
+        existing_manifest: dict[str, Any] = {}
+        if manifest_file.is_file():
+            try:
+                loaded_ev = json.loads(manifest_file.read_text(encoding="utf-8"))
+                if isinstance(loaded_ev, dict):
+                    existing_manifest = loaded_ev
+            except (OSError, json.JSONDecodeError):
+                existing_manifest = {}
+        sources_present = sorted(
+            {
+                *(
+                    str(s).strip()
+                    for s in (existing_manifest.get("sources_present") or [])
+                    if str(s).strip()
+                ),
+                "local_run",
+            }
+        )
+        manifest_lifecycle = dict(lifecycle)
+        existing_signoffs = existing_manifest.get("signoffs")
+        if isinstance(existing_signoffs, list) and existing_signoffs:
+            recorded_acc = str(
+                existing_manifest.get("acceptance")
+                or (
+                    existing_manifest["lifecycle"].get("acceptance")
+                    if isinstance(existing_manifest.get("lifecycle"), dict)
+                    else ""
+                )
+                or ""
+            ).strip()
+            if recorded_acc in ACCEPTANCE_VALUES:
+                manifest_lifecycle["acceptance"] = recorded_acc
+                manifest_lifecycle["merged_dark"] = manifest_lifecycle.get("bit") == "live" and (
+                    manifest_lifecycle.get("activation") == "off"
+                    or recorded_acc == "pending"
+                )
+        lifecycle = manifest_lifecycle
+        manifest_payload: dict[str, Any] = {
+            **existing_manifest,
             "schema": "specplane-evidence/v1",
+            "source": "local_run",
+            "sources_present": sources_present,
             "change_id": slug,
             "latest_run_id": run_id,
             "timestamp": timestamp,
             "spec_revision": spec_revision,
             "commit_sha": revision,
+            "local_run_spec_revision": spec_revision,
+            "local_run_commit_sha": revision,
             "ok": ok,
+            "lifecycle": manifest_lifecycle,
             "stale": False,
             "stale_reasons": [],
             "sensors": persisted_sensors,
         }
         try:
-            manifest_file = change.path / "evidence.json"
             manifest_file.write_text(
                 json.dumps(manifest_payload, indent=2) + "\n", encoding="utf-8"
             )
@@ -3441,6 +4390,7 @@ def run_sensors(
         "timestamp": timestamp,
         "spec_revision": spec_revision,
         "commit_sha": revision,
+        "lifecycle": lifecycle,
         "evidence_record_path": evidence_record_path,
         "evidence_manifest_path": evidence_manifest_path,
         "sensors": sensor_rows,
@@ -3584,3 +4534,1058 @@ def receipt_validate(error_count: int) -> str:
 
 def structural_validate(spec_root: Path):
     return validate(spec_root)
+
+
+SIGNOFF_OUTCOMES = {"passed", "failed", "rejected", "deferred"}
+EXTERNAL_OUTCOMES = {"pass", "fail", "error", "skipped", "blocked"}
+_EXTERNAL_OUTCOME_ALIASES = {"passed": "pass", "failed": "fail"}
+
+
+def _read_manifest_dict(change: Change) -> dict[str, Any]:
+    manifest = change.path / "evidence.json"
+    if not manifest.is_file():
+        return {}
+    try:
+        loaded = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def _collect_manifest_sources(manifest: dict[str, Any], *extra: str) -> list[str]:
+    sources: set[str] = set()
+    for src in manifest.get("sources_present") or []:
+        if isinstance(src, str) and src.strip():
+            sources.add(src.strip())
+    raw_src = manifest.get("source")
+    if isinstance(raw_src, str) and raw_src.strip():
+        sources.add(raw_src.strip())
+    for bucket in ("sensors", "external_evidence", "signoffs"):
+        rows = manifest.get(bucket)
+        if isinstance(rows, list):
+            for item in rows:
+                if isinstance(item, dict):
+                    s = str(item.get("source") or "").strip()
+                    if s:
+                        sources.add(s)
+    for src in extra:
+        if src and src.strip():
+            sources.add(src.strip())
+    return sorted(sources)
+
+
+def _load_change_evidence_state(
+    kernel: Kernel, change: Change, *, repo: Path
+) -> dict[str, Any]:
+    """Load merged evidence state from committed evidence.json and local .specplane/evidence."""
+    manifest = _read_manifest_dict(change)
+    staleness = check_evidence_staleness(kernel, change, repo=repo)
+
+    local_sensors_by_sid: dict[str, dict[str, Any]] = {}
+    local_sensors_by_cid: dict[str, list[dict[str, Any]]] = {}
+    external_by_cid: dict[str, list[dict[str, Any]]] = {}
+    external_by_sid: dict[str, list[dict[str, Any]]] = {}
+    signoffs_by_cid: dict[str, list[dict[str, Any]]] = {}
+
+    def _ingest_sensor(row: dict[str, Any], ts: str, run_id: str) -> None:
+        sid = str(row.get("sensor_id") or row.get("id") or "").strip()
+        src = str(row.get("source") or "local_run").strip() or "local_run"
+        outcome = str(row.get("outcome") or row.get("result") or "").strip().lower()
+        rec = {
+            "sensor_id": sid,
+            "criterion_id": str(row.get("criterion_id") or "").strip(),
+            "criteria": _as_clean_list(row.get("criteria")),
+            "source": src,
+            "outcome": outcome,
+            "result": str(row.get("result") or outcome).strip().lower(),
+            "timestamp": ts,
+            "run_id": run_id,
+        }
+        if sid and sid not in local_sensors_by_sid:
+            local_sensors_by_sid[sid] = rec
+        cids = list(rec["criteria"])
+        if rec["criterion_id"] and rec["criterion_id"] not in cids:
+            cids.append(rec["criterion_id"])
+        for cid in cids:
+            local_sensors_by_cid.setdefault(cid, []).append(rec)
+
+    def _ingest_external(row: dict[str, Any]) -> None:
+        cid = str(row.get("criterion_id") or "").strip()
+        sid = str(row.get("sensor_id") or "").strip()
+        if cid:
+            external_by_cid.setdefault(cid, []).append(row)
+        if sid:
+            external_by_sid.setdefault(sid, []).append(row)
+
+    def _ingest_signoff(row: dict[str, Any]) -> None:
+        cid = str(row.get("criterion_id") or "").strip()
+        if cid:
+            signoffs_by_cid.setdefault(cid, []).append(row)
+
+    # First read committed manifest
+    m_ts = str(manifest.get("timestamp") or "").strip()
+    m_run = str(manifest.get("latest_run_id") or "").strip()
+    for row in manifest.get("sensors") or []:
+        if isinstance(row, dict):
+            _ingest_sensor(row, m_ts, m_run)
+    manifest_external = [
+        row for row in (manifest.get("external_evidence") or []) if isinstance(row, dict)
+    ]
+    for row in manifest_external:
+        _ingest_external(row)
+    manifest_signoffs = [
+        row for row in (manifest.get("signoffs") or []) if isinstance(row, dict)
+    ]
+    for row in manifest_signoffs:
+        _ingest_signoff(row)
+
+    # Supplement with latest local run records if manifest lacks local_run sensor data
+    local_dir = repo / ".specplane" / "evidence" / change.path.name
+    if local_dir.is_dir():
+        run_files = sorted(
+            (p for p in local_dir.glob("*.json") if p.is_file()),
+            key=lambda p: (p.stat().st_mtime, p.name),
+            reverse=True,
+        )
+        for rf in run_files:
+            try:
+                loaded = json.loads(rf.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if not isinstance(loaded, dict):
+                continue
+            schema = str(loaded.get("schema") or "")
+            ts = str(loaded.get("timestamp") or "").strip()
+            rid = str(loaded.get("run_id") or "").strip()
+            if schema == "specplane-run-record/v1":
+                for row in loaded.get("sensors") or []:
+                    if isinstance(row, dict):
+                        sid = str(row.get("sensor_id") or row.get("id") or "").strip()
+                        if sid and sid not in local_sensors_by_sid:
+                            _ingest_sensor(row, ts, rid)
+
+    sources_present = _collect_manifest_sources(manifest)
+    return {
+        "manifest": manifest,
+        "staleness": staleness,
+        "local_sensors_by_sid": local_sensors_by_sid,
+        "local_sensors_by_cid": local_sensors_by_cid,
+        "external_by_cid": external_by_cid,
+        "external_by_sid": external_by_sid,
+        "signoffs_by_cid": signoffs_by_cid,
+        "external_evidence": manifest_external,
+        "signoffs": manifest_signoffs,
+        "sources_present": sources_present,
+    }
+
+
+def _criterion_evidence_summary(
+    criterion_id: str,
+    linked_sensor_ids: list[str],
+    ev_state: dict[str, Any],
+) -> dict[str, Any]:
+    stale = bool(ev_state["staleness"].get("stale", False))
+    signoffs = ev_state["signoffs_by_cid"].get(criterion_id) or []
+    externals = list(ev_state["external_by_cid"].get(criterion_id) or [])
+    for sid in linked_sensor_ids:
+        for ext in ev_state["external_by_sid"].get(sid) or []:
+            if ext not in externals:
+                externals.append(ext)
+    locals_found: list[dict[str, Any]] = list(
+        ev_state["local_sensors_by_cid"].get(criterion_id) or []
+    )
+    for sid in linked_sensor_ids:
+        rec = ev_state["local_sensors_by_sid"].get(sid)
+        if rec and rec not in locals_found:
+            locals_found.append(rec)
+
+    sources: set[str] = set()
+    for item in locals_found:
+        if item.get("source"):
+            sources.add(str(item["source"]))
+    for item in externals:
+        sources.add(str(item.get("source") or "external_agent"))
+    for item in signoffs:
+        sources.add(str(item.get("source") or "human_signoff"))
+
+    latest_outcome = "not_run"
+    latest_source = ""
+    latest_timestamp = ""
+    runner = ""
+    reviewer = ""
+    artifact_refs: list[str] = []
+    notes = ""
+
+    # Aggregate local_run linked sensors by worst-case severity before comparing
+    # against timestamped external_agent / human_signoff evidence so a trailing
+    # pass or not_run manual placeholder never masks a failing automated sensor.
+    _local_severity = {
+        "error": 4,
+        "infra_error": 4,
+        "timeout": 4,
+        "fail": 3,
+        "failed": 3,
+        "not_run": 2,
+        "skipped": 2,
+        "pass": 1,
+        "passed": 1,
+    }
+    candidates: list[tuple[str, int, dict[str, Any]]] = []
+    if locals_found:
+        worst_local = max(
+            locals_found,
+            key=lambda item: (
+                _local_severity.get(
+                    str(item.get("outcome") or item.get("result") or "not_run").strip().lower(),
+                    2,
+                ),
+                str(item.get("timestamp") or ""),
+            ),
+        )
+        local_ts = max(str(item.get("timestamp") or "") for item in locals_found)
+        candidates.append((local_ts, 1, worst_local))
+    for item in externals:
+        candidates.append((str(item.get("timestamp") or ""), 2, item))
+    for item in signoffs:
+        candidates.append((str(item.get("timestamp") or ""), 3, item))
+
+    if candidates:
+        candidates.sort(key=lambda pair: (pair[0], pair[1]))
+        _ts, _prio, newest = candidates[-1]
+        latest_outcome = str(newest.get("outcome") or newest.get("result") or "not_run")
+        latest_source = str(newest.get("source") or "")
+        latest_timestamp = str(newest.get("timestamp") or "")
+        runner = str(newest.get("runner") or "")
+        reviewer = str(newest.get("reviewer") or "")
+        artifact_refs = _as_clean_list(newest.get("artifact_refs"))
+        notes = str(newest.get("notes") or "")
+
+    return {
+        "status": latest_outcome,
+        "source": latest_source,
+        "sources": sorted(sources),
+        "timestamp": latest_timestamp,
+        "runner": runner,
+        "reviewer": reviewer,
+        "artifact_refs": artifact_refs,
+        "notes": notes,
+        "stale": stale,
+        "signoff": signoffs[-1] if signoffs else None,
+        "external_latest": externals[-1] if externals else None,
+        "local_outcomes": [
+            {
+                "sensor_id": item.get("sensor_id") or "",
+                "outcome": item.get("outcome") or "",
+                "source": item.get("source") or "local_run",
+            }
+            for item in locals_found
+        ],
+    }
+
+
+def _paths_for_spec(kernel: Kernel, spec_id: str, realization_paths: dict[str, list[str]]) -> list[str]:
+    paths: list[str] = []
+    if spec_id in realization_paths:
+        paths.extend(realization_paths[spec_id])
+    doc = kernel.by_id.get(spec_id)
+    if doc and doc.level == "capability":
+        realized = doc.data.get("realized_by")
+        if isinstance(realized, dict):
+            for cid in as_str_list(realized.get("components")):
+                for p in realization_paths.get(cid, []):
+                    if p not in paths:
+                        paths.append(p)
+    return paths
+
+
+def build_acceptance_criteria(
+    kernel: Kernel, change_slug: str, *, repo: Path | None = None
+) -> dict[str, Any]:
+    """Merged acceptance criteria view for CLI `criteria`, `checklist`, and MCP `get_acceptance_criteria`."""
+    slug = (change_slug or "").strip()
+    state, change = resolve_change(kernel, slug) if slug else (CHANGE_MISSING, None)
+    if change is None or state not in {CHANGE_OPEN, CHANGE_PROMOTED}:
+        return {
+            "ok": False,
+            "change": slug,
+            "change_state": state,
+            "unknown_change": slug,
+            "lifecycle": {},
+            "realization_paths": {},
+            "evidence": {},
+            "criteria": [],
+        }
+
+    repo_root = (repo or kernel.spec_root.parent).resolve()
+    touched_ids = _change_touched_ids(change)
+    change_criteria = success_criteria(change)
+    change_sensors = success_sensors(change)
+
+    spec_ids_scope = set(touched_ids)
+    for row in change_criteria:
+        if row.get("promise"):
+            spec_ids_scope.add(row["promise"])
+    for row in change_sensors:
+        if row.get("promise"):
+            spec_ids_scope.add(row["promise"])
+    for sid in list(spec_ids_scope):
+        doc = kernel.by_id.get(sid)
+        if doc and doc.level == "capability":
+            realized = doc.data.get("realized_by")
+            if isinstance(realized, dict):
+                for cid in as_str_list(realized.get("components")):
+                    spec_ids_scope.add(cid)
+
+    realization_paths: dict[str, list[str]] = {}
+    for sid in sorted(spec_ids_scope):
+        doc = kernel.by_id.get(sid)
+        if doc is None:
+            continue
+        paths: list[str] = []
+        for raw_paths in (
+            dig(doc.data, "implementation", "realization", "paths"),
+            dig(doc.data, "realization", "paths"),
+        ):
+            for p in as_str_list(raw_paths):
+                if p not in paths:
+                    paths.append(p)
+        if paths:
+            realization_paths[sid] = paths
+
+    ev_state = _load_change_evidence_state(kernel, change, repo=repo_root)
+    lifecycle = _change_lifecycle_snapshot(kernel, change)
+    manifest_lc = ev_state["manifest"].get("lifecycle")
+    if isinstance(manifest_lc, dict):
+        if manifest_lc.get("acceptance"):
+            lifecycle["acceptance"] = str(manifest_lc["acceptance"])
+        if manifest_lc.get("activation"):
+            lifecycle["activation"] = str(manifest_lc["activation"])
+        lifecycle["merged_dark"] = lifecycle.get("bit") == "live" and (
+            lifecycle.get("activation") == "off"
+            or lifecycle.get("acceptance") == "pending"
+        )
+
+    sensors_by_id: dict[str, dict[str, Any]] = {}
+    sensors_by_criterion: dict[str, list[dict[str, Any]]] = {}
+    linked_sensor_indices: set[int] = set()
+
+    for idx, sensor in enumerate(change_sensors):
+        sid = str(sensor.get("id") or "").strip()
+        if sid:
+            sensors_by_id[sid] = sensor
+        for cid in sensor.get("criteria") or []:
+            sensors_by_criterion.setdefault(cid, []).append(sensor)
+            linked_sensor_indices.add(idx)
+
+    merged: list[dict[str, Any]] = []
+    seen_criteria_ids: set[str] = set()
+
+    # 1. Change packet criteria + linked sensors
+    for crit in change_criteria:
+        cid = crit["id"]
+        seen_criteria_ids.add(cid)
+        linked: list[dict[str, Any]] = []
+        linked_ids: list[str] = []
+        for chk_id in crit.get("checks") or []:
+            sensor = sensors_by_id.get(chk_id)
+            if sensor and sensor not in linked:
+                linked.append(sensor)
+                if chk_id not in linked_ids:
+                    linked_ids.append(chk_id)
+                for idx, s in enumerate(change_sensors):
+                    if s is sensor:
+                        linked_sensor_indices.add(idx)
+        for sensor in sensors_by_criterion.get(cid) or []:
+            if sensor not in linked:
+                linked.append(sensor)
+                sid = str(sensor.get("id") or "").strip()
+                if sid and sid not in linked_ids:
+                    linked_ids.append(sid)
+
+        test_type = crit.get("test_type") or next(
+            (s["test_type"] for s in linked if s.get("test_type")), ""
+        )
+        execution_mode = crit.get("execution_mode") or next(
+            (s["execution_mode"] for s in linked if s.get("execution_mode")), ""
+        )
+        has_auto = any(s.get("sensor_type") == "automated" for s in linked)
+        has_manual = any(s.get("sensor_type") == "manual" for s in linked)
+        bound = any(bool(s.get("bound")) for s in linked)
+        if has_auto and has_manual:
+            sensor_type = "mixed"
+        elif has_manual:
+            sensor_type = "manual"
+        elif has_auto:
+            sensor_type = "automated"
+        elif test_type == "manual" or execution_mode == "manual":
+            sensor_type = "manual"
+        else:
+            sensor_type = "unbound"
+
+        sensor_summaries: list[dict[str, Any]] = []
+        for s in linked:
+            sid = str(s.get("id") or "").strip()
+            s_local = ev_state["local_sensors_by_sid"].get(sid) if sid else None
+            s_ext = (ev_state["external_by_sid"].get(sid) or [None])[-1] if sid else None
+            s_entry: dict[str, Any] = {
+                "id": sid,
+                "must": s.get("must") or "",
+                "method": s.get("method") or "",
+                "test_type": s.get("test_type") or "",
+                "execution_mode": s.get("execution_mode") or "",
+                "bound": bool(s.get("bound")),
+                "sensor_type": s.get("sensor_type") or "automated",
+                "expected": s.get("expected") or "",
+                "evidence": s.get("evidence") or "none",
+                "latest_outcome": (
+                    (s_ext or {}).get("outcome")
+                    or (s_local or {}).get("outcome")
+                    or "not_run"
+                ),
+                "latest_source": (
+                    (s_ext or {}).get("source")
+                    or (s_local or {}).get("source")
+                    or ""
+                ),
+            }
+            if isinstance(s.get("manual"), dict):
+                s_entry["manual"] = s["manual"]
+            sensor_summaries.append(s_entry)
+
+        promise = crit.get("promise") or ""
+        merged.append(
+            {
+                "id": cid,
+                "origin": "change_packet",
+                "promise": promise,
+                "outcome": crit.get("outcome") or "",
+                "expected": crit.get("expected") or "",
+                "exemption": crit.get("exemption") or "",
+                "test_type": test_type,
+                "execution_mode": execution_mode,
+                "bound": bound,
+                "sensor_type": sensor_type,
+                "sensors": sensor_summaries,
+                "realization_paths": _paths_for_spec(kernel, promise, realization_paths),
+                "current_evidence": _criterion_evidence_summary(cid, linked_ids, ev_state),
+            }
+        )
+
+    # 2. Standalone change sensors not attached to any criteria entry
+    for idx, sensor in enumerate(change_sensors):
+        if idx in linked_sensor_indices:
+            continue
+        sid = str(sensor.get("id") or f"sensor_{idx + 1}").strip()
+        if sid in seen_criteria_ids:
+            continue
+        seen_criteria_ids.add(sid)
+        promise = sensor.get("promise") or ""
+        s_entry = {
+            "id": sid,
+            "must": sensor.get("must") or "",
+            "method": sensor.get("method") or "",
+            "test_type": sensor.get("test_type") or "",
+            "execution_mode": sensor.get("execution_mode") or "",
+            "bound": bool(sensor.get("bound")),
+            "sensor_type": sensor.get("sensor_type") or "automated",
+            "expected": sensor.get("expected") or "",
+            "evidence": sensor.get("evidence") or "none",
+        }
+        if isinstance(sensor.get("manual"), dict):
+            s_entry["manual"] = sensor["manual"]
+        merged.append(
+            {
+                "id": sid,
+                "origin": "change_sensor",
+                "promise": promise,
+                "outcome": sensor.get("must") or "",
+                "expected": sensor.get("expected") or "",
+                "exemption": "",
+                "test_type": sensor.get("test_type") or "",
+                "execution_mode": sensor.get("execution_mode") or "",
+                "bound": bool(sensor.get("bound")),
+                "sensor_type": sensor.get("sensor_type") or "automated",
+                "sensors": [s_entry],
+                "realization_paths": _paths_for_spec(kernel, promise, realization_paths),
+                "current_evidence": _criterion_evidence_summary(sid, [sid], ev_state),
+            }
+        )
+
+    # 3. Live spec acceptance_criteria from implementation.validation.acceptance_criteria
+    for sid in sorted(spec_ids_scope):
+        doc = kernel.by_id.get(sid)
+        if doc is None:
+            continue
+        raw_ac = dig(doc.data, "implementation", "validation", "acceptance_criteria")
+        if not isinstance(raw_ac, list):
+            continue
+        for ac_idx, item in enumerate(raw_ac):
+            if isinstance(item, str) and item.strip():
+                cid = f"{sid}.ac_{ac_idx + 1}"
+                outcome = item.strip()
+                expected = ""
+                tt = ""
+                em = ""
+            elif isinstance(item, dict):
+                cid = str(item.get("id") or f"{sid}.ac_{ac_idx + 1}").strip()
+                outcome = str(
+                    item.get("outcome")
+                    or item.get("description")
+                    or item.get("must")
+                    or item.get("text")
+                    or ""
+                ).strip()
+                expected = str(item.get("expected") or "").strip()
+                tt = item["test_type"].strip() if isinstance(item.get("test_type"), str) else ""
+                em = (
+                    item["execution_mode"].strip()
+                    if isinstance(item.get("execution_mode"), str)
+                    else ""
+                )
+            else:
+                continue
+            if not outcome or cid in seen_criteria_ids:
+                continue
+            seen_criteria_ids.add(cid)
+            is_manual = tt == "manual" or em == "manual"
+            merged.append(
+                {
+                    "id": cid,
+                    "origin": "live_spec",
+                    "promise": sid,
+                    "outcome": outcome,
+                    "expected": expected,
+                    "exemption": "",
+                    "test_type": tt,
+                    "execution_mode": em,
+                    "bound": False,
+                    "sensor_type": "manual" if is_manual else "unbound",
+                    "sensors": [],
+                    "realization_paths": _paths_for_spec(kernel, sid, realization_paths),
+                    "current_evidence": _criterion_evidence_summary(cid, [], ev_state),
+                }
+            )
+
+    return {
+        "ok": True,
+        "change": slug,
+        "change_state": state,
+        "unknown_change": "",
+        "lifecycle": lifecycle,
+        "realization_paths": realization_paths,
+        "evidence": {
+            "manifest_exists": bool(ev_state["staleness"].get("exists", False)),
+            "stale": bool(ev_state["staleness"].get("stale", False)),
+            "stale_reasons": list(ev_state["staleness"].get("stale_reasons") or []),
+            "latest_run_id": str(ev_state["staleness"].get("latest_run_id") or ""),
+            "sources_present": ev_state["sources_present"],
+            "signoffs": ev_state["signoffs"],
+            "external_evidence": ev_state["external_evidence"],
+        },
+        "criteria": merged,
+    }
+
+
+def format_acceptance_criteria(payload: dict[str, Any]) -> str:
+    lines = ["criteria", f"change: {payload.get('change') or ''}"]
+    if payload.get("unknown_change"):
+        lines.append(f"unknown_change: {payload['unknown_change']}")
+        return "\n".join(lines) + "\n"
+    lc = payload.get("lifecycle") or {}
+    if lc:
+        lines.append(
+            f"lifecycle: bit={lc.get('bit', 'live')}, "
+            f"acceptance={lc.get('acceptance', 'accepted')}, "
+            f"activation={lc.get('activation', 'on')}"
+        )
+    ev = payload.get("evidence") or {}
+    sources = ev.get("sources_present") or []
+    lines.append(f"evidence_sources: {', '.join(sources) if sources else 'none'}")
+    if ev.get("stale"):
+        reasons = ", ".join(ev.get("stale_reasons") or ["stale"])
+        lines.append(f"evidence_stale: true ({reasons})")
+    rpaths = payload.get("realization_paths") or {}
+    if rpaths:
+        lines.append("realization_paths:")
+        for sid in sorted(rpaths):
+            lines.append(f"  {sid}: {', '.join(rpaths[sid])}")
+    items = payload.get("criteria") or []
+    lines.append("items:")
+    if not items:
+        lines.append("  (none)")
+    for row in items:
+        lines.append(f"  - id: {row.get('id') or ''}")
+        lines.append(f"    origin: {row.get('origin') or ''}")
+        if row.get("promise"):
+            lines.append(f"    promise: {row['promise']}")
+        if row.get("outcome"):
+            lines.append(f"    outcome: {row['outcome']}")
+        if row.get("test_type"):
+            lines.append(f"    test_type: {row['test_type']}")
+        if row.get("execution_mode"):
+            lines.append(f"    execution_mode: {row['execution_mode']}")
+        lines.append(f"    sensor_type: {row.get('sensor_type') or 'unbound'}")
+        lines.append(f"    bound: {'true' if row.get('bound') else 'false'}")
+        cev = row.get("current_evidence") or {}
+        lines.append(
+            f"    evidence_status: {cev.get('status') or 'not_run'}"
+            + (f" (source={cev['source']})" if cev.get("source") else "")
+        )
+    return "\n".join(lines) + "\n"
+
+
+def format_checklist(payload: dict[str, Any]) -> str:
+    """Clean, non-technical QA checklist omitting raw engineering diagnostics."""
+    slug = str(payload.get("change") or "")
+    if payload.get("unknown_change"):
+        return f"Unknown change: {payload['unknown_change']}\n"
+
+    all_criteria = payload.get("criteria") or []
+    manual_or_acceptance = [
+        item
+        for item in all_criteria
+        if item.get("sensor_type") in {"manual", "mixed"}
+        or item.get("test_type") == "manual"
+        or item.get("execution_mode") == "manual"
+        or item.get("origin") == "live_spec"
+    ]
+    shown = manual_or_acceptance if manual_or_acceptance else all_criteria
+
+    lc = payload.get("lifecycle") or {}
+    acceptance = str(lc.get("acceptance") or "accepted")
+    ev = payload.get("evidence") or {}
+
+    lines = [
+        f"# QA Checklist — {slug}",
+        "",
+        f"Acceptance: {acceptance}",
+    ]
+    if ev.get("stale"):
+        lines.append("Note: Recorded evidence is out of date with the latest spec or commit.")
+    lines.append("")
+
+    if not shown:
+        lines.append("No acceptance criteria declared for this change.")
+        return "\n".join(lines) + "\n"
+
+    for item in shown:
+        cid = str(item.get("id") or "")
+        outcome_text = str(item.get("outcome") or "").strip()
+        expected_text = str(item.get("expected") or "").strip()
+        cev = item.get("current_evidence") or {}
+        status = str(cev.get("status") or "not_run").lower()
+        if status in {"passed", "pass"}:
+            box = "[x]"
+        elif status in {"failed", "fail", "rejected", "error", "infra_error", "timeout"}:
+            box = "[!]"
+        elif status == "deferred":
+            box = "[~]"
+        else:
+            box = "[ ]"
+        headline = f"- {box} **{cid}**"
+        if outcome_text:
+            headline += f" — {outcome_text}"
+        lines.append(headline)
+        if expected_text:
+            lines.append(f"  Expected: {expected_text}")
+        # Include human-readable manual steps if declared, never argv/unittest/exit codes
+        for sensor in item.get("sensors") or []:
+            manual_cfg = sensor.get("manual")
+            if isinstance(manual_cfg, dict):
+                steps = manual_cfg.get("steps")
+                if isinstance(steps, list) and steps:
+                    lines.append("  Steps:")
+                    for step in steps:
+                        if isinstance(step, str) and step.strip():
+                            lines.append(f"    - {step.strip()}")
+                m_exp = str(manual_cfg.get("expected") or "").strip()
+                if m_exp and m_exp != expected_text:
+                    lines.append(f"  Expected: {m_exp}")
+        signoff = cev.get("signoff")
+        if isinstance(signoff, dict):
+            rev = str(signoff.get("reviewer") or "").strip()
+            so_out = str(signoff.get("outcome") or "").strip()
+            so_notes = str(signoff.get("notes") or "").strip()
+            detail = f"  Sign-off: {so_out} by {rev}" if rev else f"  Sign-off: {so_out}"
+            if so_notes:
+                detail += f" — {so_notes}"
+            lines.append(detail)
+
+    lines.append("")
+    lines.append(
+        f'To sign off an item: specplane checklist --change {slug} --sign-off <criterion_id> --reviewer "<name>"'
+    )
+    return "\n".join(lines) + "\n"
+
+
+def _preserved_manifest_revision(
+    existing_manifest: dict[str, Any],
+    *,
+    current_spec_rev: str,
+    current_commit: str,
+    fallback_commit: str = "",
+) -> dict[str, Any]:
+    """Preserve prior local_run revision & staleness when writing non-local_run evidence."""
+    existing_sensors = existing_manifest.get("sensors")
+    has_local_sensors = isinstance(existing_sensors, list) and len(existing_sensors) > 0
+    if not has_local_sensors:
+        return {
+            "spec_revision": current_spec_rev,
+            "commit_sha": fallback_commit or current_commit,
+            "stale": False,
+            "stale_reasons": [],
+        }
+    local_spec_rev = str(
+        existing_manifest.get("local_run_spec_revision")
+        or existing_manifest.get("spec_revision")
+        or ""
+    )
+    local_commit = str(
+        existing_manifest.get("local_run_commit_sha")
+        or existing_manifest.get("commit_sha")
+        or ""
+    )
+    reasons: list[str] = []
+    if local_spec_rev != current_spec_rev:
+        reasons.append("spec_revision_changed")
+    if (local_commit or current_commit) and local_commit != current_commit:
+        reasons.append("commit_sha_changed")
+    return {
+        "spec_revision": local_spec_rev or current_spec_rev,
+        "commit_sha": local_commit or fallback_commit or current_commit,
+        "local_run_spec_revision": local_spec_rev,
+        "local_run_commit_sha": local_commit,
+        "stale": bool(reasons),
+        "stale_reasons": reasons,
+    }
+
+
+def sign_off_criterion(
+    kernel: Kernel,
+    change_slug: str,
+    *,
+    repo: Path,
+    criterion_id: str,
+    reviewer: str,
+    outcome: str = "passed",
+    notes: str = "",
+) -> dict[str, Any]:
+    """Record a human/founder QA sign-off into .specplane/evidence and evidence.json, updating acceptance."""
+    slug = (change_slug or "").strip()
+    clean_cid = (criterion_id or "").strip()
+    clean_reviewer = (reviewer or "").strip()
+    clean_outcome = (outcome or "passed").strip().lower()
+    if not clean_cid:
+        raise ValueError("criterion_id is required")
+    if not clean_reviewer:
+        raise ValueError("reviewer is required")
+    if clean_outcome not in SIGNOFF_OUTCOMES:
+        raise ValueError(
+            f"invalid sign-off outcome '{outcome}' (expected one of: {', '.join(sorted(SIGNOFF_OUTCOMES))})"
+        )
+
+    state, change = resolve_change(kernel, slug) if slug else (CHANGE_MISSING, None)
+    if change is None or state not in {CHANGE_OPEN, CHANGE_PROMOTED}:
+        return {
+            "ok": False,
+            "change": slug,
+            "unknown_change": slug,
+            "error": f"unknown change: {slug}",
+        }
+
+    repo_root = repo.resolve()
+    criteria_payload = build_acceptance_criteria(kernel, slug, repo=repo_root)
+    declared_criteria = criteria_payload.get("criteria") or []
+    declared_cids = {
+        str(item.get("id") or "").strip()
+        for item in declared_criteria
+        if str(item.get("id") or "").strip()
+    }
+    if declared_cids and clean_cid not in declared_cids:
+        raise ValueError(
+            f"unknown criterion_id '{clean_cid}' for change '{slug}' "
+            f"(declared: {', '.join(sorted(declared_cids))})"
+        )
+
+    run_id = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}_{uuid.uuid4().hex[:8]}"
+    timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    spec_revision = _spec_revision_fingerprint(kernel, change)
+    commit_sha = _git_revision(repo_root)
+
+    entry = {
+        "run_id": run_id,
+        "timestamp": timestamp,
+        "source": "human_signoff",
+        "criterion_id": clean_cid,
+        "reviewer": clean_reviewer,
+        "outcome": clean_outcome,
+        "notes": (notes or "").strip(),
+        "spec_revision": spec_revision,
+        "commit_sha": commit_sha,
+    }
+
+    # Write immutable local sign-off record
+    record_payload = {
+        "schema": "specplane-signoff/v1",
+        "source": "human_signoff",
+        "run_id": run_id,
+        "timestamp": timestamp,
+        "change_id": slug,
+        "spec_revision": spec_revision,
+        "commit_sha": commit_sha,
+        "signoff": entry,
+    }
+    evidence_record_path = ""
+    try:
+        ev_dir = repo_root / ".specplane" / "evidence" / slug
+        ev_dir.mkdir(parents=True, exist_ok=True)
+        ev_file = ev_dir / f"{run_id}.json"
+        ev_file.write_text(json.dumps(record_payload, indent=2) + "\n", encoding="utf-8")
+        evidence_record_path = ev_file.as_posix()
+    except OSError:
+        evidence_record_path = ""
+
+    # Merge into committed specs/changes/<slug>/evidence.json
+    manifest_file = change.path / "evidence.json"
+    existing_manifest = _read_manifest_dict(change)
+    existing_signoffs = [
+        row for row in (existing_manifest.get("signoffs") or []) if isinstance(row, dict)
+    ]
+    updated_signoffs = [*existing_signoffs, entry]
+
+    # Compute updated acceptance from latest sign-off per criterion + required criteria on change
+    latest_by_cid: dict[str, str] = {}
+    for row in updated_signoffs:
+        rcid = str(row.get("criterion_id") or "").strip()
+        rout = str(row.get("outcome") or "").strip().lower()
+        if rcid and rout:
+            latest_by_cid[rcid] = rout
+
+    manual_cids = [
+        str(item.get("id") or "")
+        for item in declared_criteria
+        if item.get("sensor_type") in {"manual", "mixed"}
+        or item.get("test_type") == "manual"
+        or item.get("execution_mode") == "manual"
+    ]
+    live_spec_cids = [
+        str(item.get("id") or "")
+        for item in declared_criteria
+        if item.get("origin") == "live_spec" and str(item.get("id") or "").strip()
+    ]
+    required_cids = manual_cids if manual_cids else live_spec_cids
+
+    latest_outcomes = set(latest_by_cid.values())
+    if "rejected" in latest_outcomes or "failed" in latest_outcomes:
+        new_acceptance = "rejected"
+    elif "deferred" in latest_outcomes:
+        new_acceptance = "deferred"
+    elif required_cids and not all(latest_by_cid.get(cid) == "passed" for cid in required_cids):
+        new_acceptance = "pending"
+    elif latest_by_cid and all(val == "passed" for val in latest_by_cid.values()):
+        new_acceptance = "accepted"
+    else:
+        new_acceptance = "pending"
+
+    lifecycle = _change_lifecycle_snapshot(kernel, change)
+    if isinstance(existing_manifest.get("lifecycle"), dict):
+        lifecycle = {**lifecycle, **existing_manifest["lifecycle"]}
+    lifecycle["acceptance"] = new_acceptance
+    lifecycle["merged_dark"] = lifecycle.get("bit") == "live" and (
+        lifecycle.get("activation") == "off" or new_acceptance == "pending"
+    )
+
+    rev_fields = _preserved_manifest_revision(
+        existing_manifest,
+        current_spec_rev=spec_revision,
+        current_commit=commit_sha,
+    )
+    sources_present = _collect_manifest_sources(existing_manifest, "human_signoff")
+    manifest_payload: dict[str, Any] = {
+        **existing_manifest,
+        "schema": "specplane-evidence/v1",
+        "source": str(existing_manifest.get("source") or "human_signoff"),
+        "sources_present": sources_present,
+        "change_id": slug,
+        "latest_run_id": run_id,
+        "timestamp": timestamp,
+        **rev_fields,
+        "acceptance": new_acceptance,
+        "lifecycle": lifecycle,
+        "signoffs": updated_signoffs,
+    }
+    evidence_manifest_path = ""
+    try:
+        manifest_file.write_text(
+            json.dumps(manifest_payload, indent=2) + "\n", encoding="utf-8"
+        )
+        evidence_manifest_path = manifest_file.as_posix()
+    except OSError:
+        evidence_manifest_path = ""
+
+    return {
+        "ok": True,
+        "change": slug,
+        "run_id": run_id,
+        "timestamp": timestamp,
+        "source": "human_signoff",
+        "sources_present": sources_present,
+        "signoff": entry,
+        "acceptance": new_acceptance,
+        "lifecycle": lifecycle,
+        "evidence_record_path": evidence_record_path,
+        "evidence_manifest_path": evidence_manifest_path,
+    }
+
+
+def record_external_evidence(
+    kernel: Kernel,
+    change_slug: str,
+    *,
+    repo: Path,
+    criterion_id: str,
+    outcome: str,
+    test_type: str,
+    runner: str,
+    commit_sha: str = "",
+    artifact_refs: list[str] | None = None,
+    notes: str = "",
+    sensor_id: str = "",
+) -> dict[str, Any]:
+    """Persist structured external QA agent evidence tagged source='external_agent'."""
+    slug = (change_slug or "").strip()
+    clean_cid = (criterion_id or "").strip()
+    raw_outcome = (outcome or "").strip().lower()
+    clean_outcome = _EXTERNAL_OUTCOME_ALIASES.get(raw_outcome, raw_outcome)
+    clean_test_type = (test_type or "").strip()
+    clean_runner = (runner or "").strip()
+    if not clean_cid:
+        raise ValueError("criterion_id is required")
+    if clean_outcome not in EXTERNAL_OUTCOMES:
+        raise ValueError(
+            f"invalid outcome '{outcome}' (expected one of: {', '.join(sorted(EXTERNAL_OUTCOMES))})"
+        )
+    if not clean_test_type or clean_test_type not in TEST_TYPES:
+        raise ValueError(
+            f"invalid test_type '{test_type}' (expected one of: {', '.join(sorted(TEST_TYPES))})"
+        )
+    if not clean_runner:
+        raise ValueError("runner is required")
+
+    clean_refs: list[str] = []
+    if artifact_refs is not None:
+        if not isinstance(artifact_refs, (list, tuple)):
+            raise ValueError("artifact_refs must be a list of non-empty strings")
+        for item in artifact_refs:
+            if not isinstance(item, str) or not item.strip():
+                raise ValueError("artifact_refs must be a list of non-empty strings")
+            val = item.strip()
+            if val not in clean_refs:
+                clean_refs.append(val)
+
+    state, change = resolve_change(kernel, slug) if slug else (CHANGE_MISSING, None)
+    if change is None or state not in {CHANGE_OPEN, CHANGE_PROMOTED}:
+        return {
+            "ok": False,
+            "change": slug,
+            "unknown_change": slug,
+            "error": f"unknown change: {slug}",
+        }
+
+    repo_root = repo.resolve()
+    run_id = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}_{uuid.uuid4().hex[:8]}"
+    timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    spec_revision = _spec_revision_fingerprint(kernel, change)
+    head_commit = _git_revision(repo_root)
+    effective_commit = (commit_sha or "").strip() or head_commit
+
+    entry = {
+        "run_id": run_id,
+        "timestamp": timestamp,
+        "source": "external_agent",
+        "criterion_id": clean_cid,
+        "sensor_id": (sensor_id or "").strip(),
+        "outcome": clean_outcome,
+        "test_type": clean_test_type,
+        "runner": clean_runner,
+        "commit_sha": effective_commit,
+        "artifact_refs": clean_refs,
+        "notes": (notes or "").strip(),
+        "spec_revision": spec_revision,
+    }
+
+    # Write immutable local record to <repo>/.specplane/evidence/<slug>/<run_id>.json
+    record_payload = {
+        "schema": "specplane-external-evidence/v1",
+        "source": "external_agent",
+        "run_id": run_id,
+        "timestamp": timestamp,
+        "change_id": slug,
+        "spec_revision": spec_revision,
+        "commit_sha": effective_commit,
+        "entry": entry,
+    }
+    evidence_record_path = ""
+    try:
+        ev_dir = repo_root / ".specplane" / "evidence" / slug
+        ev_dir.mkdir(parents=True, exist_ok=True)
+        ev_file = ev_dir / f"{run_id}.json"
+        ev_file.write_text(json.dumps(record_payload, indent=2) + "\n", encoding="utf-8")
+        evidence_record_path = ev_file.as_posix()
+    except OSError:
+        evidence_record_path = ""
+
+    # Merge into committed specs/changes/<slug>/evidence.json preserving prior local_run sensors
+    manifest_file = change.path / "evidence.json"
+    existing_manifest = _read_manifest_dict(change)
+    existing_external = [
+        row
+        for row in (existing_manifest.get("external_evidence") or [])
+        if isinstance(row, dict)
+    ]
+    updated_external = [*existing_external, entry]
+    lifecycle = (
+        existing_manifest["lifecycle"]
+        if isinstance(existing_manifest.get("lifecycle"), dict)
+        else _change_lifecycle_snapshot(kernel, change)
+    )
+    rev_fields = _preserved_manifest_revision(
+        existing_manifest,
+        current_spec_rev=spec_revision,
+        current_commit=head_commit,
+        fallback_commit=effective_commit,
+    )
+    sources_present = _collect_manifest_sources(existing_manifest, "external_agent")
+
+    manifest_payload: dict[str, Any] = {
+        **existing_manifest,
+        "schema": "specplane-evidence/v1",
+        "source": str(existing_manifest.get("source") or "external_agent"),
+        "sources_present": sources_present,
+        "change_id": slug,
+        "latest_run_id": run_id,
+        "timestamp": timestamp,
+        **rev_fields,
+        "lifecycle": lifecycle,
+        "external_evidence": updated_external,
+    }
+    evidence_manifest_path = ""
+    try:
+        manifest_file.write_text(
+            json.dumps(manifest_payload, indent=2) + "\n", encoding="utf-8"
+        )
+        evidence_manifest_path = manifest_file.as_posix()
+    except OSError:
+        evidence_manifest_path = ""
+
+    return {
+        "ok": True,
+        "change": slug,
+        "run_id": run_id,
+        "timestamp": timestamp,
+        "source": "external_agent",
+        "sources_present": sources_present,
+        "entry": entry,
+        "evidence_record_path": evidence_record_path,
+        "evidence_manifest_path": evidence_manifest_path,
+    }

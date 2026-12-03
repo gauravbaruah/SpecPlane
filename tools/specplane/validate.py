@@ -41,6 +41,19 @@ CLASSIFICATION_RANK = {
     "confidential": 2,
     "regulated": 3,
 }
+ACCEPTANCE_VALUES = {"pending", "accepted", "rejected", "deferred"}
+ACTIVATION_VALUES = {"off", "pilot", "on"}
+TEST_TYPES = {
+    "unit",
+    "module",
+    "api",
+    "integration",
+    "ux",
+    "smoke",
+    "regression",
+    "manual",
+}
+EXECUTION_MODES = {"programmatic", "browser_agent", "mcp", "manual"}
 
 
 @dataclass
@@ -338,44 +351,130 @@ def validate_open_changes(
                                 "proposal.yaml 'promise_ids' must be a list of strings",
                             )
                         )
-                if not str(proposal.get("why") or "").strip():
+                raw_policy = str(proposal.get("merge_policy") or "").strip().lower()
+                if not raw_policy and isinstance(proposal.get("governance"), dict):
+                    raw_policy = str(proposal["governance"].get("policy") or "").strip().lower()
+                if raw_policy and raw_policy not in {"promote", "deferred", "no_spec_impact"}:
                     report.findings.append(
                         Finding(
-                            "warning",
-                            "change-draft",
+                            "error",
+                            "change-schema",
                             proposal_path,
-                            "open change proposal.yaml is missing 'why'",
+                            f"proposal.yaml invalid merge_policy '{raw_policy}' (expected promote, deferred, or no_spec_impact)",
                         )
                     )
-                if not str(proposal.get("opened") or "").strip():
-                    report.findings.append(
-                        Finding(
-                            "warning",
-                            "change-draft",
-                            proposal_path,
-                            "open change proposal.yaml is missing 'opened' date",
-                        )
+                kind_lower = str(proposal.get("kind") or "").strip().lower()
+                status_lower = str(proposal.get("status") or "").strip().lower()
+                is_deferred = raw_policy == "deferred" or (
+                    status_lower == "deferred" and isinstance(proposal.get("deferred"), dict)
+                )
+                is_no_spec_impact = raw_policy == "no_spec_impact" or kind_lower == "no_spec_impact"
+                if is_deferred:
+                    deferred_block = (
+                        proposal.get("deferred")
+                        if isinstance(proposal.get("deferred"), dict)
+                        else {}
                     )
-                if not as_str_list(proposal.get("promise_ids")):
-                    report.findings.append(
-                        Finding(
-                            "warning",
-                            "change-draft",
-                            proposal_path,
-                            "open change proposal.yaml has no promise_ids",
+                    d_reason = str(deferred_block.get("reason") or proposal.get("reason") or "").strip()
+                    d_owner = str(deferred_block.get("owner") or proposal.get("owner") or "").strip()
+                    d_due = str(deferred_block.get("due") or proposal.get("due") or "").strip()
+                    d_trigger = str(deferred_block.get("trigger") or proposal.get("trigger") or "").strip()
+                    if not d_reason:
+                        report.findings.append(
+                            Finding(
+                                "error",
+                                "change-schema",
+                                proposal_path,
+                                "deferred merge_policy requires non-empty 'reason'",
+                            )
                         )
+                    if not d_owner:
+                        report.findings.append(
+                            Finding(
+                                "error",
+                                "change-schema",
+                                proposal_path,
+                                "deferred merge_policy requires non-empty 'owner'",
+                            )
+                        )
+                    if not (d_due or d_trigger):
+                        report.findings.append(
+                            Finding(
+                                "error",
+                                "change-schema",
+                                proposal_path,
+                                "deferred merge_policy requires non-empty 'due' or 'trigger'",
+                            )
+                        )
+                if is_no_spec_impact:
+                    nsi_block = (
+                        proposal.get("no_spec_impact")
+                        if isinstance(proposal.get("no_spec_impact"), dict)
+                        else {}
                     )
+                    nsi_reason = str(
+                        nsi_block.get("reason")
+                        or proposal.get("reason")
+                        or proposal.get("why")
+                        or ""
+                    ).strip()
+                    if not nsi_reason:
+                        report.findings.append(
+                            Finding(
+                                "error",
+                                "change-schema",
+                                proposal_path,
+                                "no_spec_impact merge_policy requires non-empty 'reason'",
+                            )
+                        )
+                if not is_no_spec_impact:
+                    if not str(proposal.get("why") or "").strip():
+                        report.findings.append(
+                            Finding(
+                                "warning",
+                                "change-draft",
+                                proposal_path,
+                                "open change proposal.yaml is missing 'why'",
+                            )
+                        )
+                    if not str(proposal.get("opened") or "").strip():
+                        report.findings.append(
+                            Finding(
+                                "warning",
+                                "change-draft",
+                                proposal_path,
+                                "open change proposal.yaml is missing 'opened' date",
+                            )
+                        )
+                    if not as_str_list(proposal.get("promise_ids")):
+                        report.findings.append(
+                            Finding(
+                                "warning",
+                                "change-draft",
+                                proposal_path,
+                                "open change proposal.yaml has no promise_ids",
+                            )
+                        )
 
         # 2. delta.yaml
-        if not delta_path.is_file():
-            report.findings.append(
-                Finding(
-                    "warning",
-                    "change-draft",
-                    folder,
-                    "open change packet is missing delta.yaml",
-                )
+        proposal_no_spec_impact = (
+            str(proposal.get("merge_policy") or "").strip().lower() == "no_spec_impact"
+            or (
+                isinstance(proposal.get("governance"), dict)
+                and str(proposal["governance"].get("policy") or "").strip().lower() == "no_spec_impact"
             )
+            or str(proposal.get("kind") or "").strip().lower() == "no_spec_impact"
+        )
+        if not delta_path.is_file():
+            if not proposal_no_spec_impact:
+                report.findings.append(
+                    Finding(
+                        "warning",
+                        "change-draft",
+                        folder,
+                        "open change packet is missing delta.yaml",
+                    )
+                )
         else:
             parse_ok = True
             try:
@@ -397,7 +496,7 @@ def validate_open_changes(
                 )
             elif isinstance(loaded, dict):
                 delta = loaded
-                for key in ("ADDED", "MODIFIED", "REMOVED", "RENAMED"):
+                for key in ("ADDED", "MODIFIED", "REMOVED", "RENAMED", "REPLACED", "RETIRED"):
                     val = delta.get(key)
                     if val is not None and not isinstance(val, list):
                         report.findings.append(
@@ -426,7 +525,7 @@ def validate_open_changes(
                                         f"delta.yaml RENAMED 'from' references unknown live spec '{from_id}'",
                                     )
                                 )
-                for section in ("MODIFIED", "REMOVED"):
+                for section in ("MODIFIED", "REMOVED", "REPLACED", "RETIRED"):
                     raw_items = delta.get(section)
                     if not isinstance(raw_items, list):
                         continue
@@ -443,6 +542,58 @@ def validate_open_changes(
                                     )
                                 )
                                 continue
+                            op = str(item.get("op") or "").strip().lower()
+                            if section == "REPLACED":
+                                op = op or "replace"
+                            elif section == "RETIRED":
+                                op = op or "retire"
+                            if op and op not in {"modify", "replace", "retire"}:
+                                report.findings.append(
+                                    Finding(
+                                        "error",
+                                        "change-schema",
+                                        delta_path,
+                                        f"delta.yaml {section}[{idx}] invalid op '{op}' (expected modify, replace, or retire)",
+                                    )
+                                )
+                            if op == "replace":
+                                match_val = str(
+                                    item.get("match") or item.get("old") or item.get("target") or ""
+                                ).strip()
+                                new_val = str(
+                                    item.get("summary") or item.get("new") or item.get("with") or ""
+                                ).strip()
+                                if not match_val:
+                                    report.findings.append(
+                                        Finding(
+                                            "error",
+                                            "change-schema",
+                                            delta_path,
+                                            f"delta.yaml {section}[{idx}] replace op requires 'match' (or 'old'/'target')",
+                                        )
+                                    )
+                                if not new_val:
+                                    report.findings.append(
+                                        Finding(
+                                            "error",
+                                            "change-schema",
+                                            delta_path,
+                                            f"delta.yaml {section}[{idx}] replace op requires 'summary' (or 'new'/'with')",
+                                        )
+                                    )
+                            if op == "retire":
+                                succ = str(
+                                    item.get("successor") or item.get("replaced_by") or ""
+                                ).strip()
+                                if succ and succ not in by_id and succ not in added_ids:
+                                    report.findings.append(
+                                        Finding(
+                                            "error",
+                                            "change-ref",
+                                            delta_path,
+                                            f"delta.yaml {section}[{idx}] retire successor references unknown spec '{succ}'",
+                                        )
+                                    )
                         elif isinstance(item, str):
                             ref_id = item.strip()
                         else:
@@ -482,14 +633,15 @@ def validate_open_changes(
 
         # 3. success.yaml
         if not success_path.is_file():
-            report.findings.append(
-                Finding(
-                    "warning",
-                    "change-draft",
-                    folder,
-                    "open change packet is missing success.yaml",
+            if not proposal_no_spec_impact:
+                report.findings.append(
+                    Finding(
+                        "warning",
+                        "change-draft",
+                        folder,
+                        "open change packet is missing success.yaml",
+                    )
                 )
-            )
         else:
             parse_ok = True
             try:
@@ -569,6 +721,28 @@ def validate_open_changes(
                                 )
                             for chk in as_str_list(crit.get("checks")):
                                 criteria_checks.append((cid or f"criteria[{idx}]", chk))
+                            if "test_type" in crit and crit["test_type"] is not None:
+                                raw_tt = crit["test_type"]
+                                if not isinstance(raw_tt, str) or raw_tt.strip() not in TEST_TYPES:
+                                    report.findings.append(
+                                        Finding(
+                                            "error",
+                                            "change-schema",
+                                            success_path,
+                                            f"criterion '{cid or idx}' invalid test_type '{raw_tt}' (expected one of: {', '.join(sorted(TEST_TYPES))})",
+                                        )
+                                    )
+                            if "execution_mode" in crit and crit["execution_mode"] is not None:
+                                raw_em = crit["execution_mode"]
+                                if not isinstance(raw_em, str) or raw_em.strip() not in EXECUTION_MODES:
+                                    report.findings.append(
+                                        Finding(
+                                            "error",
+                                            "change-schema",
+                                            success_path,
+                                            f"criterion '{cid or idx}' invalid execution_mode '{raw_em}' (expected one of: {', '.join(sorted(EXECUTION_MODES))})",
+                                        )
+                                    )
 
                 sensor_ids: set[str] = set()
                 raw_sensors = success.get("sensors")
@@ -681,8 +855,45 @@ def validate_open_changes(
                                         f"sensor '{sid or idx}' references unknown criterion '{linked_cid}'",
                                     )
                                 )
+                        if "test_type" in sensor and sensor["test_type"] is not None:
+                            raw_tt = sensor["test_type"]
+                            if not isinstance(raw_tt, str) or raw_tt.strip() not in TEST_TYPES:
+                                report.findings.append(
+                                    Finding(
+                                        "error",
+                                        "change-schema",
+                                        success_path,
+                                        f"sensor '{sid or idx}' invalid test_type '{raw_tt}' (expected one of: {', '.join(sorted(TEST_TYPES))})",
+                                    )
+                                )
+                        if "execution_mode" in sensor and sensor["execution_mode"] is not None:
+                            raw_em = sensor["execution_mode"]
+                            if not isinstance(raw_em, str) or raw_em.strip() not in EXECUTION_MODES:
+                                report.findings.append(
+                                    Finding(
+                                        "error",
+                                        "change-schema",
+                                        success_path,
+                                        f"sensor '{sid or idx}' invalid execution_mode '{raw_em}' (expected one of: {', '.join(sorted(EXECUTION_MODES))})",
+                                    )
+                                )
                         method = str(sensor.get("method") or "").strip().lower()
-                        if not method.startswith("manual") and not _is_sensor_bound(sensor):
+                        s_tt = (
+                            sensor["test_type"].strip().lower()
+                            if isinstance(sensor.get("test_type"), str)
+                            else ""
+                        )
+                        s_em = (
+                            sensor["execution_mode"].strip().lower()
+                            if isinstance(sensor.get("execution_mode"), str)
+                            else ""
+                        )
+                        is_manual = (
+                            method.startswith("manual")
+                            or s_tt == "manual"
+                            or s_em == "manual"
+                        )
+                        if not is_manual and not _is_sensor_bound(sensor):
                             report.findings.append(
                                 Finding(
                                     "warning",
@@ -770,6 +981,29 @@ def check_meta_and_layout(doc: SpecDoc, spec_root: Path, report: Report) -> None
         if not replaced:
             report.findings.append(
                 Finding("error", "13", doc.path, "deprecated specs require meta.replaced_by")
+            )
+
+    if "acceptance" in doc.meta and doc.meta["acceptance"] is not None:
+        raw_acc = doc.meta["acceptance"]
+        if not isinstance(raw_acc, str) or raw_acc.strip() not in ACCEPTANCE_VALUES:
+            report.findings.append(
+                Finding(
+                    "error",
+                    "meta-lifecycle",
+                    doc.path,
+                    f"meta.acceptance must be one of {sorted(ACCEPTANCE_VALUES)}, got {raw_acc!r}",
+                )
+            )
+    if "activation" in doc.meta and doc.meta["activation"] is not None:
+        raw_act = doc.meta["activation"]
+        if not isinstance(raw_act, str) or raw_act.strip() not in ACTIVATION_VALUES:
+            report.findings.append(
+                Finding(
+                    "error",
+                    "meta-lifecycle",
+                    doc.path,
+                    f"meta.activation must be one of {sorted(ACTIVATION_VALUES)}, got {raw_act!r}",
+                )
             )
 
     if doc.level in {"capability", "foundation"} and doc.spec_type:

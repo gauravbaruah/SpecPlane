@@ -29,6 +29,9 @@
     ["replaced", "Replaced", "Leftovers. They stay visible and are not the default."],
     ["missing_success_sensor", "Open changes without a success sensor", "The change says what moves but not how anyone would know it worked."],
     ["inferred_unpromoted", "Inferred, not promoted", "Recovered from code. Useful to explore, not part of the live model until someone promotes the id."],
+    ["pending_acceptance", "Pending or non-accepted specs", "Specs whose acceptance is pending, rejected, or deferred."],
+    ["inactive_live", "Inactive or pilot live specs", "Live specs whose runtime activation is off (merged dark) or pilot."],
+    ["stale_evidence", "Stale committed evidence", "Open changes whose committed evidence.json no longer matches the current spec revision or commit."],
   ];
   let findText = "";
   let expanded = {};
@@ -118,14 +121,69 @@
     return h("span", { class: "mark " + (bit || "live") });
   }
 
+  function lifecycleTone(dim, value) {
+    if (dim === "bit") {
+      if (value === "live") return "lc-ok";
+      if (value === "inferred") return "lc-warn";
+      return "lc-muted";
+    }
+    if (dim === "acceptance") {
+      if (value === "accepted") return "lc-ok";
+      if (value === "rejected") return "lc-danger";
+      return "lc-warn";
+    }
+    if (dim === "activation") {
+      if (value === "on") return "lc-ok";
+      if (value === "off") return "lc-danger";
+      return "lc-warn";
+    }
+    return "lc-muted";
+  }
+
   function recordStatus(rec) {
     const bit = rec.bit || "live";
     const bitText = bit === "inferred" ? "inferred · not live" : bit === "replaced" ? "replaced" + (rec.replaced_by ? " → " + rec.replaced_by : "") : "live";
     const reviewed = !!(rec.review_state && rec.review_state !== "unreviewed");
+    const acc = rec.acceptance || "accepted";
+    const act = rec.activation || "on";
     return h("div", { class: "statusline" }, [
       h("span", { class: "bit " + bit }, [bitText]),
+      rec.merged_dark ? h("span", { class: "lc-pill lc-danger" }, ["merged dark"]) : null,
+      acc !== "accepted" ? h("span", { class: "lc-pill " + lifecycleTone("acceptance", acc) }, ["acceptance " + acc]) : null,
+      act !== "on" ? h("span", { class: "lc-pill " + lifecycleTone("activation", act) }, ["activation " + act]) : null,
       rec.review_state ? h("span", { class: reviewed ? "rev on" : "rev" }, [(reviewed ? "●" : "○") + " " + rec.review_state]) : null,
       rec.status ? h("span", { class: "st" }, ["status " + rec.status]) : null,
+    ]);
+  }
+
+  function lifecycleTable(rec) {
+    const rows = (rec.lifecycle_rows && rec.lifecycle_rows.length) ? rec.lifecycle_rows : [
+      { dimension: "bit", value: rec.bit || "live", meaning: "Canonical spec state" },
+      { dimension: "acceptance", value: rec.acceptance || "accepted", meaning: "Acceptance state" },
+      { dimension: "activation", value: rec.activation || "on", meaning: "Runtime activation state" },
+    ];
+    return h("div", { class: "lifecycle-box" + (rec.merged_dark ? " merged-dark" : "") }, [
+      rec.merged_dark ? h("div", { class: "lc-dark-banner" }, [
+        "Merged dark — spec is live while activation is off or acceptance is pending.",
+      ]) : null,
+      h("table", { class: "lifecycle-tbl" }, [
+        h("thead", {}, [
+          h("tr", {}, [
+            h("th", {}, ["Dimension"]),
+            h("th", {}, ["Value"]),
+            h("th", {}, ["Meaning"]),
+          ]),
+        ]),
+        h("tbody", {}, rows.map(function (row) {
+          const dim = row.dimension || "";
+          const val = row.value || "";
+          return h("tr", {}, [
+            h("td", { class: "mono lc-dim" }, [dim]),
+            h("td", {}, [h("span", { class: "lc-pill " + lifecycleTone(dim, val) }, [val])]),
+            h("td", { class: "lc-meaning" }, [row.meaning || ""]),
+          ]);
+        })),
+      ]),
     ]);
   }
 
@@ -671,7 +729,20 @@
           ]),
           h("p", { class: "meaning" }, [bucket[2]]),
           ids.length ? h("table", { class: "index gaps" }, [
-            h("tbody", {}, ids.map(function (id) {
+            h("tbody", {}, ids.map(function (entry) {
+              if (entry && typeof entry === "object") {
+                const slug = entry.change || "";
+                const reasons = (entry.stale_reasons || []).join(", ") || "stale";
+                const runTag = entry.latest_run_id ? "run " + entry.latest_run_id : "stale evidence";
+                return h("tr", {
+                  on: { click: function () { if (slug) go("change/" + slug); } },
+                }, [
+                  h("td", {}, [h("span", { class: "idcell" }, [bitMark("inflight"), idLink(slug)])]),
+                  h("td", {}, [reasons]),
+                  h("td", { class: "gap-bit inflight" }, [runTag]),
+                ]);
+              }
+              const id = entry;
               const change = changeById(id);
               const rec = change ? null : record(id);
               const purpose = change ? (change.why || "") : (rec && rec.purpose) || "";
@@ -708,6 +779,7 @@
           recordStatus(rec),
           rec.path ? h("div", { class: "quiet mono" }, [breakable(rec.path)]) : null,
         ]),
+        lifecycleTable(rec),
         h("div", { class: "promise" }, [
           h("div", { class: "kicker" }, ["Promise"]),
           h("p", { class: "purpose" }, [rec.purpose || (rec.bit === "inferred" ? "retrieve returns no live slice for an inferred id." : "")]),

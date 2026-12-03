@@ -1,0 +1,35 @@
+id: "wave_1b_promote_qa"
+kind: "evolve"
+status: "in-flight"
+opened: "2026-12-03"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_change_folders
+  - capability.specplane_check_sync
+  - capability.specplane_validate
+  - capability.specplane_init
+  - capability.specplane_retrieve
+  - capability.specplane_change_ledger
+  - capability.specplane_list_gaps
+  - capability.specplane_run
+  - capability.specplane_viewer
+  - component.cli_promote
+  - component.cli_check_sync
+  - component.cli_validate
+  - component.cli_init
+  - component.cli_retrieve
+  - component.cli_list_gaps
+  - component.cli_run
+  - component.cli_view
+  - component.mcp_stdio
+why: >
+  Wave 1B adds promote-before-merge dry-run previews with open-change overlap
+  and evidence staleness checks, explicit replace/retire delta operations,
+  auditable deferred and no_spec_impact merge governance policies, consumer
+  .gitignore coverage for .specplane/evidence/, 3-dimension lifecycle tracking
+  (bit, acceptance, activation) across CLI and local viewer, and structured
+  human QA checklist and third-party test agent/MCP read+write-back contracts.
+non_goals:
+  - "No parallel capabilities or components for existing kernel responsibilities."
+  - "No hardcoded test frameworks or network assets in the local viewer."
+  - "No automatic promotion or push of wave_1b_promote_qa itself."

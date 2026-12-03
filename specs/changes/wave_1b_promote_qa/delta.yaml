@@ -1,0 +1,42 @@
+change_id: "wave_1b_promote_qa"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_change_folders
+    summary: Support promote --dry-run diff preview with open-change semantic overlap and stale evidence.json detection, explicit replace and retire delta operations, and deferred/no_spec_impact merge governance policies.
+  - id: component.cli_promote
+    summary: Add --dry-run, --repo, and --record flags, unified diff preview without writes, cross-change conflict detection, stale evidence.json enforcement, and replace/retire delta execution.
+  - id: capability.specplane_validate
+    summary: Validate replace/retire delta operations, deferred and no_spec_impact merge governance fields, and optional 3-dimension lifecycle enums (acceptance, activation) and sensor hints (test_type, execution_mode).
+  - id: component.cli_validate
+    summary: Enforce schema checks for replace/retire ops, deferred/no_spec_impact governance, acceptance/activation meta fields, and test_type/execution_mode hints in validate_open_changes and live spec validation.
+  - id: capability.specplane_check_sync
+    summary: Honor auditable deferred and no_spec_impact merge governance in ci_gate and surface committed evidence.json staleness directly in check_sync output.
+  - id: component.cli_check_sync
+    summary: Integrate deferred/no_spec_impact governance in ci_gate.py and surface check_evidence_staleness findings in check_sync.
+  - id: capability.specplane_init
+    summary: Auto-append **/.specplane/evidence/ alongside **/.specplane/view/ to consumer .gitignore on init and strip both cleanly on uninstall.
+  - id: component.cli_init
+    summary: Update initkit.py to manage both **/.specplane/view/ and **/.specplane/evidence/ in consumer .gitignore and document promote-before-merge in specplane-implement skills.
+  - id: capability.specplane_retrieve
+    summary: Surface 3-dimension lifecycle state (bit, acceptance, activation) in retrieve outputs.
+  - id: component.cli_retrieve
+    summary: Emit bit, acceptance, and activation lifecycle fields in retrieve payload and formatter.
+  - id: capability.specplane_change_ledger
+    summary: Surface 3-dimension lifecycle state (bit, acceptance, activation) in history and audit outputs.
+  - id: capability.specplane_list_gaps
+    summary: Surface 3-dimension lifecycle gaps (pending acceptance, inactive live) and committed evidence.json staleness in list_gaps.
+  - id: component.cli_list_gaps
+    summary: Include acceptance/activation lifecycle status and check_evidence_staleness warnings in list_gaps output.
+  - id: capability.specplane_viewer
+    summary: Render a local 3-dimension lifecycle table (Dimension | Value | Meaning covering bit, acceptance, activation) highlighting merged-dark states in specplane view.
+  - id: component.cli_view
+    summary: Emit lifecycle_rows and merged_dark in view.py and render the 3-dimension lifecycle table in viewer/app.js and viewer/app.css with zero network assets.
+  - id: capability.specplane_run
+    summary: Support automated and manual sensors with test_type and execution_mode hints, human QA checklist projection and sign-off, and structured external-agent criteria read and evidence write-back.
+  - id: component.cli_run
+    summary: Add checklist (--sign-off), criteria --json, and record-evidence CLI subcommands and mirror acceptance/activation into evidence.json on --record.
+  - id: component.mcp_stdio
+    summary: Expose get_acceptance_criteria and record_evidence MCP tools alongside existing kernel tools.
+REMOVED: []
+RENAMED: []

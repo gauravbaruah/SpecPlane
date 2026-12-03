@@ -24,7 +24,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from impact import impact  # noqa: E402
-from kernel import Change, check_sync, list_gaps, load_kernel, retrieve, success_sensors  # noqa: E402
+from kernel import Change, check_sync, lifecycle_summary, list_gaps, load_kernel, retrieve, success_sensors  # noqa: E402
 from telemetry import activity_mtime, activity_summary, project_root, project_token  # noqa: E402
 from validate import as_str_list, dig  # noqa: E402
 from validate import resolve_spec_root  # noqa: E402
@@ -325,10 +325,36 @@ def _trace(kernel: Any, doc: Any) -> dict[str, Any]:
     return trace
 
 
+def _bit_meaning(value: str) -> str:
+    return {
+        "live": "Promoted canonical spec in the live model",
+        "inferred": "Recovered from code; not part of the live model until accepted",
+        "replaced": "Retired or superseded; kept so history resolves",
+    }.get(value, "Canonical spec state")
+
+
+def _acceptance_meaning(value: str) -> str:
+    return {
+        "accepted": "Accepted as current promised behavior",
+        "pending": "Awaiting human or QA acceptance sign-off",
+        "rejected": "Rejected during review or acceptance verification",
+        "deferred": "Acceptance intentionally deferred",
+    }.get(value, "Acceptance state")
+
+
+def _activation_meaning(value: str) -> str:
+    return {
+        "on": "Enabled in runtime",
+        "pilot": "Enabled for pilot or partial rollout only",
+        "off": "Merged dark — disabled in runtime",
+    }.get(value, "Runtime activation state")
+
+
 def _record(row: dict[str, Any], doc: Any, kernel: Any) -> dict[str, Any]:
     live = row.get("live") if isinstance(row.get("live"), dict) else None
     declared = row.get("declared") if isinstance(row.get("declared"), dict) else None
     shown = live if live is not None else declared
+    lc = lifecycle_summary(doc)
     links: list[dict[str, str]] = []
     if shown:
         for spec_id in shown.get("realized_by_components") or []:
@@ -345,7 +371,23 @@ def _record(row: dict[str, Any], doc: Any, kernel: Any) -> dict[str, Any]:
             links.append({"rel": "depended_on_by", "id": spec_id})
     public: dict[str, Any] = {
         "id": row["id"],
-        "bit": row.get("bit") or "",
+        "bit": row.get("bit") or lc["bit"],
+        "acceptance": lc["acceptance"],
+        "activation": lc["activation"],
+        "merged_dark": lc["merged_dark"],
+        "lifecycle_rows": [
+            {"dimension": "bit", "value": lc["bit"], "meaning": _bit_meaning(lc["bit"])},
+            {
+                "dimension": "acceptance",
+                "value": lc["acceptance"],
+                "meaning": _acceptance_meaning(lc["acceptance"]),
+            },
+            {
+                "dimension": "activation",
+                "value": lc["activation"],
+                "meaning": _activation_meaning(lc["activation"]),
+            },
+        ],
         "review_state": row.get("review_state") or "",
         "status": row.get("status") or "",
         "purpose": (shown or {}).get("purpose") or "",

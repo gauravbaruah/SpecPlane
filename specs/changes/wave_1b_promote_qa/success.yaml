@@ -1,0 +1,311 @@
+change_id: "wave_1b_promote_qa"
+kind: "evolve"
+criteria:
+  - id: criterion.promote_dry_run_preview
+    promise: capability.specplane_change_folders
+    outcome: "promote --dry-run previews exact live-YAML diffs without writing files or moving folders."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_promote_dry_run_preview
+  - id: criterion.promote_conflict_and_staleness
+    promise: capability.specplane_change_folders
+    outcome: "promote --dry-run detects semantic overlap with other open changes and stale evidence.json and exits non-zero."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_promote_conflict_and_staleness
+  - id: criterion.delta_replace_op
+    promise: capability.specplane_change_folders
+    outcome: "delta replace replaces matching responsibility clauses in-place and fails preflight when target is missing."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_delta_replace_op
+  - id: criterion.delta_retire_op
+    promise: capability.specplane_change_folders
+    outcome: "delta retire deprecates with successor or archives without successor, yielding bit=replaced and passing validate."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_delta_retire_op
+  - id: criterion.merge_governance_policies
+    promise: capability.specplane_check_sync
+    outcome: "deferred (requiring reason, owner, and due|trigger) and no_spec_impact declarations are validated and enforced audibly in ci_gate."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_merge_governance_policies
+  - id: criterion.initkit_gitignore_and_skill_parity
+    promise: capability.specplane_init
+    outcome: "specplane init ignores **/.specplane/evidence/ alongside view, uninstall strips both, and specplane-implement skills document promote-before-merge identically."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_initkit_gitignore_and_skill_parity
+  - id: criterion.lifecycle_meta_validation
+    promise: capability.specplane_validate
+    outcome: "validate enforces optional meta.acceptance and meta.activation enums while allowing omitted normal defaults."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_lifecycle_meta_validation
+  - id: criterion.lifecycle_cli_surfacing
+    promise: capability.specplane_retrieve
+    outcome: "retrieve, history, and list_gaps surface 3-dimension lifecycle (bit, acceptance, activation)."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_lifecycle_cli_surfacing
+  - id: criterion.lifecycle_evidence_mirroring
+    promise: capability.specplane_run
+    outcome: "run --record and promote --record mirror 3-dimension lifecycle state into evidence.json."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_lifecycle_evidence_mirroring
+  - id: criterion.viewer_lifecycle_table
+    promise: capability.specplane_viewer
+    outcome: "specplane view renders a local 3-dimension lifecycle table highlighting merged-dark states with zero network assets."
+    test_type: ux
+    execution_mode: programmatic
+    checks:
+      - sensor_viewer_lifecycle_table
+  - id: criterion.staleness_surfacing
+    promise: capability.specplane_list_gaps
+    outcome: "check_sync and list_gaps surface committed evidence.json staleness directly."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_staleness_surfacing
+  - id: criterion.retired_section_touched_ids
+    promise: capability.specplane_change_ledger
+    outcome: "RETIRED-only delta sections are tracked in touched ids, evidence staleness, promote lifecycle, and history."
+    test_type: regression
+    execution_mode: programmatic
+    checks:
+      - sensor_retired_section_touched_ids
+  - id: criterion.structured_criteria_sensor_hints
+    promise: capability.specplane_validate
+    outcome: "validate and kernel support automated and manual sensors on the same structured criteria with optional test_type and execution_mode hints."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_structured_criteria_sensor_hints
+  - id: criterion.human_qa_checklist_signoff
+    promise: capability.specplane_run
+    outcome: "specplane checklist renders non-technical QA checklist omitting engineering diagnostics and records --sign-off --reviewer into evidence.json updating acceptance."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_human_qa_checklist_signoff
+  - id: criterion.qa_criteria_read_contract
+    promise: component.mcp_stdio
+    outcome: "specplane criteria --json and MCP get_acceptance_criteria return the merged acceptance criteria JSON view."
+    test_type: api
+    execution_mode: mcp
+    checks:
+      - sensor_qa_criteria_read_contract
+  - id: criterion.qa_evidence_writeback_contract
+    promise: component.mcp_stdio
+    outcome: "specplane record-evidence and MCP record_evidence persist external_agent evidence distinct from deterministic local_run evidence."
+    test_type: api
+    execution_mode: mcp
+    checks:
+      - sensor_qa_evidence_writeback_contract
+  - id: criterion.qa_r4_regressions
+    promise: capability.specplane_run
+    outcome: "Multi-sensor failure aggregation, sign-off lifecycle preservation across run --record, local_run staleness preservation, strict artifact_refs validation, and sign-off criterion/live_spec completeness are enforced."
+    test_type: regression
+    execution_mode: programmatic
+    checks:
+      - sensor_qa_r4_regressions
+sensors:
+  - id: sensor_promote_dry_run_preview
+    promise: capability.specplane_change_folders
+    criteria:
+      - criterion.promote_dry_run_preview
+    must: "promote --dry-run outputs unified diffs and writes zero files"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR2.test_promote_dry_run_preview_and_zero_writes"
+  - id: sensor_promote_conflict_and_staleness
+    promise: capability.specplane_change_folders
+    criteria:
+      - criterion.promote_conflict_and_staleness
+    must: "promote --dry-run exits non-zero on open-change overlap or stale evidence.json"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR2.test_promote_dry_run_detects_open_change_overlap_and_stale_evidence"
+  - id: sensor_delta_replace_op
+    promise: capability.specplane_change_folders
+    criteria:
+      - criterion.delta_replace_op
+    must: "replace delta op updates matching responsibility in-place and fails preflight on missing clause"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR2.test_delta_op_replace_in_place_and_missing_target_fails"
+  - id: sensor_delta_retire_op
+    promise: capability.specplane_change_folders
+    criteria:
+      - criterion.delta_retire_op
+    must: "retire delta op sets deprecated+replaced_by with successor or archived without successor"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR2.test_delta_op_retire_with_and_without_successor"
+  - id: sensor_merge_governance_policies
+    promise: capability.specplane_check_sync
+    criteria:
+      - criterion.merge_governance_policies
+    must: "validate and ci_gate enforce deferred and no_spec_impact merge governance policies"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR2.test_merge_governance_deferred_and_no_spec_impact"
+  - id: sensor_initkit_gitignore_and_skill_parity
+    promise: capability.specplane_init
+    criteria:
+      - criterion.initkit_gitignore_and_skill_parity
+    must: "init_kit/uninstall_kit manage **/.specplane/evidence/ in .gitignore and skills are identical"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR2.test_initkit_gitignore_and_implement_skill_parity"
+  - id: sensor_lifecycle_meta_validation
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.lifecycle_meta_validation
+    must: "validate checks meta.acceptance and meta.activation enums"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR3.test_validate_meta_acceptance_and_activation_enums"
+  - id: sensor_lifecycle_cli_surfacing
+    promise: capability.specplane_retrieve
+    criteria:
+      - criterion.lifecycle_cli_surfacing
+    must: "retrieve, history, and list_gaps surface bit, acceptance, and activation"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR3.test_lifecycle_helpers_and_cli_surfacing_retrieve_history_list_gaps"
+  - id: sensor_lifecycle_evidence_mirroring
+    promise: capability.specplane_run
+    criteria:
+      - criterion.lifecycle_evidence_mirroring
+    must: "run --record and promote --record mirror lifecycle state into evidence.json"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR3.test_run_record_and_promote_record_mirror_lifecycle_into_evidence_json"
+  - id: sensor_viewer_lifecycle_table
+    promise: capability.specplane_viewer
+    criteria:
+      - criterion.viewer_lifecycle_table
+    must: "viewer emits lifecycle_rows and renders local 3D lifecycle table"
+    method: automated
+    test_type: ux
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR3.test_viewer_3d_lifecycle_table_merged_dark_and_local_invariants"
+  - id: sensor_staleness_surfacing
+    promise: capability.specplane_list_gaps
+    criteria:
+      - criterion.staleness_surfacing
+    must: "check_sync and list_gaps surface stale evidence.json"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR3.test_check_sync_and_list_gaps_surface_stale_evidence"
+  - id: sensor_retired_section_touched_ids
+    promise: capability.specplane_change_ledger
+    criteria:
+      - criterion.retired_section_touched_ids
+    must: "RETIRED delta sections are tracked across staleness, promote lifecycle, and history"
+    method: automated
+    test_type: regression
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR3.test_retired_section_touched_ids_staleness_promote_lifecycle_and_history"
+  - id: sensor_structured_criteria_sensor_hints
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.structured_criteria_sensor_hints
+    must: "validate and kernel parse and validate test_type and execution_mode on automated and manual sensors"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR4.test_validate_and_parse_test_type_execution_mode_automated_and_manual"
+  - id: sensor_human_qa_checklist_signoff
+    promise: capability.specplane_run
+    criteria:
+      - criterion.human_qa_checklist_signoff
+    must: "checklist omits raw engineering diagnostics and --sign-off updates evidence.json and acceptance"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR4.test_checklist_projection_omits_diagnostics_and_sign_off_updates_evidence"
+  - id: sensor_qa_criteria_read_contract
+    promise: component.mcp_stdio
+    criteria:
+      - criterion.qa_criteria_read_contract
+    must: "criteria --json and MCP get_acceptance_criteria return identical merged acceptance criteria JSON"
+    method: automated
+    test_type: api
+    execution_mode: mcp
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR4.test_criteria_cli_and_mcp_get_acceptance_criteria_merged_view"
+  - id: sensor_qa_evidence_writeback_contract
+    promise: component.mcp_stdio
+    criteria:
+      - criterion.qa_evidence_writeback_contract
+    must: "record-evidence and MCP record_evidence tag external_agent distinct from local_run"
+    method: automated
+    test_type: api
+    execution_mode: mcp
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR4.test_record_evidence_cli_and_mcp_audit_distinction_from_local_run"
+  - id: sensor_qa_r4_regressions
+    promise: capability.specplane_run
+    criteria:
+      - criterion.qa_r4_regressions
+    must: "R4 regressions for failure masking, lifecycle preservation, staleness preservation, strict artifact_refs, and sign-off validation pass"
+    method: automated
+    test_type: regression
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave_1b.TestWave1BR4.test_r4_qa_regressions_failure_masking_lifecycle_staleness_and_validation"
+looks_fine_is_not_a_sensor: true

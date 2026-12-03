@@ -178,16 +178,20 @@ def _write_claude(dest: Path) -> None:
 
 
 _VIEW_IGNORE = "**/.specplane/view/"
+_EVIDENCE_IGNORE = "**/.specplane/evidence/"
+_GITIGNORE_ENTRIES = (_VIEW_IGNORE, _EVIDENCE_IGNORE)
 
 
 def _ensure_view_gitignore(dest: Path) -> None:
     path = dest / ".gitignore"
     existing = path.read_text(encoding="utf-8") if path.is_file() else ""
-    if _VIEW_IGNORE in existing:
+    existing_lines = {line.strip() for line in existing.splitlines()}
+    missing = [entry for entry in _GITIGNORE_ENTRIES if entry not in existing_lines]
+    if not missing:
         return
     if existing and not existing.endswith("\n"):
         existing += "\n"
-    path.write_text(existing + _VIEW_IGNORE + "\n", encoding="utf-8")
+    path.write_text(existing + "\n".join(missing) + "\n", encoding="utf-8")
 
 
 def _empty_specs(dest: Path) -> None:
@@ -260,7 +264,7 @@ def init_kit(
         )
         notes.append("wrote specplane.config.json")
         _ensure_view_gitignore(dest)
-        notes.append("ignored generated **/.specplane/view/")
+        notes.append("ignored generated **/.specplane/view/ and **/.specplane/evidence/")
 
         notes.append(_write_agents(dest))
         _write_claude(dest)
@@ -334,18 +338,19 @@ def _strip_view_gitignore(dest: Path) -> str:
     path = dest / ".gitignore"
     if not path.is_file():
         return ""
+    original_lines = path.read_text(encoding="utf-8").splitlines()
     lines = [
         line
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip() != _VIEW_IGNORE
+        for line in original_lines
+        if line.strip() not in _GITIGNORE_ENTRIES
     ]
-    if len(lines) == len(path.read_text(encoding="utf-8").splitlines()):
+    if len(lines) == len(original_lines):
         return ""
     if not any(line.strip() for line in lines):
         path.unlink()
     else:
         path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
-    return "removed the generated-view gitignore line"
+    return "removed the generated-view and evidence gitignore lines"
 
 
 def _is_product_checkout(dest: Path) -> bool:
