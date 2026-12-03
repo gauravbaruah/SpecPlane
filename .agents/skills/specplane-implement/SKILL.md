@@ -109,10 +109,17 @@ Do not invent a graph by reading the whole tree. You may open files the CLI alre
 
 5. **Blast** the promise id and components you will touch. On a miss, also run `impact`. Tell the user “likely affected,” not hop-rule homework. Foundations are terminal.
 
-6. **Realization, then wait.**
-   - Miss: classify reuse, extend, compose, or build (build last). Even a new component lists connections, constraints, what blast named, and what not to duplicate. **Wait** before code.
-   - Hit: prefer reuse, extend, or compose of the ids blast named. Ask only one unresolved consequential question. **Wait** once. A known-id fix does not get a second gate.
-   - Isolated UI nits are not interruptions; a global foundation/token used by many ids is. Record the answer in `decision.md`.
+6. **Realization and Architecture Checkpoint, then wait.**
+   - Miss: classify reuse, extend, compose, or build (build last). Even a new component lists connections, constraints, what blast named, and what not to duplicate.
+   - Hit: prefer reuse, extend, or compose of the ids blast named. Ask only one unresolved consequential question. A known-id fix does not get a second gate.
+   - **Agent-Proposed Architecture Checkpoint (architectural consequence only):**
+     - Trigger **ONLY on architectural consequence**: `build` (new component), new container or data store, new third-party system boundary (`system_context.external_systems`), or major `extend`/`compose` across containers/domains.
+     - **Skip** on minor bugfixes, small `reuse`, cosmetic updates, or typos.
+     - Propose **2–3 concrete architecture options** with runtime, resource, and failure-mode tradeoffs and a clear recommendation.
+     - **Wait for the human to choose** before writing code.
+     - Record the chosen option **and** rejected options (with rationale) in `specs/changes/<slug>/decision.md`.
+     - Propagate winning constraints, 3P boundary contracts (e.g., auth, rate limits, timeouts, retry, failure mode, webhook verification, idempotency, PII egress), and `implementation.resources` into the YAML delta.
+   - Isolated UI nits are not interruptions; a global foundation/token used by many ids is. If no architecture checkpoint was triggered, record any consequential answer in `decision.md`. **Wait** before code.
 
 7. **Implement** from the projection: live promise + delta + blast + decisions. Match capabilities, errors, events, and `success.yaml`. If the work needs a check, add **the product’s** check and bind it (`run.unittest` or `run.argv`). If this change already has a check, bind it (`run.unittest` or `run.argv`). English `must:` is enough when there is no check yet. Do not invent a test so SpecPlane has something to run. Do not parse `test_strategy`. Keep bidirectional links if you touch `implements` / `uses` (on files in the change, or at promote).
 

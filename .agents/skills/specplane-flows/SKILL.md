@@ -38,12 +38,24 @@ If a command prints a line that starts with `SpecPlane ·`, quote that line in t
    - **journey** — where the person starts, paths, how it ends
    - **lifecycle** — `malloc → use → free` for objects this flow creates
    - **information** — collected, moved, retained, destroyed
-3. **Walk the implied envelope.** For each object: create → use → modify → share → archive? → restore? → delete? → what remains? For each journey: entry, stages, success, abandonment, exceptions, recovery.
-4. **Do not invent answers.** If terminate/recover/ownership/retention is unspecified, write an `open_questions` item (`question`, optional `id` / `raised_from` / `status: open`). Capability-level `open_questions` or component `validation.open_questions` — same slot family; do not add a second key.
-5. **Stories are a lens.** One or two `stories:` rows as evidence is fine. Do not generate a Jira-sized `user_stories` list.
-6. **Cross-capability journeys are composed.** Do not copy a Discover→Cancel saga into every capability. Record the piece this file owns; note other capability ids in `open_questions` or `raised_from` if a hop is missing.
-7. **External guidance is optional.** Web/UX research may be labeled `External guidance` and become questions or suggested spec edits. It is not law. Do not stuff best-practice essays into YAML.
-8. **Components realize pieces.** You may set `planning.user_flows.flow_ref`. Do not copy lifecycle tables onto the component.
+3. **Walk the implied envelope and lifecycle completeness.**
+   - **Domain Object Lifecycle (on owning capability):** Check `entities[]` (`id`, `states`, `terminal_states`, `transitions` with triggers/guards/actors, `stores`, and `disposal.delete_cascade`). Ensure single-source ownership: cross-capability reads use `uses_entities[]` or flow mapping `entity_ref`.
+   - **Runtime Resources (on container / component):** Check `implementation.resources[]` (or `container_architecture.resources[]`) for runtime handles (`name`, `kind`, `init: lazy|eager`, `bounds`, `failure_mode`, `teardown`). Ensure creation, bounds, failure behavior, and teardown/drain on shutdown are explicit.
+   - For each journey: entry, stages, success, abandonment, exceptions, recovery.
+4. **Flow Diagrams and Taxonomy (`diagram_role`):**
+   - When drawing flow diagrams, declare explicit `diagram_role` values:
+     - `user_interaction`: Actor-facing steps, UI transitions, screens, prompts, synchronous feedback.
+     - `info_trust_boundary`: Data movement across container and 3P trust boundaries, auth checks, PII egress, webhook verification, external API calls.
+     - `data_persistence`: State writes, caches, queues, stores, entity state transitions, retention/purge cascades.
+   - **Container and 3P Subgraph Conventions:**
+     - Wrap deployable containers in Mermaid `subgraph container_<name>["Container: ..."] ... end`.
+     - Clearly mark external 3P boundaries (e.g., `subgraph ext_<id>["3P: Stripe (External)"] ... end`).
+     - Annotate boundary-crossing edges with the control applied (e.g., `-->|"TLS + JWT + scope check"|` or `-->|"HMAC webhook verify"|`).
+5. **Do not invent answers.** If terminate/recover/ownership/retention is unspecified, write an `open_questions` item (`question`, optional `id` / `raised_from` / `status: open`). Capability-level `open_questions` or component `validation.open_questions` — same slot family; do not add a second key.
+6. **Stories are a lens.** One or two `stories:` rows as evidence is fine. Do not generate a Jira-sized `user_stories` list.
+7. **Cross-capability journeys are composed.** Do not copy a Discover→Cancel saga into every capability. Record the piece this file owns; note other capability ids in `open_questions` or `raised_from` if a hop is missing.
+8. **External guidance is optional.** Web/UX research may be labeled `External guidance` and become questions or suggested spec edits. It is not law. Do not stuff best-practice essays into YAML.
+9. **Components realize pieces.** You may set `planning.user_flows.flow_ref`. Do not copy lifecycle tables onto the component.
 
 ## Write rules
 
