@@ -19,7 +19,7 @@ specplane init
 #           --dest PATH  if you are not already in the product repo
 ```
 
-The current release is the pre-release `0.1.0a3`. Python 3.10 or newer. There is no `npx` package. To pin a commit: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init`.
+The current PyPI release is the pre-release `0.1.0a3`, which predates schema v9.2.x, the QA commands, and the viewer upgrades on `main`. Python 3.10 or newer. There is no `npx` package. To pin a commit: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init`.
 
 Fallback from a checkout (Python 3.10+):
 
@@ -44,7 +44,7 @@ That copies `specplane/`, skills, rules, and the CLI; writes or appends `AGENTS.
 | `tools/specplane/` | `tools/specplane/` | Optional: kernel CLI (`cli.py`, `kernel.py`, `validate.py`, `drift.py`) for the agent to run locally |
 | `tools/specplane/specplane.config.json.example` | `specplane.config.json` | Spec root and schema version |
 
-Copy the `specplane/` directory, skills, and rules — **not** the whole SpecPlane git repo, and **not** this repo’s `specs/` folder. Pin the SpecPlane commit you copied from (schema **v9.1.0**; default branch `main`).
+Copy the `specplane/` directory, skills, and rules — **not** the whole SpecPlane git repo, and **not** this repo’s `specs/` folder. Pin the SpecPlane commit you copied from (schema **v9.2.1**, backward-compatible with v9.2.0 and v9.1.0; default branch `main`).
 
 Prefer `specplane init`. Manual rsync is the fallback:
 
@@ -119,16 +119,17 @@ Paste [`docs/ci.md`](./ci.md) if a pull request should ask whether a change is a
 ```markdown
 # SpecPlane (this product)
 
-This project uses SpecPlane v9.1.0. Specs live in `specs/`. Schema files live in `specplane/`.
+This project uses SpecPlane v9.2.1. Specs live in `specs/`. Schema files live in `specplane/`.
 
-Do not ingest `specplane/core_prompt/specplane_schema_prompt_v9.1.0.md` into a coding session.
+Do not ingest `specplane/core_prompt/specplane_schema_prompt_v9.2.1.md` into a coding session.
 
 Nouns, verbs, and the loop are in `specplane/dialect.md`.
 
 1. For spec work, open `specplane/core_prompt/applicable/README.md` and load only the section for the task.
-2. Skills: specplane-bootstrap, specplane-author, specplane-flows, specplane-implement, specplane-validate, specplane-infer, specplane-explain.
+2. Skills: specplane-bootstrap, specplane-author, specplane-flows, specplane-implement, specplane-validate, specplane-infer, specplane-explain, specplane-qa.
 3. Product requests in natural language use **specplane-implement**. PRE: retrieve when a promise might move (if unsure, retrieve). A new capability waits on meaning, then on reuse, before YAML or code. POST: check_sync --change <slug> --changed-ids, then run --change <slug>. If this change already has a check, bind it (`run.unittest` or `run.argv`). Do not invent a test so SpecPlane has something to run. Do not parse `test_strategy`. Unbound `must:` is `not_run` on `run`, not a pass and not a certificate. `run` invokes bound checks only; it does not create tests or certify behavior. Typos skip retrieve. Do not slurp `specs/`.
 4. Optional: if `tools/specplane/cli.py` is present, the agent runs it in-session. Do not add git hooks or CI jobs unless you choose to.
+5. QA handshake: external or browser QA agents follow `specplane-qa` — read criteria via `get_acceptance_criteria`, verify against the running product, and write structured results back via `record_evidence` (never editing specs directly).
 
 Rules:
 - Filename without extension equals `meta.id`.
@@ -143,7 +144,7 @@ Rules:
 
 After `init`, empty `specs/` folders already exist. Ask the agent:
 
-> Use schema v9.1.0. Add a Phase 1 capability for \<name\> and a system spec.
+> Use schema v9.2.1. Add a Phase 1 capability for \<name\> and a system spec.
 
 That should trigger `specplane-bootstrap` / `specplane-author`. You should get:
 

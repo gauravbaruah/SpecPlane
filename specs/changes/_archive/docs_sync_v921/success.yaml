@@ -1,0 +1,30 @@
+change_id: "docs_sync_v921"
+kind: "fix"
+
+sensors:
+  - id: "docs_name_default_schema"
+    promise: "capability.specplane_init"
+    must: "README, try, use-in-your-project, and tiny-saas AGENTS.md do not name v9.1.0 as the current schema; README names v9.2.1"
+    run:
+      argv:
+        - "python3"
+        - "-c"
+        - "from pathlib import Path; r=Path('README.md').read_text(); assert 'v9.2.1' in r and 'Schema **v9.1.0**' not in r and 'Default schema **v9.1.0**' not in r; assert 'uses SpecPlane v9.1.0' not in Path('examples/tiny-saas/AGENTS.md').read_text(); assert 'Use schema v9.1.0' not in Path('docs/use-in-your-project.md').read_text()"
+  - id: "consuming_agents_snippet_matches_init"
+    promise: "capability.specplane_init"
+    must: "The consuming AGENTS.md snippet in use-in-your-project equals what init writes"
+    run:
+      argv:
+        - "python3"
+        - "-c"
+        - "import sys; sys.path.insert(0,'tools/specplane'); import initkit; from pathlib import Path; assert initkit.CONSUMING_AGENTS.rstrip() in Path('docs/use-in-your-project.md').read_text()"
+  - id: "docs_list_every_mcp_tool"
+    promise: "component.mcp_stdio"
+    must: "README and try name every tool in mcp_stdio.MCP_TOOLS and no longer say six tools"
+    run:
+      argv:
+        - "python3"
+        - "-c"
+        - "import sys; sys.path.insert(0,'tools/specplane'); import mcp_stdio; from pathlib import Path; docs=[Path('README.md').read_text(), Path('docs/try.md').read_text()]; assert all(n in d for n in mcp_stdio.MCP_TOOLS for d in docs); assert not any('six tools' in d for d in docs)"
+
+looks_fine_is_not_a_sensor: true

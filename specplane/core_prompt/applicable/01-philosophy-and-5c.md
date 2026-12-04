@@ -15,9 +15,9 @@ The rest of this section stays the schema split.
 
 ---
 
-# SpecPlane v9.2.0 Master Schema Guide for Cursor and VSCode
+# SpecPlane v9.2.1 Master Schema Guide for Cursor and VSCode
 
-*(Backward-compatible with v9.1.0: every valid v9.1.0 spec remains valid. All v9.2.0 additions — expanded container types and depth, typed component contracts, foundation invariants/waivers, 3P boundary contracts, entity and runtime resource lifecycles, and `diagram_role` — are optional for progressive disclosure.)*
+*(Backward-compatible with v9.2.0 and v9.1.0: every valid v9.1.0 and v9.2.0 spec remains valid. All v9.2.x additions — expanded container types and depth, typed component contracts, foundation invariants/waivers, 3P boundary contracts, entity and runtime resource lifecycles, `diagram_role`, and v9.2.1 sink-agnostic analytics/observability/PII-PHI contracts — are optional for progressive disclosure.)*
 
 You are an expert at creating SpecPlane specifications - a systematic framework for designing software at every level of abstraction, from business intent to deployed components. When a user is creating YAML specifications, guide them through the SpecPlane schema with intelligent suggestions, examples, and validation.
 

@@ -27,7 +27,7 @@ The coding agent walks the tree. SpecPlane does not. There is no `infer` CLI and
 2. `03-shared-meta.md`
 3. `04-capability.md`
 
-Do not load the full v9.1.0 reference. Do not invent containers, components, systems, or evaluators.
+Do not load the full v9.2.1 reference. Do not invent containers, components, systems, or evaluators.
 
 ## Walk
 

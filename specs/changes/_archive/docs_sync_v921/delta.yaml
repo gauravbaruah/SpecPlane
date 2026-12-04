@@ -1,0 +1,16 @@
+change_id: "docs_sync_v921"
+kind: "fix"
+
+ADDED: []
+
+MODIFIED:
+  - id: "capability.specplane_init"
+    summary: "Public docs (README, docs/try.md, docs/use-in-your-project.md, examples/tiny-saas/AGENTS.md) stay aligned with init's default schema version (v9.2.1) and generated AGENTS.md snippet."
+  - id: "component.mcp_stdio"
+    summary: >-
+      Docs only. README, try, and specs/README list the nine MCP tools that
+      mcp_stdio.MCP_TOOLS exposes. Catalog unchanged.
+
+REMOVED: []
+
+RENAMED: []
