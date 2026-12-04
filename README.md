@@ -42,7 +42,7 @@ Command events stay on this machine. `specplane usage report` prints the counts.
 
 ## Use it in your project
 
-Python 3.10 or newer. The current release is the pre-release `0.1.0a3`. There is no `npx` package.
+Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a3`. It predates schema v9.2.x, the QA commands, and the viewer upgrades on `main`; to get those now, install from git (below). There is no `npx` package.
 
 ```bash
 pip install specplane
@@ -52,7 +52,7 @@ specplane init
 
 From **your** app repo (not onto SpecPlane itself). `specplane init` copies the kit and creates empty `specs/` folders. It does not copy this repo’s kernel `specs/`. If the repo already has an `AGENTS.md`, init appends a block and leaves the rest of the file in place. Other skills stay.
 
-To pin a commit instead of the published release: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@<sha> specplane init`. The same shape with `@main` also works. Then ask for a capability: what the product should do, before any architecture. Schema **v9.1.0**. More: [`docs/use-in-your-project.md`](./docs/use-in-your-project.md).
+To pin a commit instead of the published release: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@<sha> specplane init`. The same shape with `@main` also works. Then ask for a capability: what the product should do, before any architecture. Schema **v9.2.1** (backward-compatible with v9.2.0 and v9.1.0). More: [`docs/use-in-your-project.md`](./docs/use-in-your-project.md).
 
 ### Advanced
 
@@ -121,7 +121,7 @@ The terminal recordings are optional: [ask](./docs/ask.gif), [impact](./docs/imp
 
 Ceremony scales with **semantic consequence**, not diff size. Full transcript: [`docs/golden-journey.md`](./docs/golden-journey.md).
 
-**Works with your coding agent.** Cursor, Claude Code, and Codex use the same deterministic kernel through **skills** today. Local MCP exposes retrieve, blast, impact, check_sync, list_gaps, and run when you want tool-native calls. You are not meant to type those commands.
+**Works with your coding agent.** Cursor, Claude Code, and Codex use the same deterministic kernel through **skills** today. Local MCP exposes retrieve, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence when you want tool-native calls. You are not meant to type those commands.
 
 ## Try the demo
 
@@ -151,7 +151,7 @@ This example already has an open billing change:
 
 ## Optional: local MCP
 
-Skills already call the kernel. MCP is optional. Same six tools: retrieve, blast, impact, check_sync, list_gaps, run. Validate, promote, accept, and reconcile stay CLI-only.
+Skills already call the kernel. MCP is optional. Nine tools: retrieve, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence. Validate, reconcile, promote, accept, and checklist stay CLI-only.
 
 After `pip install -e .` from this checkout, `specplane mcp` starts that server. Optional `--spec-root` is the default when a tool call omits `spec_root`.
 
@@ -195,7 +195,7 @@ Not a GRC or HIPAA company. Not OpenAPI-as-source-of-truth. Not “we cut rework
 | `docs/golden-journey.md` | Intended human+agent loop |
 | `legacy/` | Archived viewer — not the product path |
 
-Default schema **v9.1.0** (Capability, System, Container, Component, plus Foundations) is the structural model inside the graph. `impact` projects one affected subgraph as system, product, quality, governance, and ownership. Detail: [`docs/impact-perspectives.md`](./docs/impact-perspectives.md). Agent loading: [`AGENTS.md`](./AGENTS.md). You do not need that ontology to try the loop.
+Default schema **v9.2.1** (Capability, System, Container, Component, plus Foundations; backward-compatible with v9.2.0 and v9.1.0) is the structural model inside the graph. `impact` projects one affected subgraph as system, product, quality, governance, and ownership. Detail: [`docs/impact-perspectives.md`](./docs/impact-perspectives.md). Agent loading: [`AGENTS.md`](./AGENTS.md). You do not need that ontology to try the loop.
 
 ## License
 

@@ -1,11 +1,11 @@
 # SpecPlane (this product)
 
-This project uses SpecPlane v9.1.0. Specs live in `specs/`. Schema files live in `specplane/`.
+This project uses SpecPlane v9.2.1. Specs live in `specs/`. Schema files live in `specplane/`.
 
-Please leave `specplane/core_prompt/specplane_schema_prompt_v9.1.0.md` out of a coding session.
+Please leave `specplane/core_prompt/specplane_schema_prompt_v9.2.1.md` out of a coding session.
 
 1. For spec work, open `specplane/core_prompt/applicable/README.md` and load only the section for the task.
-2. Skills: specplane-bootstrap, specplane-author, specplane-implement, specplane-validate.
+2. Skills: specplane-bootstrap, specplane-author, specplane-flows, specplane-implement, specplane-validate, specplane-infer, specplane-explain, specplane-qa.
 3. Product requests in natural language use **specplane-implement** (retrieve → change folder → blast → decide → code → check_sync). Please do not slurp `specs/`.
 4. Optional: if `tools/specplane/cli.py` is present, the agent runs it in-session. Please do not add git hooks or CI jobs unless you choose to.
 

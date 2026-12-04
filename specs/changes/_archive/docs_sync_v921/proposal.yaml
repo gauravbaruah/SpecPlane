@@ -1,0 +1,19 @@
+id: "docs_sync_v921"
+kind: "fix"
+status: "promoted"
+opened: "2026-12-03"
+promise_ids:
+  - "capability.specplane_init"
+  - "component.mcp_stdio"
+why: >-
+  Public docs drifted behind main after Clusters A-C. README, try, and
+  use-in-your-project still named schema v9.1.0 and "six" MCP tools, while
+  initkit writes v9.2.1 and mcp_stdio exposes nine tools. The consuming
+  AGENTS.md snippet in use-in-your-project no longer matched what init writes.
+  PyPI still serves 0.1.0a3; docs now say so plainly instead of implying it
+  carries main's features.
+non_goals:
+  - "cut or publish a new package release"
+  - "change init, MCP catalog, or any CLI behavior"
+  - "edit live 5C YAML or the v9.2.1 reference prompt"
+  - "rewrite archived prompts or archived change packets"

@@ -87,10 +87,10 @@ uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init
 
 Details: [`use-in-your-project.md`](./use-in-your-project.md). `specplane init` creates a `specs/` directory in your project. The `specs/` directory here specifies SpecPlane’s own CLI. There is no need to copy these specs into your project.
 
-Local MCP is optional. After install, `specplane mcp` starts the same stdio server. Skills already call the kernel. Same six tools: retrieve, blast, impact, check_sync, list_gaps, run. Validate stays CLI-only. `reconcile` is CLI-only: optional declared file maps, including greenfield with no infer. `run` joins a bound check; it is not a test runner. `impact` explains one affected subgraph; it does not replace `blast`.
+Local MCP is optional. After install, `specplane mcp` starts the same stdio server. Skills already call the kernel. Nine tools: retrieve, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence. Validate stays CLI-only. `reconcile` is CLI-only: optional declared file maps, including greenfield with no infer. `run` joins a bound check; it is not a test runner. `impact` explains one affected subgraph; it does not replace `blast`.
 
 Copy-paste Cursor / Claude Desktop / Claude Code snippets: [README — Optional: local MCP](../README.md#optional-local-mcp).
 
 ## Advanced
 
-`python3 tools/specplane/cli.py` is the same CLI when `specplane` is not on PATH. From a SpecPlane checkout, `uvx --from ../.. specplane …` also works inside `examples/tiny-saas` after `pip install -e ../..`. A hand copy of the toolkit is in [`use-in-your-project.md`](./use-in-your-project.md). `pip install specplane` and `uv tool install specplane` install the pre-release `0.1.0a3`.
+`python3 tools/specplane/cli.py` is the same CLI when `specplane` is not on PATH. From a SpecPlane checkout, `uvx --from ../.. specplane …` also works inside `examples/tiny-saas` after `pip install -e ../..`. A hand copy of the toolkit is in [`use-in-your-project.md`](./use-in-your-project.md). `pip install specplane` and `uv tool install specplane` install the pre-release `0.1.0a3`, which predates schema v9.2.x and the QA commands on `main`.
