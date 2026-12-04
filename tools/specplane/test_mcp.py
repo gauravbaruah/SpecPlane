@@ -86,9 +86,9 @@ EXPECTED_ANNOTATIONS: dict[str, dict[str, bool]] = {
     },
     "run": {
         "readOnlyHint": False,
-        "destructiveHint": False,
+        "destructiveHint": True,
         "idempotentHint": False,
-        "openWorldHint": False,
+        "openWorldHint": True,
     },
     "record_evidence": {
         "readOnlyHint": False,
@@ -1011,6 +1011,37 @@ class McpSubprocessTests(unittest.TestCase):
             self.assertTrue(retrieve_events, f"No retrieve event found in {events}")
             self.assertEqual(retrieve_events[-1].get("invoked_via"), "mcp")
             self.assertEqual(retrieve_events[-1].get("exit_code"), 0)
+
+    def test_run_defaults_repo_to_spec_root_parent_and_check_sync_desc(self) -> None:
+        tools = {t["name"]: t for t in tool_descriptors()}
+        self.assertIn("declared coverage, not behavioral verification", tools["check_sync"]["description"])
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as other_cwd:
+            repo = Path(tmp) / "proj"
+            spec_root = repo / "specs"
+            change_dir = spec_root / "changes" / "check_cwd"
+            change_dir.mkdir(parents=True)
+            (repo / "marker.txt").write_text("ok\n", encoding="utf-8")
+            (change_dir / "proposal.yaml").write_text(
+                'id: "check_cwd"\nkind: "evolve"\nstatus: "open"\nopened: "2026-12-04"\npromise_ids: []\n',
+                encoding="utf-8",
+            )
+            (change_dir / "delta.yaml").write_text(
+                'change_id: "check_cwd"\nkind: "evolve"\nADDED: []\nMODIFIED: []\nREMOVED: []\nRENAMED: []\n',
+                encoding="utf-8",
+            )
+            (change_dir / "success.yaml").write_text(
+                'change_id: "check_cwd"\nkind: "evolve"\nsensors:\n'
+                '  - id: s_marker\n    must: "marker exists in project root"\n'
+                '    run:\n      argv: ["python3", "-c", "import os; assert os.path.isfile(\'marker.txt\')"]\n',
+                encoding="utf-8",
+            )
+            old_cwd = os.getcwd()
+            try:
+                os.chdir(other_cwd)
+                out = dispatch("run", {"change": "check_cwd", "spec_root": str(spec_root)})
+            finally:
+                os.chdir(old_cwd)
+            self.assertIn("status: VERIFIED", out)
 
 
 if __name__ == "__main__":

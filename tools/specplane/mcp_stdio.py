@@ -77,7 +77,8 @@ _DESCRIPTIONS: dict[str, str] = {
     "check_sync": (
         "Verify declared spec coverage against an open or promoted change. When "
         "changed_ids is omitted, discovers changed files via Git and reports unmapped "
-        "files alongside mapped SpecPlane IDs."
+        "files alongside mapped SpecPlane IDs. A coverage pass establishes declared "
+        "coverage, not behavioral verification."
     ),
     "list_gaps": (
         "List advisory specification and verification gaps across the spec tree "
@@ -140,9 +141,9 @@ _ANNOTATIONS: dict[str, dict[str, bool]] = {
     },
     "run": {
         "readOnlyHint": False,
-        "destructiveHint": False,
+        "destructiveHint": True,
         "idempotentHint": False,
-        "openWorldHint": False,
+        "openWorldHint": True,
     },
     "get_acceptance_criteria": {
         "readOnlyHint": True,
@@ -404,7 +405,7 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
         if not change:
             raise ValueError("change is required")
         raw_repo = str(arguments.get("repo") or "").strip()
-        repo = Path(raw_repo).resolve() if raw_repo else Path.cwd().resolve()
+        repo = Path(raw_repo).resolve() if raw_repo else kernel.spec_root.parent.resolve()
         raw_timeout = arguments.get("timeout_s")
         if raw_timeout is None:
             timeout = SENSOR_TIMEOUT_S

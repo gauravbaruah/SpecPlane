@@ -1,0 +1,13 @@
+change_id: "publish_0_1_0a6"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: "capability.specplane_package"
+    op: "replace"
+    old: "The current published pre-release is 0.1.0a5. The first publish remains 0.1.0a1."
+    new: "The current published pre-release is 0.1.0a6. The first publish remains 0.1.0a1."
+    summary: "The current published pre-release is 0.1.0a6. The first publish remains 0.1.0a1."
+  - id: "component.mcp_stdio"
+    summary: "Default MCP run repo to spec_root.parent, set destructiveHint=True and openWorldHint=True on run annotations, clarify check_sync description (declared coverage, not behavioral verification), and switch registry identity to dev.specplane/specplane."
+REMOVED: []
+RENAMED: []
