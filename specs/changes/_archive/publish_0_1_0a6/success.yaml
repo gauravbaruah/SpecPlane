@@ -1,0 +1,51 @@
+change_id: "publish_0_1_0a6"
+kind: "evolve"
+criteria:
+  - id: criterion.mcp_run_repo_annotations_and_desc
+    promise: component.mcp_stdio
+    outcome: "MCP run defaults repo to spec_root.parent, declares destructiveHint=True and openWorldHint=True, and check_sync clarifies declared coverage vs behavioral verification."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_mcp_tests
+  - id: criterion.release_0_1_0a6_and_dev_specplane_id
+    promise: capability.specplane_package
+    outcome: "Package metadata, docs, server.json, and PYPI.md advertise 0.1.0a6 and dev.specplane/specplane with zero 0.1.0a5 leftovers."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_release_0_1_0a6_parity
+sensors:
+  - id: sensor_mcp_tests
+    promise: component.mcp_stdio
+    criteria:
+      - criterion.mcp_run_repo_annotations_and_desc
+    must: "tools.specplane.test_mcp passes all unit and subprocess tests including run default repo and safety annotations"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest exits 0"
+    run:
+      unittest: "tools.specplane.test_mcp"
+  - id: sensor_release_0_1_0a6_parity
+    promise: capability.specplane_package
+    criteria:
+      - criterion.release_0_1_0a6_and_dev_specplane_id
+    must: "0.1.0a6 version parity across pyproject.toml, telemetry.py, PYPI.md, README.md, docs/try.md, docs/use-in-your-project.md, and server.json with dev.specplane/specplane identity"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "argv exits 0"
+    run:
+      argv:
+        - "python3"
+        - "-c"
+        - >-
+          import json; from pathlib import Path;
+          files = ['pyproject.toml', 'tools/specplane/telemetry.py', 'PYPI.md', 'README.md', 'docs/try.md', 'docs/use-in-your-project.md', 'server.json'];
+          texts = {f: Path(f).read_text(encoding='utf-8') for f in files};
+          assert all('0.1.0a6' in t and '0.1.0a5' not in t for t in texts.values());
+          assert 'mcp-name: dev.specplane/specplane' in texts['PYPI.md'];
+          srv = json.loads(texts['server.json']);
+          assert srv['name'] == 'dev.specplane/specplane' and srv['version'] == '0.1.0a6';
+          assert srv['packages'][0]['version'] == '0.1.0a6'

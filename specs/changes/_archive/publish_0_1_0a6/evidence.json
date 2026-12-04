@@ -1,0 +1,75 @@
+{
+  "schema": "specplane-evidence/v1",
+  "source": "local_run",
+  "sources_present": [
+    "local_run"
+  ],
+  "change_id": "publish_0_1_0a6",
+  "latest_run_id": "20261204T195838Z_17af955c",
+  "timestamp": "2026-12-04T19:58:38Z",
+  "spec_revision": "sha256:635cca8c01eb4c1ef26c75bb114f8e013d9c44a9697d0bd1de74827671587ca4",
+  "commit_sha": "adce2abf9dfca989efc97bc3d58b7f7215ec465d",
+  "local_run_spec_revision": "sha256:635cca8c01eb4c1ef26c75bb114f8e013d9c44a9697d0bd1de74827671587ca4",
+  "local_run_commit_sha": "adce2abf9dfca989efc97bc3d58b7f7215ec465d",
+  "ok": true,
+  "lifecycle": {
+    "bit": "live",
+    "acceptance": "accepted",
+    "activation": "on",
+    "merged_dark": false,
+    "specs": {
+      "capability.specplane_package": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.mcp_stdio": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      }
+    }
+  },
+  "stale": false,
+  "stale_reasons": [],
+  "sensors": [
+    {
+      "sensor_id": "sensor_mcp_tests",
+      "criterion_id": "criterion.mcp_run_repo_annotations_and_desc",
+      "criteria": [
+        "criterion.mcp_run_repo_annotations_and_desc"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_mcp"
+      ],
+      "skips": 0,
+      "duration_ms": 693,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_release_0_1_0a6_parity",
+      "criterion_id": "criterion.release_0_1_0a6_and_dev_specplane_id",
+      "criteria": [
+        "criterion.release_0_1_0a6_and_dev_specplane_id"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [],
+      "skips": 0,
+      "duration_ms": 16,
+      "failure_detail": ""
+    }
+  ]
+}

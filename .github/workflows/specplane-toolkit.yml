@@ -96,7 +96,7 @@ jobs:
           from pathlib import Path
 
           expected_version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-          assert expected_version == "0.1.0a5", f"unexpected version: {expected_version}"
+          assert expected_version, "missing project.version in pyproject.toml"
 
           proc = subprocess.Popen(
               ["/tmp/specplane-venv/bin/specplane", "mcp", "--spec-root", "specs"],

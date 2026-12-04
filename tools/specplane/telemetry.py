@@ -14,7 +14,7 @@ import time
 import uuid
 from pathlib import Path
 
-VERSION = "0.1.0a5"
+VERSION = "0.1.0a6"
 
 _CALLERS = frozenset(
     {

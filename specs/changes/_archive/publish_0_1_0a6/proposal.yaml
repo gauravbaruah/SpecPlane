@@ -1,0 +1,18 @@
+id: "publish_0_1_0a6"
+kind: "evolve"
+status: "promoted"
+opened: "2026-12-04"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_package
+  - component.mcp_stdio
+why: >
+  Pre-release 0.1.0a6 fixes three remaining MCP polish issues before public
+  registry submission: MCP run defaults repo to spec_root.parent instead of
+  process cwd, run annotations honestly declare destructiveHint=True and
+  openWorldHint=True, check_sync description explicitly notes declared coverage
+  is not behavioral verification, and Official MCP Registry identity switches
+  to dev.specplane/specplane in server.json and PYPI.md.
+non_goals:
+  - "No schema changes (schema stays frozen at v9.2.1)."
+  - "No new runtime dependencies."
