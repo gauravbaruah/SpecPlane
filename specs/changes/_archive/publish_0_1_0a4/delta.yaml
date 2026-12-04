@@ -1,0 +1,33 @@
+change_id: "publish_0_1_0a4"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_package
+    op: replace
+    old: "The current published pre-release is 0.1.0a3. The first publish remains 0.1.0a1."
+    new: "The current published pre-release is 0.1.0a4. The first publish remains 0.1.0a1."
+    summary: "The current published pre-release is 0.1.0a4. The first publish remains 0.1.0a1."
+  - id: component.cli_accept
+    summary: "Declare implementation.realization.paths for cli.py and kernel.py."
+  - id: component.cli_blast
+    summary: "Declare implementation.realization.paths for cli.py, kernel.py, and impact.py."
+  - id: component.cli_check_sync
+    summary: "Declare implementation.realization.paths for cli.py, kernel.py, and ci_gate.py."
+  - id: component.cli_init
+    summary: "Declare implementation.realization.paths for cli.py and initkit.py."
+  - id: component.cli_list_gaps
+    summary: "Declare implementation.realization.paths for cli.py and kernel.py."
+  - id: component.cli_promote
+    summary: "Declare implementation.realization.paths for cli.py and kernel.py."
+  - id: component.cli_reconcile
+    summary: "Declare implementation.realization.paths for cli.py and drift.py."
+  - id: component.cli_retrieve
+    summary: "Declare implementation.realization.paths for cli.py and kernel.py."
+  - id: component.cli_run
+    summary: "Declare implementation.realization.paths for cli.py and kernel.py."
+  - id: component.cli_validate
+    summary: "Declare implementation.realization.paths for cli.py and validate.py."
+  - id: component.mcp_stdio
+    summary: "Declare implementation.realization.paths for mcp_stdio.py."
+REMOVED: []
+RENAMED: []

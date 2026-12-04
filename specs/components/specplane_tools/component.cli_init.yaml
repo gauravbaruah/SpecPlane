@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "init"]
   last_updated: "2026-12-03"
   status: "draft"
-  version: "1.9.3"
+  version: "1.9.4"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "publish_0_1_0a4"
+    summary: "Declare implementation.realization.paths for cli.py and initkit.py."
+    breaking: false
   - date: "2026-12-03"
     author: "cluster_b1_analytics_privacy_qa"
     summary: "Update initkit.py and specplane.config.json.example to default new projects to schemaVersion 9.2.1, reference specplane_schema_prompt_v9.2.1.md, and include the QA handshake note pointing external/browser QA agents to specplane-qa (get_acceptance_criteria -> verify -> record_evidence)."
@@ -98,6 +102,10 @@ planning:
     readiness: "in-progress"
 
 implementation:
+  realization:
+    paths:
+      - "tools/specplane/cli.py"
+      - "tools/specplane/initkit.py"
   dependencies:
     internal: []
     external: []

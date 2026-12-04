@@ -1,0 +1,46 @@
+change_id: "publish_0_1_0a4"
+kind: "evolve"
+criteria:
+  - id: criterion.release_version_parity_0_1_0a4
+    promise: capability.specplane_package
+    outcome: "pyproject.toml, tools/specplane/telemetry.py, PYPI.md, README.md, docs/try.md, and docs/use-in-your-project.md reference 0.1.0a4 and contain zero 0.1.0a3 references."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_release_version_parity
+  - id: criterion.self_reconcile_12_of_12
+    promise: component.cli_reconcile
+    outcome: "reconcile --spec-root specs reports mapped_components: 12/12 and missing: (none) across all 12 kernel tool components."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_self_reconcile_12_of_12
+sensors:
+  - id: sensor_release_version_parity
+    promise: capability.specplane_package
+    criteria:
+      - criterion.release_version_parity_0_1_0a4
+    must: "Package metadata, telemetry VERSION, and obtaining docs all reference 0.1.0a4 with zero 0.1.0a3 leftovers."
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "argv exits 0"
+    run:
+      argv:
+        - "python3"
+        - "-c"
+        - "from pathlib import Path; files = ['pyproject.toml', 'tools/specplane/telemetry.py', 'PYPI.md', 'README.md', 'docs/try.md', 'docs/use-in-your-project.md']; texts = {f: Path(f).read_text(encoding='utf-8') for f in files}; missing = [f for f, t in texts.items() if '0.1.0a4' not in t]; stale = [f for f, t in texts.items() if '0.1.0a3' in t]; assert not missing and not stale, f'missing={missing} stale={stale}'"
+  - id: sensor_self_reconcile_12_of_12
+    promise: component.cli_reconcile
+    criteria:
+      - criterion.self_reconcile_12_of_12
+    must: "reconcile --spec-root specs reports mapped_components: 12/12 and missing: (none)."
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "argv exits 0"
+    run:
+      argv:
+        - "python3"
+        - "-c"
+        - "import subprocess, sys; out = subprocess.check_output([sys.executable, 'tools/specplane/cli.py', 'reconcile', '--spec-root', 'specs'], text=True); assert 'mapped_components: 12/12' in out and 'missing:\\n  (none)' in out, out"

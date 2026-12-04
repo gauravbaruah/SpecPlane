@@ -19,7 +19,7 @@ specplane init
 #           --dest PATH  if you are not already in the product repo
 ```
 
-The current PyPI release is the pre-release `0.1.0a3`, which predates schema v9.2.x, the QA commands, and the viewer upgrades on `main`. Python 3.10 or newer. There is no `npx` package. To pin a commit: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init`.
+The current PyPI release is the pre-release `0.1.0a4` (schema v9.2.1, honest kernel, promote-before-merge, QA handshake, and live-watch viewer). Python 3.10 or newer. There is no `npx` package. To pin a commit: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init`.
 
 Fallback from a checkout (Python 3.10+):
 

@@ -6,13 +6,17 @@ meta:
   domain: "infrastructure"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "accept"]
-  last_updated: "2026-10-06"
+  last_updated: "2026-12-03"
   status: "draft"
-  version: "1.0.0"
+  version: "1.0.1"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "publish_0_1_0a4"
+    summary: "Declare implementation.realization.paths for cli.py and kernel.py."
+    breaking: false
   - date: "2026-10-06"
     author: "promote_change"
     summary: "accept --ids drops inferred on named ids, bumps the changelog, and retrieve then shows live. CLI only. Not MCP. Does not parse application source."
@@ -37,6 +41,10 @@ planning:
       - "Must not read .py, .go, .ts, or other application source to invent ids"
 
 implementation:
+  realization:
+    paths:
+      - "tools/specplane/cli.py"
+      - "tools/specplane/kernel.py"
   dependencies:
     internal: []
     external: []

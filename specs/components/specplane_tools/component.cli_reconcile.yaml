@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "reconcile"]
   last_updated: "2026-12-03"
   status: "draft"
-  version: "1.0.1"
+  version: "1.0.2"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "publish_0_1_0a4"
+    summary: "Declare implementation.realization.paths for cli.py and drift.py."
+    breaking: false
   - date: "2026-12-03"
     author: "honest_kernel_v2"
     summary: "Compute and print mapped_components X/Y, warn loudly on 0/Y, add --strict flag, and return exit 1 on missing declared paths or strict failure."
@@ -40,7 +44,9 @@ planning:
 
 implementation:
   realization:
-    paths: []
+    paths:
+      - "tools/specplane/cli.py"
+      - "tools/specplane/drift.py"
   dependencies:
     internal: []
     external: []
