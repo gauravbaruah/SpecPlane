@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli"]
   last_updated: "2026-12-03"
   status: "draft"
-  version: "1.9.3"
+  version: "1.9.4"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "publish_0_1_0a4"
+    summary: "Declare implementation.realization.paths for cli.py, kernel.py, and ci_gate.py."
+    breaking: false
   - date: "2026-12-03"
     author: "wave_1b_promote_qa"
     summary: "Integrate deferred/no_spec_impact governance in ci_gate.py and surface check_evidence_staleness findings in check_sync."
@@ -96,6 +100,11 @@ planning:
       - "Must not be invoked as self-grade by the same maker session as the only check"
 
 implementation:
+  realization:
+    paths:
+      - "tools/specplane/cli.py"
+      - "tools/specplane/kernel.py"
+      - "tools/specplane/ci_gate.py"
   dependencies:
     internal:
       - "component.cli_retrieve"

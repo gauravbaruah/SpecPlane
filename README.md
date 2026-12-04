@@ -42,7 +42,7 @@ Command events stay on this machine. `specplane usage report` prints the counts.
 
 ## Use it in your project
 
-Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a3`. It predates schema v9.2.x, the QA commands, and the viewer upgrades on `main`; to get those now, install from git (below). There is no `npx` package.
+Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a4` (schema v9.2.1, honest kernel, promote-before-merge, QA handshake, and live-watch viewer). There is no `npx` package.
 
 ```bash
 pip install specplane

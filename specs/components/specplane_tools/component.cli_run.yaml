@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "run"]
   last_updated: "2026-12-03"
   status: "draft"
-  version: "1.5.4"
+  version: "1.5.5"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "publish_0_1_0a4"
+    summary: "Declare implementation.realization.paths for cli.py and kernel.py."
+    breaking: false
   - date: "2026-12-03"
     author: "wave_1b_promote_qa"
     summary: "Add checklist (--sign-off), criteria --json, and record-evidence CLI subcommands and mirror acceptance/activation into evidence.json on --record."
@@ -77,6 +81,10 @@ planning:
       - "must: is never executed"
 
 implementation:
+  realization:
+    paths:
+      - "tools/specplane/cli.py"
+      - "tools/specplane/kernel.py"
   dependencies:
     internal: []
     external: []

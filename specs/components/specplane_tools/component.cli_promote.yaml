@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "promote"]
   last_updated: "2026-12-03"
   status: "draft"
-  version: "1.0.2"
+  version: "1.0.3"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "publish_0_1_0a4"
+    summary: "Declare implementation.realization.paths for cli.py and kernel.py."
+    breaking: false
   - date: "2026-12-03"
     author: "wave_1b_promote_qa"
     summary: "Add --dry-run, --repo, and --record flags, unified diff preview without writes, cross-change conflict detection, stale evidence.json enforcement, and replace/retire delta execution."
@@ -43,6 +47,10 @@ planning:
       - "RENAMED or ADDED that the live graph does not already match exits 1 and writes nothing"
 
 implementation:
+  realization:
+    paths:
+      - "tools/specplane/cli.py"
+      - "tools/specplane/kernel.py"
   dependencies:
     internal: []
     external: []

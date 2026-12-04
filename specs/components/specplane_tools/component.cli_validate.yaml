@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli"]
   last_updated: "2026-12-03"
   status: "draft"
-  version: "1.4.5"
+  version: "1.4.6"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-03"
+    author: "publish_0_1_0a4"
+    summary: "Declare implementation.realization.paths for cli.py and validate.py."
+    breaking: false
   - date: "2026-12-03"
     author: "cluster_b2_ai_native_v921"
     summary: "Add guardrail, harness, and loop to AI_NATIVE_TYPES in validate.py and implement check_ai_native_v921 (Rule 6 ai_config requirement and Rules 33-36) wired into validate() with v921_sev while preserving v9.1.0 and v9.2.0 backward compatibility."
@@ -80,6 +84,10 @@ planning:
       - "Unreadable YAML → parse error, not a live graph"
 
 implementation:
+  realization:
+    paths:
+      - "tools/specplane/cli.py"
+      - "tools/specplane/validate.py"
   dependencies:
     internal: []
     external: []

@@ -1,0 +1,27 @@
+id: "publish_0_1_0a4"
+kind: "evolve"
+status: "promoted"
+opened: "2026-12-03"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_package
+  - component.cli_accept
+  - component.cli_blast
+  - component.cli_check_sync
+  - component.cli_init
+  - component.cli_list_gaps
+  - component.cli_promote
+  - component.cli_reconcile
+  - component.cli_retrieve
+  - component.cli_run
+  - component.cli_validate
+  - component.mcp_stdio
+why: >
+  Bump the published SpecPlane pre-release from 0.1.0a3 to 0.1.0a4 across
+  package metadata, telemetry VERSION, and obtaining docs (shipping schema
+  v9.2.1, honest kernel, promote-before-merge, QA handshake, and live-watch
+  viewer), and declare implementation.realization.paths on the remaining 11
+  kernel tool components so reconcile reaches 12/12 self-reconcile coverage.
+non_goals:
+  - "Do not publish to PyPI from this change; publish remains a release step."
+  - "Do not change kernel behavior or add new CLI flags."
