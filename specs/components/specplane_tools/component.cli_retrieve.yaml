@@ -6,13 +6,17 @@ meta:
   domain: "infrastructure"
   owner: "SpecPlane"
   tags: ["kernel", "cli"]
-  last_updated: "2026-12-03"
+  last_updated: "2026-12-04"
   status: "draft"
-  version: "1.6.3"
+  version: "1.6.4"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-04"
+    author: "release_0_1_0a5_mcp_hardening"
+    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
+    breaking: false
   - date: "2026-12-03"
     author: "publish_0_1_0a4"
     summary: "Declare implementation.realization.paths for cli.py and kernel.py."

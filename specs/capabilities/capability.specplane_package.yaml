@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "package", "install"]
-  last_updated: "2026-12-03"
+  last_updated: "2026-12-04"
   status: "planned"
-  version: "1.3.3"
+  version: "1.3.4"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-04"
+    author: "release_0_1_0a5_mcp_hardening"
+    summary: "The current published pre-release is 0.1.0a5. The first publish remains 0.1.0a1."
+    breaking: false
   - date: "2026-12-03"
     author: "publish_0_1_0a4"
     summary: "The current published pre-release is 0.1.0a4. The first publish remains 0.1.0a1."
@@ -48,7 +52,7 @@ responsibilities:
   - "Keep a SpecPlane checkout able to install the same command for people working on this repo"
   - "The first publish is the pre-release 0.1.0a1"
   - "specplane uninstall removes the kit copy and leaves specs/ in place. It does not remove the specplane command"
-  - "The current published pre-release is 0.1.0a4. The first publish remains 0.1.0a1."
+  - "The current published pre-release is 0.1.0a5. The first publish remains 0.1.0a1."
 
 flows:
   - id: publish_to_pypi

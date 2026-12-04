@@ -18,7 +18,7 @@ When an external QA agent (browser automation, Playwright, API tester, or integr
 Query merged acceptance criteria before executing tests.
 
 - **MCP tool:** `get_acceptance_criteria(change="<slug>")`
-- **CLI:** `specplane criteria --change <slug> --json` (or `python3 tools/specplane/cli.py criteria --change <slug> --json --spec-root specs`)
+- **CLI:** `specplane criteria --change <slug> --json --spec-root specs` (fallback: `python3 tools/specplane/cli.py criteria --change <slug> --json --spec-root specs` only if `specplane` is not on PATH)
 
 The payload returns:
 - Live capability and foundation criteria merged with open change criteria (`specs/changes/<slug>/success.yaml`)
@@ -56,7 +56,7 @@ Record verification outcomes back into SpecPlane.
 
 - **CLI:**
   ```bash
-  python3 tools/specplane/cli.py record-evidence \
+  specplane record-evidence \
     --spec-root specs \
     --change <slug> \
     --criterion-id <criterion_id> \
@@ -68,6 +68,7 @@ Record verification outcomes back into SpecPlane.
     [--notes "<notes>"] \
     [--sensor-id <sensor_id>]
   ```
+  Fall back to `python3 tools/specplane/cli.py record-evidence ...` only if `specplane` is not on PATH.
 
 This writes an external evidence record into `.specplane/evidence/` tagged `source: external_agent` and updates `specs/changes/<slug>/evidence.json`.
 
@@ -82,10 +83,10 @@ For criteria with `execution_mode: manual` or `test_type: ux|manual`, or when a 
 Generate a checklist without engineering diagnostics, internal stack traces, or unit test details:
 
 ```bash
-python3 tools/specplane/cli.py checklist --spec-root specs --change <slug>
+specplane checklist --spec-root specs --change <slug>
 ```
 
-Add `--json` for machine-readable output.
+Add `--json` for machine-readable output. Fall back to `python3 tools/specplane/cli.py checklist ...` only if `specplane` is not on PATH.
 
 ### 2. Surface in Chat
 
@@ -104,7 +105,7 @@ Example surfaced checklist:
 Once the reviewer explicitly approves, rejects, or defers a criterion:
 
 ```bash
-python3 tools/specplane/cli.py checklist \
+specplane checklist \
   --spec-root specs \
   --change <slug> \
   --sign-off <criterion_id> \
@@ -112,5 +113,7 @@ python3 tools/specplane/cli.py checklist \
   [--outcome passed|failed|rejected|deferred] \
   [--notes "<notes>"]
 ```
+
+Fall back to `python3 tools/specplane/cli.py checklist ...` only if `specplane` is not on PATH.
 
 This records `source: human_signoff` in `evidence.json`, updates acceptance status, and marks the item complete in subsequent checklist views.

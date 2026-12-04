@@ -6,20 +6,21 @@ This page puts the **kit** into *your* product repo. Your `specs/` is your overl
 
 ## Setup (once)
 
-The consumer obtain path is `pip install specplane`.
+The consumer obtain path is an isolated install (`uv tool install specplane==0.1.0a5`, `uvx specplane==0.1.0a5`, or `pip install "specplane==0.1.0a5"`).
 
 In the **product** repo (must not be the SpecPlane kit root):
 
 ```bash
-pip install specplane
-# or: uv tool install specplane
+uv tool install specplane==0.1.0a5
+# or run without a global install: uvx specplane==0.1.0a5 init
+# or: pip install "specplane==0.1.0a5"
 specplane init
 # optional: --kit-only   skip tools/specplane
 #           --force      replace dest/specplane
 #           --dest PATH  if you are not already in the product repo
 ```
 
-The current PyPI release is the pre-release `0.1.0a4` (schema v9.2.1, honest kernel, promote-before-merge, QA handshake, and live-watch viewer). Python 3.10 or newer. There is no `npx` package. To pin a commit: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init`.
+The current PyPI release is the pre-release `0.1.0a5` (schema v9.2.1, hardened stdio MCP server, honest kernel, promote-before-merge, QA handshake, and live-watch viewer). Python 3.10 or newer. There is no `npx` package. Local usage logging stays on your machine in `~/.specplane/events` with zero upload; run `specplane usage disable` to turn it off. To pin a commit: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init`.
 
 Fallback from a checkout (Python 3.10+):
 
@@ -91,24 +92,32 @@ If you already have an `AGENTS.md`, keep your project rules and append the SpecP
 
 ### Optional local MCP
 
-Skills already call the kernel. To expose retrieve, blast, impact, check_sync, list_gaps, and run as tools, start the same server with `specplane mcp`. Validate, promote, accept, and reconcile stay CLI-only.
+Skills already call the kernel. To expose all 9 MCP tools (`retrieve`, `blast`, `impact`, `check_sync`, `list_gaps`, `history`, `run`, `get_acceptance_criteria`, `record_evidence`), start the stdio server with `specplane mcp`. `validate`, `reconcile`, `promote`, `accept`, and `checklist` stay CLI-only.
 
-**Cursor** (`~/.cursor/mcp.json`) or **Claude Desktop** (`claude_desktop_config.json`):
+Configure MCP **per-project** with an explicit `--spec-root` pointing to your project’s `specs/` directory so clients do not depend on an ambiguous working directory.
+
+**Cursor** (per-project `.cursor/mcp.json`):
 
 ```json
 {
   "mcpServers": {
     "specplane": {
       "command": "specplane",
-      "args": ["mcp"]
+      "args": ["mcp", "--spec-root", "/abs/path/to/your-project/specs"]
     }
   }
 }
 ```
 
-**Claude Code** — same JSON in the project `.mcp.json`, or `claude mcp add specplane -- specplane mcp`.
+**Claude Code** — same JSON in the project `.mcp.json`, or:
 
-If `specplane` is not on PATH, point `command` at `python3` and `args` at that repo’s `tools/specplane/mcp_stdio.py`. That `python3` must be able to import PyYAML (`pip install pyyaml` or `pip install -e /path/to/SpecPlane`).
+```bash
+claude mcp add specplane -- specplane mcp --spec-root /abs/path/to/your-project/specs
+```
+
+**Claude Desktop** (`claude_desktop_config.json`) — use the same `mcpServers.specplane` entry above with an explicit `--spec-root /abs/path/to/your-project/specs` for the active project.
+
+If `specplane` is not on PATH, point `command` at `python3` and `args` at `["/abs/path/to/your-project/tools/specplane/cli.py", "mcp", "--spec-root", "/abs/path/to/your-project/specs"]`. That `python3` must be able to import PyYAML (`pip install pyyaml` or `pip install -e /path/to/SpecPlane`).
 
 ### Optional CI
 

@@ -1,0 +1,85 @@
+change_id: "release_0_1_0a5_mcp_hardening"
+kind: "evolve"
+criteria:
+  - id: criterion.mcp_stdio_hardened
+    promise: component.mcp_stdio
+    outcome: "MCP stdio server passes dual-framing, error-recovery, annotations, isError, telemetry, and check_sync Git-parity tests in tools.specplane.test_mcp."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_mcp_tests
+  - id: criterion.release_version_and_docs_parity_0_1_0a5
+    promise: capability.specplane_package
+    outcome: "Package metadata, telemetry VERSION, obtaining docs, and MCP registry manifests reference 0.1.0a5 with zero 0.1.0a4 leftovers, include PYPI.md mcp-name, valid server.json and glama.json, and list all 9 MCP tools in docs/use-in-your-project.md."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_release_version_and_docs_parity
+  - id: criterion.skills_byte_identical_and_binary_first
+    promise: capability.specplane_init
+    outcome: ".agents/skills and .cursor/skills are byte-identical across all 8 skills and prefer the installed specplane binary."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_skills_byte_identical
+  - id: criterion.self_reconcile_12_of_12
+    promise: component.cli_check_sync
+    outcome: "reconcile --spec-root specs reports mapped_components: 12/12 and missing: (none) across all 12 kernel tool components."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_self_reconcile_12_of_12
+sensors:
+  - id: sensor_mcp_tests
+    promise: component.mcp_stdio
+    criteria:
+      - criterion.mcp_stdio_hardened
+    must: "tools.specplane.test_mcp passes all unit and subprocess MCP hardening tests."
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest exits 0"
+    run:
+      unittest: "tools.specplane.test_mcp"
+  - id: sensor_release_version_and_docs_parity
+    promise: capability.specplane_package
+    criteria:
+      - criterion.release_version_and_docs_parity_0_1_0a5
+    must: "Version 0.1.0a5 parity (zero 0.1.0a4), PYPI.md mcp-name, valid server.json and glama.json, and all 9 MCP tools in docs/use-in-your-project.md."
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "argv exits 0"
+    run:
+      argv:
+        - "python3"
+        - "-c"
+        - "import json; from pathlib import Path; files = ['pyproject.toml', 'tools/specplane/telemetry.py', 'PYPI.md', 'README.md', 'docs/try.md', 'docs/use-in-your-project.md', 'server.json']; texts = {f: Path(f).read_text(encoding='utf-8') for f in files}; missing = [f for f, t in texts.items() if '0.1.0a5' not in t]; stale = [f for f, t in texts.items() if '0.1.0a4' in t]; assert not missing and not stale, f'missing={missing} stale={stale}'; assert 'mcp-name: io.github.gauravbaruah/specplane' in texts['PYPI.md'], 'PYPI.md missing mcp-name'; srv = json.loads(texts['server.json']); assert srv.get('name') == 'io.github.gauravbaruah/specplane' and srv.get('version') == '0.1.0a5', srv; pkgs = srv.get('packages') or []; assert pkgs and pkgs[0].get('registryType') == 'pypi' and pkgs[0].get('identifier') == 'specplane' and pkgs[0].get('version') == '0.1.0a5' and (pkgs[0].get('transport') or {}).get('type') == 'stdio', pkgs; glama = json.loads(Path('glama.json').read_text(encoding='utf-8')); assert glama.get('$schema') and 'gauravbaruah' in (glama.get('maintainers') or []), glama; tools = ['retrieve', 'blast', 'impact', 'check_sync', 'list_gaps', 'history', 'run', 'get_acceptance_criteria', 'record_evidence']; missing_tools = [t for t in tools if t not in texts['docs/use-in-your-project.md']]; assert not missing_tools, f'missing_tools={missing_tools}'"
+  - id: sensor_skills_byte_identical
+    promise: capability.specplane_init
+    criteria:
+      - criterion.skills_byte_identical_and_binary_first
+    must: ".agents/skills and .cursor/skills are byte-identical across all 8 skills and prefer the specplane binary."
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "argv exits 0"
+    run:
+      argv:
+        - "python3"
+        - "-c"
+        - "from pathlib import Path; a, c = Path('.agents/skills'), Path('.cursor/skills'); af = sorted(p.relative_to(a) for p in a.rglob('*') if p.is_file()); cf = sorted(p.relative_to(c) for p in c.rglob('*') if p.is_file()); assert af == cf and len(af) >= 8, (af, cf); diffs = [str(r) for r in af if (a / r).read_bytes() != (c / r).read_bytes()]; assert not diffs, f'diffs={diffs}'; texts = {p.parent.name: p.read_text(encoding='utf-8') for p in sorted(a.glob('specplane-*/SKILL.md'))}; assert len(texts) == 8, sorted(texts); bad = [k for k, t in texts.items() if 'tools/specplane/cli.py' in t and 'specplane ' not in t]; assert not bad, f'missing specplane binary preference in: {bad}'; assert 'specplane retrieve' in texts['specplane-implement'] and 'specplane validate' in texts['specplane-validate']"
+  - id: sensor_self_reconcile_12_of_12
+    promise: component.cli_check_sync
+    criteria:
+      - criterion.self_reconcile_12_of_12
+    must: "reconcile --spec-root specs reports mapped_components: 12/12 and missing: (none)."
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "argv exits 0"
+    run:
+      argv:
+        - "python3"
+        - "-c"
+        - "import os, subprocess, sys; py = '.venv/bin/python' if os.path.isfile('.venv/bin/python') else sys.executable; out = subprocess.check_output([py, 'tools/specplane/cli.py', 'reconcile', '--spec-root', 'specs'], text=True); assert 'mapped_components: 12/12' in out and 'missing:\\n  (none)' in out, out"

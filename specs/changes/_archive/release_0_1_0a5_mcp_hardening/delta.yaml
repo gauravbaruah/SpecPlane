@@ -1,0 +1,52 @@
+change_id: "release_0_1_0a5_mcp_hardening"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_package
+    op: replace
+    old: "The current published pre-release is 0.1.0a4. The first publish remains 0.1.0a1."
+    new: "The current published pre-release is 0.1.0a5. The first publish remains 0.1.0a1."
+    summary: "The current published pre-release is 0.1.0a5. The first publish remains 0.1.0a1."
+  - id: component.mcp_stdio
+    summary: >
+      Harden stdio MCP server with dual NDJSON and legacy Content-Length
+      framing, JSON-RPC -32700 parse-error recovery, ping, protocol version
+      negotiation, check_sync Git change-discovery parity, optional run
+      record/timeout_s parameters, semantic tool and parameter descriptions
+      with MCP annotations on all 9 tools, isError tool-execution responses,
+      dynamic telemetry.VERSION in serverInfo, and invoked_via="mcp" telemetry.
+  - id: capability.specplane_check_sync
+    summary: >
+      Share Git change discovery and unmapped_changed reporting between CLI
+      check_sync and MCP check_sync when changed_ids is omitted.
+  - id: component.cli_check_sync
+    summary: >
+      Move Git change-discovery helpers into kernel.py and re-export from
+      cli.py so CLI and MCP check_sync execute the same discovery path.
+  - id: capability.specplane_init
+    summary: >
+      Update all 8 skills in .agents/skills and .cursor/skills (byte-identical)
+      to prefer the installed specplane binary with cli.py fallback; update
+      public docs for per-project MCP --spec-root setup and all 9 MCP tools;
+      add Official MCP Registry (server.json, PYPI.md mcp-name) and Glama
+      (glama.json) metadata plus wheel-install CI smoke verification.
+  - id: "component.cli_accept"
+    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
+  - id: "component.cli_blast"
+    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
+  - id: "component.cli_init"
+    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
+  - id: "component.cli_list_gaps"
+    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
+  - id: "component.cli_promote"
+    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
+  - id: "component.cli_reconcile"
+    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
+  - id: "component.cli_retrieve"
+    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
+  - id: "component.cli_run"
+    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
+  - id: "component.cli_validate"
+    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
+REMOVED: []
+RENAMED: []

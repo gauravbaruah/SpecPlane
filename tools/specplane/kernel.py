@@ -1471,6 +1471,45 @@ def reconcile(
     }
 
 
+def _git_lines(repo: Path, args: list[str]) -> list[str]:
+    try:
+        out = subprocess.check_output(
+            ["git", *args], cwd=repo, text=True, stderr=subprocess.DEVNULL
+        )
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return []
+    return [line.strip() for line in out.splitlines() if line.strip()]
+
+
+def git_changed_files(repo: Path) -> list[str]:
+    """Staged + unstaged + untracked (Q115). Paths are relative to repo, not the git toplevel."""
+    names = set(_git_lines(repo, ["diff", "--name-only", "--relative", "--cached"]))
+    names.update(_git_lines(repo, ["diff", "--name-only", "--relative", "HEAD"]))
+    if not names:
+        names.update(_git_lines(repo, ["diff", "--name-only", "--relative"]))
+    names.update(_git_lines(repo, ["ls-files", "--others", "--exclude-standard"]))
+    return sorted(names)
+
+
+def paths_for_config_dir(repo: Path, config_dir: Path, files: list[str]) -> list[str]:
+    """Drop the config-dir prefix when repo is the git toplevel and config lives below it."""
+    try:
+        prefix = config_dir.resolve().relative_to(repo.resolve()).as_posix()
+    except ValueError:
+        return files
+    if not prefix or prefix == ".":
+        return files
+    prefix = prefix.rstrip("/") + "/"
+    adjusted: list[str] = []
+    for name in files:
+        norm = name.replace("\\", "/")
+        if norm.startswith(prefix):
+            adjusted.append(norm[len(prefix) :])
+        else:
+            adjusted.append(norm)
+    return adjusted
+
+
 def default_changed_ids(
     kernel: Kernel, files: list[str], repo: Path
 ) -> tuple[list[str], list[str]]:

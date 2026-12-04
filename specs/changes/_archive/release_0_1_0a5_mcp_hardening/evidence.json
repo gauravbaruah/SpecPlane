@@ -1,0 +1,201 @@
+{
+  "schema": "specplane-evidence/v1",
+  "source": "local_run",
+  "sources_present": [
+    "local_run"
+  ],
+  "change_id": "release_0_1_0a5_mcp_hardening",
+  "latest_run_id": "20261204T192832Z_f540207a",
+  "timestamp": "2026-12-04T19:28:32Z",
+  "spec_revision": "sha256:091516fc61ae8e930568b52646b44b23c126df2445ba5bcf120bd682e73cb66a",
+  "commit_sha": "9c1e925dfca0dae90b36f1a82d464d256b405233",
+  "local_run_spec_revision": "sha256:091516fc61ae8e930568b52646b44b23c126df2445ba5bcf120bd682e73cb66a",
+  "local_run_commit_sha": "9c1e925dfca0dae90b36f1a82d464d256b405233",
+  "ok": true,
+  "lifecycle": {
+    "bit": "live",
+    "acceptance": "accepted",
+    "activation": "on",
+    "merged_dark": false,
+    "specs": {
+      "capability.specplane_check_sync": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "capability.specplane_init": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "capability.specplane_package": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_accept": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_blast": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_check_sync": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_init": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_list_gaps": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_promote": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_reconcile": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_retrieve": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_run": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_validate": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.mcp_stdio": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      }
+    }
+  },
+  "stale": false,
+  "stale_reasons": [],
+  "sensors": [
+    {
+      "sensor_id": "sensor_mcp_tests",
+      "criterion_id": "criterion.mcp_stdio_hardened",
+      "criteria": [
+        "criterion.mcp_stdio_hardened"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_mcp"
+      ],
+      "skips": 0,
+      "duration_ms": 706,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_release_version_and_docs_parity",
+      "criterion_id": "criterion.release_version_and_docs_parity_0_1_0a5",
+      "criteria": [
+        "criterion.release_version_and_docs_parity_0_1_0a5"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [],
+      "skips": 0,
+      "duration_ms": 17,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_skills_byte_identical",
+      "criterion_id": "criterion.skills_byte_identical_and_binary_first",
+      "criteria": [
+        "criterion.skills_byte_identical_and_binary_first"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [],
+      "skips": 0,
+      "duration_ms": 17,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_self_reconcile_12_of_12",
+      "criterion_id": "criterion.self_reconcile_12_of_12",
+      "criteria": [
+        "criterion.self_reconcile_12_of_12"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [],
+      "skips": 0,
+      "duration_ms": 217,
+      "failure_detail": ""
+    }
+  ]
+}

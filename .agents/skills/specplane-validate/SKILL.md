@@ -11,14 +11,14 @@ Read `specplane/core_prompt/applicable/08-validation-rules.md` and `11-guidance-
 
 ## Procedure
 
-1. Prefer the kernel CLI when present (`--spec-root specs`). Do not add git hooks or CI jobs.
+1. Prefer the installed `specplane` CLI on PATH (`--spec-root specs`); fall back to `python3 tools/specplane/cli.py <cmd> ...` only if `specplane` is not on PATH. Do not add git hooks or CI jobs.
 
    ```bash
-   python3 tools/specplane/cli.py validate --spec-root specs
-   python3 tools/specplane/cli.py check_sync --spec-root specs
+   specplane validate --spec-root specs
+   specplane check_sync --spec-root specs
    ```
 
-   `python3 tools/specplane/validate.py` is validate-only. Use `cli.py retrieve <id>` / `blast <id>` when the review is about one promise or impact, not the whole tree.
+   `python3 tools/specplane/validate.py` is validate-only. Use `specplane retrieve <id>` / `specplane blast <id>` (or `cli.py`) when the review is about one promise or impact, not the whole tree.
 
    Set `SPECPLANE_CALLER=cursor_skill` on those commands. A local event is recorded unless `usage disable` was run. Nothing is uploaded.
 

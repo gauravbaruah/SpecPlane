@@ -8,8 +8,11 @@ No infer, specify, or implement tools.
 
 from __future__ import annotations
 
+import io
 import json
+import math
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -19,22 +22,27 @@ if str(ROOT) not in sys.path:
 
 from impact import format_impact, impact  # noqa: E402
 from kernel import (  # noqa: E402
+    SENSOR_TIMEOUT_S,
     blast,
     build_acceptance_criteria,
     change_ledger,
     check_sync,
+    default_changed_ids,
     format_blast,
     format_check_sync,
     format_history,
     format_list_gaps,
     format_retrieve,
     format_run,
+    git_changed_files,
     list_gaps,
     load_kernel,
+    paths_for_config_dir,
     record_external_evidence,
     retrieve,
     run_sensors,
 )
+from telemetry import VERSION, record_command  # noqa: E402
 from validate import resolve_spec_root  # noqa: E402
 
 MCP_TOOLS = (
@@ -49,20 +57,132 @@ MCP_TOOLS = (
     "record_evidence",
 )
 
+_SUPPORTED_PROTOCOL_VERSIONS = frozenset(
+    {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
+)
+
+_DESCRIPTIONS: dict[str, str] = {
+    "retrieve": (
+        "Fetch one SpecPlane specification node, its live graph links, open-change "
+        "deltas, and leftovers by ID. Call this before editing code or authoring a change."
+    ),
+    "blast": (
+        "Compute the affected specification graph for a SpecPlane ID (foundations are "
+        "terminal). Use after retrieve to see what downstream specs a change touches."
+    ),
+    "impact": (
+        "Explain the affected subgraph for a SpecPlane ID or open change slug across "
+        "system, product, quality, governance, and ownership dimensions."
+    ),
+    "check_sync": (
+        "Verify declared spec coverage against an open or promoted change. When "
+        "changed_ids is omitted, discovers changed files via Git and reports unmapped "
+        "files alongside mapped SpecPlane IDs."
+    ),
+    "list_gaps": (
+        "List advisory specification and verification gaps across the spec tree "
+        "(missing sensors, unverified criteria, orphan nodes)."
+    ),
+    "history": (
+        "Show the generated change ledger from open and archived change packets, "
+        "optionally filtered to one SpecPlane ID."
+    ),
+    "run": (
+        "Execute automated checks already bound in a change's success.yaml and return "
+        "the structured sensor evidence report."
+    ),
+    "get_acceptance_criteria": (
+        "Return merged acceptance criteria for an open or promoted change, combining "
+        "live specs, open deltas, realization paths, and current QA evidence."
+    ),
+    "record_evidence": (
+        "Record structured external QA verification evidence (source=external_agent) "
+        "against a specific acceptance criterion for a change."
+    ),
+}
+
+_ANNOTATIONS: dict[str, dict[str, bool]] = {
+    "retrieve": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
+    "blast": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
+    "impact": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
+    "check_sync": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
+    "list_gaps": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
+    "history": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
+    "run": {
+        "readOnlyHint": False,
+        "destructiveHint": False,
+        "idempotentHint": False,
+        "openWorldHint": False,
+    },
+    "get_acceptance_criteria": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
+    "record_evidence": {
+        "readOnlyHint": False,
+        "destructiveHint": False,
+        "idempotentHint": False,
+        "openWorldHint": False,
+    },
+}
+
+_SPEC_ROOT_PROP = {
+    "type": "string",
+    "description": "Path to the specs/ directory (defaults to server --spec-root or specplane.config.json).",
+}
+
 _SCHEMAS: dict[str, dict[str, Any]] = {
     "retrieve": {
         "type": "object",
         "properties": {
-            "id": {"type": "string"},
-            "spec_root": {"type": "string"},
+            "id": {
+                "type": "string",
+                "description": "SpecPlane specification ID to retrieve (e.g., capability.authentication).",
+            },
+            "spec_root": _SPEC_ROOT_PROP,
         },
         "required": ["id"],
     },
     "blast": {
         "type": "object",
         "properties": {
-            "id": {"type": "string"},
-            "spec_root": {"type": "string"},
+            "id": {
+                "type": "string",
+                "description": "SpecPlane specification ID to compute downstream blast radius from.",
+            },
+            "spec_root": _SPEC_ROOT_PROP,
         },
         "required": ["id"],
     },
@@ -71,37 +191,44 @@ _SCHEMAS: dict[str, dict[str, Any]] = {
         "properties": {
             "id": {
                 "type": "string",
-                "description": "SpecPlane id or open change folder. No git diff required.",
+                "description": "SpecPlane ID or open change folder slug. No git diff required.",
             },
-            "spec_root": {"type": "string"},
+            "spec_root": _SPEC_ROOT_PROP,
         },
         "required": ["id"],
     },
     "check_sync": {
         "type": "object",
         "properties": {
-            "spec_root": {"type": "string"},
+            "spec_root": _SPEC_ROOT_PROP,
             "changed_ids": {
                 "type": "string",
-                "description": "Comma-separated SpecPlane ids",
+                "description": "Comma-separated SpecPlane IDs. When omitted, discovered automatically via Git.",
             },
             "change": {
                 "type": "string",
-                "description": "Scope coverage to specs/changes/<slug> (same as CLI --change)",
+                "description": "Scope coverage to specs/changes/<slug> (same as CLI --change).",
+            },
+            "repo": {
+                "type": "string",
+                "description": "Git repository root for default changed-file discovery when changed_ids is omitted (defaults to spec_root parent).",
             },
         },
         "required": [],
     },
     "list_gaps": {
         "type": "object",
-        "properties": {"spec_root": {"type": "string"}},
+        "properties": {"spec_root": _SPEC_ROOT_PROP},
         "required": [],
     },
     "history": {
         "type": "object",
         "properties": {
-            "spec_root": {"type": "string"},
-            "spec_id": {"type": "string"},
+            "spec_root": _SPEC_ROOT_PROP,
+            "spec_id": {
+                "type": "string",
+                "description": "Optional SpecPlane ID to filter change ledger entries.",
+            },
         },
         "required": [],
     },
@@ -110,12 +237,20 @@ _SCHEMAS: dict[str, dict[str, Any]] = {
         "properties": {
             "change": {
                 "type": "string",
-                "description": "Open specs/changes/<slug> (same as CLI --change). Required.",
+                "description": "Open or promoted specs/changes/<slug> (same as CLI --change). Required.",
             },
-            "spec_root": {"type": "string"},
+            "spec_root": _SPEC_ROOT_PROP,
             "repo": {
                 "type": "string",
-                "description": "Working directory for bound checks (default: cwd)",
+                "description": "Working directory for bound checks (default: cwd).",
+            },
+            "record": {
+                "type": "boolean",
+                "description": "When true, update specs/changes/<slug>/evidence.json with sensor results (default: false).",
+            },
+            "timeout_s": {
+                "type": "number",
+                "description": "Positive per-sensor timeout in seconds (overrides the 120s default).",
             },
         },
         "required": ["change"],
@@ -127,10 +262,10 @@ _SCHEMAS: dict[str, dict[str, Any]] = {
                 "type": "string",
                 "description": "Open or promoted specs/changes/<slug>. Required.",
             },
-            "spec_root": {"type": "string"},
+            "spec_root": _SPEC_ROOT_PROP,
             "repo": {
                 "type": "string",
-                "description": "Repository root for evidence and staleness lookup",
+                "description": "Repository root for evidence and staleness lookup (defaults to spec_root parent).",
             },
         },
         "required": ["change"],
@@ -142,25 +277,44 @@ _SCHEMAS: dict[str, dict[str, Any]] = {
                 "type": "string",
                 "description": "Open or promoted specs/changes/<slug>. Required.",
             },
-            "criterion_id": {"type": "string"},
+            "criterion_id": {
+                "type": "string",
+                "description": "Acceptance criterion ID being verified.",
+            },
             "outcome": {
                 "type": "string",
-                "description": "pass, fail, error, skipped, or blocked",
+                "description": "Verification outcome: pass, fail, error, skipped, or blocked.",
             },
             "test_type": {
                 "type": "string",
-                "description": "unit, module, api, integration, ux, smoke, regression, or manual",
+                "description": "Test category: unit, module, api, integration, ux, smoke, regression, or manual.",
             },
-            "runner": {"type": "string"},
-            "commit_sha": {"type": "string"},
+            "runner": {
+                "type": "string",
+                "description": "Name of the external QA agent or test runner recording this evidence.",
+            },
+            "commit_sha": {
+                "type": "string",
+                "description": "Optional Git commit SHA tested (defaults to repository HEAD).",
+            },
             "artifact_refs": {
                 "type": "array",
                 "items": {"type": "string"},
+                "description": "Optional list of artifact paths or references supporting the result.",
             },
-            "notes": {"type": "string"},
-            "sensor_id": {"type": "string"},
-            "spec_root": {"type": "string"},
-            "repo": {"type": "string"},
+            "notes": {
+                "type": "string",
+                "description": "Optional human-readable notes describing the verification run.",
+            },
+            "sensor_id": {
+                "type": "string",
+                "description": "Optional sensor ID linked to this criterion.",
+            },
+            "spec_root": _SPEC_ROOT_PROP,
+            "repo": {
+                "type": "string",
+                "description": "Repository root for writing evidence records (defaults to spec_root parent).",
+            },
         },
         "required": ["change", "criterion_id", "outcome", "test_type", "runner"],
     },
@@ -171,8 +325,9 @@ def tool_descriptors() -> list[dict[str, Any]]:
     return [
         {
             "name": name,
-            "description": f"SpecPlane kernel {name} (same function as the CLI)",
+            "description": _DESCRIPTIONS[name],
             "inputSchema": _SCHEMAS[name],
+            "annotations": dict(_ANNOTATIONS[name]),
         }
         for name in MCP_TOOLS
     ]
@@ -225,16 +380,44 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
         raw_ids = str(arguments.get("changed_ids") or "")
         changed_ids = [part.strip() for part in raw_ids.split(",") if part.strip()]
         change_slug = str(arguments.get("change") or "").strip() or None
-        return format_check_sync(
-            check_sync(kernel, changed_ids, change_slug=change_slug)
+        raw_repo = str(arguments.get("repo") or "").strip()
+        unmapped: list[str] = []
+        files: list[str] | None = None
+        repo: Path | None = Path(raw_repo).resolve() if raw_repo else None
+        if not changed_ids:
+            config_dir = kernel.spec_root.parent.resolve()
+            repo = repo or config_dir
+            files = paths_for_config_dir(repo, config_dir, git_changed_files(repo))
+            changed_ids, unmapped = default_changed_ids(kernel, files, repo)
+        payload = check_sync(
+            kernel,
+            changed_ids,
+            change_slug=change_slug,
+            changed_files=files,
+            repo=repo,
         )
+        if unmapped:
+            payload["unmapped_changed"] = unmapped
+        return format_check_sync(payload)
     if name == "run":
         change = str(arguments.get("change") or "").strip()
         if not change:
             raise ValueError("change is required")
         raw_repo = str(arguments.get("repo") or "").strip()
         repo = Path(raw_repo).resolve() if raw_repo else Path.cwd().resolve()
-        return format_run(run_sensors(kernel, change, repo=repo))
+        raw_timeout = arguments.get("timeout_s")
+        if raw_timeout is None:
+            timeout = SENSOR_TIMEOUT_S
+        else:
+            if isinstance(raw_timeout, bool) or not isinstance(raw_timeout, (int, float)):
+                raise ValueError("timeout_s must be a positive number")
+            timeout = float(raw_timeout)
+            if not math.isfinite(timeout) or timeout <= 0:
+                raise ValueError("timeout_s must be a positive number")
+        record = bool(arguments.get("record", False))
+        return format_run(
+            run_sensors(kernel, change, repo=repo, timeout=timeout, record=record)
+        )
     if name == "history":
         spec_id = str(arguments.get("spec_id") or "").strip() or None
         return format_history(change_ledger(kernel, spec_id))
@@ -288,17 +471,29 @@ def handle_message(message: dict[str, Any]) -> dict[str, Any] | None:
     method = message.get("method")
     msg_id = message.get("id")
     if method == "initialize":
+        raw_params = message.get("params")
+        params = raw_params if isinstance(raw_params, dict) else {}
+        requested = str(params.get("protocolVersion") or "").strip()
+        negotiated = (
+            requested if requested in _SUPPORTED_PROTOCOL_VERSIONS else "2024-11-05"
+        )
         return {
             "jsonrpc": "2.0",
             "id": msg_id,
             "result": {
-                "protocolVersion": "2024-11-05",
+                "protocolVersion": negotiated,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "specplane", "version": "1.0.0"},
+                "serverInfo": {"name": "specplane", "version": VERSION},
             },
         }
     if method == "notifications/initialized":
         return None
+    if method == "ping":
+        return {
+            "jsonrpc": "2.0",
+            "id": msg_id,
+            "result": {},
+        }
     if method == "tools/list":
         return {
             "jsonrpc": "2.0",
@@ -306,21 +501,50 @@ def handle_message(message: dict[str, Any]) -> dict[str, Any] | None:
             "result": {"tools": tool_descriptors()},
         }
     if method == "tools/call":
-        params = message.get("params") or {}
+        raw_params = message.get("params")
+        if raw_params is not None and not isinstance(raw_params, dict):
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "error": {
+                    "code": -32602,
+                    "message": "Invalid params: expected object",
+                },
+            }
+        params = raw_params or {}
+        raw_args = params.get("arguments")
+        if raw_args is not None and not isinstance(raw_args, dict):
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "error": {
+                    "code": -32602,
+                    "message": "Invalid params: arguments must be an object",
+                },
+            }
         name = str(params.get("name") or "")
-        arguments = params.get("arguments") or {}
+        arguments = raw_args or {}
+        started = time.perf_counter()
+        blast_target = (
+            (str(arguments.get("id") or "").strip() or None) if name == "blast" else None
+        )
         try:
             text = dispatch(name, arguments)
+            record_command(name, 0, started, target_id=blast_target, invoked_via="mcp")
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,
                 "result": {"content": [{"type": "text", "text": text}]},
             }
         except Exception as exc:
+            record_command(name, 1, started, target_id=blast_target, invoked_via="mcp")
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,
-                "error": {"code": -32000, "message": str(exc)},
+                "result": {
+                    "content": [{"type": "text", "text": str(exc)}],
+                    "isError": True,
+                },
             }
     if msg_id is None:
         return None
@@ -331,41 +555,195 @@ def handle_message(message: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def _read_message(stdin) -> dict[str, Any] | None:
-    header: dict[str, str] = {}
+def _is_binary_stream(stream: Any) -> bool:
+    if isinstance(stream, (io.BufferedIOBase, io.RawIOBase)):
+        return True
+    mode = getattr(stream, "mode", "")
+    return isinstance(mode, str) and "b" in mode
+
+
+def _read_framed_bytes(
+    stream: Any,
+) -> tuple[str, dict[str, Any] | None, str | None] | None:
     while True:
-        line = stdin.readline()
+        line = stream.readline()
+        if line == b"":
+            return None
+        stripped = line.strip()
+        if stripped == b"":
+            continue
+        first_line = stripped
+        break
+
+    if first_line.lower().startswith(b"content-length:"):
+        header: dict[str, str] = {}
+        current = first_line
+        while True:
+            if b":" in current:
+                key_b, value_b = current.split(b":", 1)
+                header[key_b.decode("latin-1").strip().lower()] = value_b.decode(
+                    "latin-1"
+                ).strip()
+            next_line = stream.readline()
+            if next_line == b"" or next_line.strip() == b"":
+                break
+            current = next_line.strip()
+        raw_len = header.get("content-length", "")
+        try:
+            length = int(raw_len)
+        except ValueError:
+            return ("lsp", None, "Invalid Content-Length header")
+        if length <= 0:
+            return ("lsp", None, "Invalid Content-Length header")
+        buf = bytearray()
+        while len(buf) < length:
+            chunk = stream.read(length - len(buf))
+            if not chunk:
+                return None
+            buf.extend(chunk)
+        try:
+            text = bytes(buf).decode("utf-8")
+        except UnicodeDecodeError as exc:
+            return ("lsp", None, f"Parse error: {exc}")
+        try:
+            loaded = json.loads(text)
+        except json.JSONDecodeError as exc:
+            return ("lsp", None, f"Parse error: {exc}")
+        if not isinstance(loaded, dict):
+            return ("lsp", None, "Invalid JSON-RPC request: expected JSON object")
+        return ("lsp", loaded, None)
+
+    try:
+        text = first_line.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return ("ndjson", None, f"Parse error: {exc}")
+    try:
+        loaded = json.loads(text)
+    except json.JSONDecodeError as exc:
+        return ("ndjson", None, f"Parse error: {exc}")
+    if not isinstance(loaded, dict):
+        return ("ndjson", None, "Invalid JSON-RPC request: expected JSON object")
+    return ("ndjson", loaded, None)
+
+
+def _read_framed_text(
+    stream: Any,
+) -> tuple[str, dict[str, Any] | None, str | None] | None:
+    while True:
+        line = stream.readline()
         if line == "":
             return None
         stripped = line.strip()
         if stripped == "":
-            break
-        if ":" in stripped:
-            key, value = stripped.split(":", 1)
-            header[key.strip().lower()] = value.strip()
-    length = int(header.get("content-length") or "0")
-    if length <= 0:
-        return None
-    body = stdin.read(length)
-    loaded = json.loads(body)
+            continue
+        first_line = stripped
+        break
+
+    if first_line.lower().startswith("content-length:"):
+        header: dict[str, str] = {}
+        current = first_line
+        while True:
+            if ":" in current:
+                key, value = current.split(":", 1)
+                header[key.strip().lower()] = value.strip()
+            next_line = stream.readline()
+            if next_line == "" or next_line.strip() == "":
+                break
+            current = next_line.strip()
+        raw_len = header.get("content-length", "")
+        try:
+            length = int(raw_len)
+        except ValueError:
+            return ("lsp", None, "Invalid Content-Length header")
+        if length <= 0:
+            return ("lsp", None, "Invalid Content-Length header")
+        chars: list[str] = []
+        read_bytes = 0
+        while read_bytes < length:
+            ch = stream.read(1)
+            if ch == "":
+                return None
+            chars.append(ch)
+            read_bytes += len(ch.encode("utf-8"))
+        body = "".join(chars)
+        try:
+            loaded = json.loads(body)
+        except json.JSONDecodeError as exc:
+            return ("lsp", None, f"Parse error: {exc}")
+        if not isinstance(loaded, dict):
+            return ("lsp", None, "Invalid JSON-RPC request: expected JSON object")
+        return ("lsp", loaded, None)
+
+    try:
+        loaded = json.loads(first_line)
+    except json.JSONDecodeError as exc:
+        return ("ndjson", None, f"Parse error: {exc}")
     if not isinstance(loaded, dict):
-        return None
-    return loaded
+        return ("ndjson", None, "Invalid JSON-RPC request: expected JSON object")
+    return ("ndjson", loaded, None)
+
+
+def _read_framed(
+    stdin: Any,
+) -> tuple[str, dict[str, Any] | None, str | None] | None:
+    if hasattr(stdin, "buffer") and stdin.buffer is not None:
+        return _read_framed_bytes(stdin.buffer)
+    if _is_binary_stream(stdin):
+        return _read_framed_bytes(stdin)
+    return _read_framed_text(stdin)
+
+
+def _write_message(stdout: Any, reply: dict[str, Any], framing: str) -> None:
+    payload_str = json.dumps(reply)
+    payload_bytes = payload_str.encode("utf-8")
+    target = None
+    if hasattr(stdout, "buffer") and stdout.buffer is not None:
+        target = stdout.buffer
+    elif _is_binary_stream(stdout):
+        target = stdout
+    if target is not None:
+        if framing == "lsp":
+            target.write(
+                b"Content-Length: "
+                + str(len(payload_bytes)).encode("ascii")
+                + b"\r\n\r\n"
+                + payload_bytes
+            )
+        else:
+            target.write(payload_bytes + b"\n")
+        target.flush()
+        return
+    if framing == "lsp":
+        stdout.write(f"Content-Length: {len(payload_bytes)}\r\n\r\n{payload_str}")
+    else:
+        stdout.write(payload_str + "\n")
+    stdout.flush()
 
 
 def serve(stdin=None, stdout=None) -> None:
     stdin = stdin or sys.stdin
     stdout = stdout or sys.stdout
     while True:
-        message = _read_message(stdin)
-        if message is None:
+        framed = _read_framed(stdin)
+        if framed is None:
             return
+        framing, message, parse_error = framed
+        if parse_error is not None:
+            _write_message(
+                stdout,
+                {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32700, "message": parse_error},
+                },
+                framing,
+            )
+            continue
+        assert message is not None
         reply = handle_message(message)
         if reply is None:
             continue
-        payload = json.dumps(reply)
-        stdout.write(f"Content-Length: {len(payload.encode('utf-8'))}\r\n\r\n{payload}")
-        stdout.flush()
+        _write_message(stdout, reply, framing)
 
 
 if __name__ == "__main__":

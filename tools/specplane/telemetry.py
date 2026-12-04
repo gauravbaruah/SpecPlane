@@ -14,7 +14,7 @@ import time
 import uuid
 from pathlib import Path
 
-VERSION = "0.1.0a4"
+VERSION = "0.1.0a5"
 
 _CALLERS = frozenset(
     {
@@ -58,6 +58,8 @@ _COMMANDS = frozenset(
         "usage_enable",
         "usage_disable",
         "usage_report",
+        "get_acceptance_criteria",
+        "record_evidence",
     }
 )
 _WINDOW_S = 30 * 24 * 60 * 60
@@ -470,6 +472,7 @@ def record_command(
     started: float,
     *,
     target_id: str | None = None,
+    invoked_via: str | None = None,
 ) -> None:
     """Append one structural event. Never raises. No-op when telemetry is off."""
     try:
@@ -477,6 +480,7 @@ def record_command(
             return
         if not _TOKEN.fullmatch(command):
             command = "unknown"
+        caller = invoked_via if (invoked_via and invoked_via in _CALLERS) else _caller()
         duration_ms = max(0, int((time.perf_counter() - started) * 1000))
         payload: dict[str, object] = {
             "event": "specplane.command.completed",
@@ -485,7 +489,7 @@ def record_command(
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "specplane_version": VERSION,
             "command": command,
-            "invoked_via": _caller(),
+            "invoked_via": caller,
             "duration_ms": duration_ms,
             "exit_code": int(exit_code),
             "result": "ok" if int(exit_code) == 0 else "nonzero",

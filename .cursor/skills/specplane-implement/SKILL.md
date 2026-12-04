@@ -51,7 +51,7 @@ A new noun can still be a hit. “Add team invitations” is extend/compose when
 
 The kernel does not watch the chat. If you do not call retrieve/check_sync, SpecPlane is silent. Clarifying questions are the coding agent following this skill, not a SpecPlane daemon.
 
-If `tools/specplane/cli.py` is missing, say so and stop implementing product behavior.
+If neither `specplane` (on PATH) nor `tools/specplane/cli.py` is available, say so and stop implementing product behavior.
 
 ## Load
 
@@ -61,21 +61,21 @@ Do not load the full master prompt.
 
 ## Kernel
 
-Prefer `specplane` if it is on PATH, else `python3 tools/specplane/cli.py`.
+Prefer `specplane` on PATH; fall back to `python3 tools/specplane/cli.py <cmd> ...` only if `specplane` is not on PATH.
 
 ```bash
-python3 tools/specplane/cli.py retrieve <id> --spec-root specs
-python3 tools/specplane/cli.py blast <id> --spec-root specs
-python3 tools/specplane/cli.py impact <id> --spec-root specs
-python3 tools/specplane/cli.py validate --spec-root specs
-python3 tools/specplane/cli.py check_sync --spec-root specs --change <slug> --changed-ids id1,id2
-python3 tools/specplane/cli.py reconcile --spec-root specs
-python3 tools/specplane/cli.py run --spec-root specs --change <slug>
-python3 tools/specplane/cli.py criteria --spec-root specs --change <slug> --json
-python3 tools/specplane/cli.py checklist --spec-root specs --change <slug>
-python3 tools/specplane/cli.py checklist --spec-root specs --change <slug> --sign-off <criterion_id> --reviewer <name>
-python3 tools/specplane/cli.py promote --dry-run <slug> --spec-root specs
-python3 tools/specplane/cli.py promote <slug> --spec-root specs
+specplane retrieve <id> --spec-root specs
+specplane blast <id> --spec-root specs
+specplane impact <id> --spec-root specs
+specplane validate --spec-root specs
+specplane check_sync --spec-root specs --change <slug> --changed-ids id1,id2
+specplane reconcile --spec-root specs
+specplane run --spec-root specs --change <slug>
+specplane criteria --spec-root specs --change <slug> --json
+specplane checklist --spec-root specs --change <slug>
+specplane checklist --spec-root specs --change <slug> --sign-off <criterion_id> --reviewer <name>
+specplane promote --dry-run <slug> --spec-root specs
+specplane promote <slug> --spec-root specs
 ```
 
 When you run the CLI, set `SPECPLANE_CALLER=cursor_skill`. That is the only signal that a skill invoked it. A local event is recorded unless the human has run `usage disable`. Nothing is uploaded. Do not put a path, a spec id, or a secret in `SPECPLANE_CALLER`, `SPECPLANE_RUN_ID`, or `SPECPLANE_SESSION_ID`.

@@ -1,0 +1,35 @@
+id: "release_0_1_0a5_mcp_hardening"
+kind: "evolve"
+status: "promoted"
+opened: "2026-12-04"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_package
+  - capability.specplane_check_sync
+  - capability.specplane_init
+  - component.mcp_stdio
+  - component.cli_check_sync
+  - component.cli_validate
+  - component.cli_run
+  - component.cli_retrieve
+  - component.cli_reconcile
+  - component.cli_promote
+  - component.cli_list_gaps
+  - component.cli_init
+  - component.cli_blast
+  - component.cli_accept
+why: >
+  Harden the 0.1.0a5 SpecPlane release for public MCP directories and package
+  installs: dual NDJSON and legacy Content-Length framing in mcp_stdio with
+  parse-error recovery, ping, protocol version negotiation, semantic tool and
+  parameter descriptions, MCP annotations, isError tool-failure semantics,
+  dynamic telemetry.VERSION, invoked_via="mcp" logging, and shared Git change
+  discovery so MCP check_sync matches CLI check_sync; update all 8 skills to
+  prefer the installed specplane binary while keeping .agents/skills and
+  .cursor/skills byte-identical; add per-project MCP --spec-root docs, Official
+  MCP Registry and Glama metadata, wheel-install CI smoke, and bump package
+  metadata and obtaining docs from 0.1.0a4 to 0.1.0a5.
+non_goals:
+  - "Do not change the SpecPlane schema version; v9.2.1 stays frozen."
+  - "Do not add runtime dependencies beyond pyyaml."
+  - "Do not publish to PyPI or promote live 5C specs from this staging step."

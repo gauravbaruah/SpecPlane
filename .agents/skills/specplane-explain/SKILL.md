@@ -10,10 +10,10 @@ Answer how something works. Keep four sources apart. Do not merge them into one 
 1. Run `context` on the spec id or the file the user named.
 
 ```bash
-SPECPLANE_CALLER=cursor_skill python3 tools/specplane/cli.py context <target> --spec-root specs
+SPECPLANE_CALLER=cursor_skill specplane context <target> --spec-root specs
 ```
 
-Add `--change <slug>` when one open change is the task. Prefer `specplane` if it is on PATH.
+Add `--change <slug>` when one open change is the task. Fall back to `python3 tools/specplane/cli.py context <target> --spec-root specs` only if `specplane` is not on PATH.
 
 2. If the command says the file is unmapped, stop. Do not invent a component. Do not parse the file into a spec. Quote the `SpecPlane ·` line.
 
