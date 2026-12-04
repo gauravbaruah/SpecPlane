@@ -27,7 +27,7 @@ The CLI, MCP, viewer, skills, and a pasted CI check are projections of one kerne
 
 **Free now:** kit, local kernel, skills, optional MCP, and `specplane view` (local, `127.0.0.1`, no API key).
 
-Command events stay on this machine. `specplane usage report` prints the counts. Nothing leaves automatically.
+Local usage logging stays on this machine in `~/.specplane/events` with zero upload. `specplane usage report` prints the counts; run `specplane usage disable` to turn it off.
 
 **Later:** hosted share, a required GitHub check, and a spec coach. An optional paste-in check can ask whether a change is accounted for by declared intent and bound evidence. Init does not install it.
 
@@ -42,11 +42,12 @@ Command events stay on this machine. `specplane usage report` prints the counts.
 
 ## Use it in your project
 
-Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a4` (schema v9.2.1, honest kernel, promote-before-merge, QA handshake, and live-watch viewer). There is no `npx` package.
+Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a5` (schema v9.2.1, hardened stdio MCP server, honest kernel, promote-before-merge, QA handshake, and live-watch viewer). There is no `npx` package. Isolated install is recommended:
 
 ```bash
-pip install specplane
-# or: uv tool install specplane
+uv tool install specplane==0.1.0a5
+# or run without a global install: uvx specplane==0.1.0a5 init
+# or: pip install "specplane==0.1.0a5" (pip install specplane)
 specplane init
 ```
 
@@ -153,16 +154,16 @@ This example already has an open billing change:
 
 Skills already call the kernel. MCP is optional. Nine tools: retrieve, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence. Validate, reconcile, promote, accept, and checklist stay CLI-only.
 
-After `pip install -e .` from this checkout, `specplane mcp` starts that server. Optional `--spec-root` is the default when a tool call omits `spec_root`.
+After installing `specplane` (e.g., `uv tool install specplane==0.1.0a5` or `pip install -e .` from this checkout), `specplane mcp` starts the stdio MCP server. Prefer **per-project** configuration with an explicit `--spec-root` pointing to your project’s `specs/` directory so clients do not depend on an ambiguous working directory.
 
-**Cursor** (`~/.cursor/mcp.json`) or **Claude Desktop** (`claude_desktop_config.json`):
+**Cursor** (per-project `.cursor/mcp.json`):
 
 ```json
 {
   "mcpServers": {
     "specplane": {
       "command": "specplane",
-      "args": ["mcp"]
+      "args": ["mcp", "--spec-root", "/abs/path/to/your-project/specs"]
     }
   }
 }
@@ -171,8 +172,10 @@ After `pip install -e .` from this checkout, `specplane mcp` starts that server.
 **Claude Code** — same JSON in the project `.mcp.json`, or:
 
 ```bash
-claude mcp add specplane -- specplane mcp
+claude mcp add specplane -- specplane mcp --spec-root /abs/path/to/your-project/specs
 ```
+
+**Claude Desktop** (`claude_desktop_config.json`) — use the same `mcpServers.specplane` entry above with an explicit `--spec-root /abs/path/to/your-project/specs` for the project you are working in.
 
 From a checkout where `specplane` is not on PATH, `python3 tools/specplane/mcp_stdio.py` is the same server. In a product repo after `specplane init`, that script is `tools/specplane/mcp_stdio.py`. It adds its own directory to `sys.path`; PyYAML still has to be importable by that `python3`.
 

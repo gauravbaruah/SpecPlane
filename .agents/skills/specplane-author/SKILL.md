@@ -37,7 +37,7 @@ When authoring or expanding specs, leverage the v9.2.0 and v9.2.1 capabilities w
 ## Procedure
 
 1. If this is a **product change** (behavior, or a new promise in natural language), stop and follow `specplane-implement`. Do not write a new capability file until that skill’s intent gate has an answer, unless the human pasted a decided spec. Do not silently patch live YAML.
-2. If `tools/specplane/cli.py` exists and you have an id, `retrieve` it first. Do not slurp `specs/`.
+2. If `specplane` is on PATH (or `tools/specplane/cli.py` exists) and you have an id, run `specplane retrieve <id> --spec-root specs` first (fallback: `python3 tools/specplane/cli.py retrieve <id> --spec-root specs` only if `specplane` is not on PATH). Do not slurp `specs/`.
 3. Identify level and (for components) `meta.type` / `meta.domain`.
 4. **Where to write:**
    - The human pasted a decided spec, and there is no live id: Phase 1 live file is OK (`responsibilities`, `flows`, `business_value`, `constraints`).
@@ -45,5 +45,5 @@ When authoring or expanding specs, leverage the v9.2.0 and v9.2.1 capabilities w
 5. Set `meta.id` to the filename without extension. Use snake_case ids.
 6. If adding `implements`, `uses`, or internal dependencies, update the other side of the link in the same change.
 7. Add a `changelog` row and bump `meta.version` only on **live** 5C files. Change-folder YAML (`proposal` / `delta` / `success`) is not 5C meta.
-8. If `tools/specplane/cli.py` exists, run `validate` in this session. Do not add git hooks or CI.
+8. Run `specplane validate --spec-root specs` in this session (fallback: `python3 tools/specplane/cli.py validate --spec-root specs` only if `specplane` is not on PATH). Do not add git hooks or CI.
 9. Summarize what was authored and what is still Phase-incomplete. If validate prints a line that starts with `SpecPlane ·`, quote that line in the reply the user sees, unchanged. Do not invent a SpecPlane receipt.

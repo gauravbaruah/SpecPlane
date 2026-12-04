@@ -21,11 +21,13 @@ Do not load the full master prompt.
 
 ## PRE
 
-If `tools/specplane/cli.py` exists and you have a capability id:
+When you have a capability id:
 
 ```bash
-SPECPLANE_CALLER=cursor_skill python3 tools/specplane/cli.py retrieve <id> --spec-root specs
+SPECPLANE_CALLER=cursor_skill specplane retrieve <id> --spec-root specs
 ```
+
+Fall back to `python3 tools/specplane/cli.py retrieve <id> --spec-root specs` only if `specplane` is not on PATH.
 
 Do not slurp `specs/`. Open only files the CLI named.
 
@@ -61,7 +63,7 @@ If a command prints a line that starts with `SpecPlane ·`, quote that line in t
 
 - In-flight work goes in `specs/changes/<slug>/` when this is an evolve of a live capability. New Phase 1 capabilities may take mappings on the live file.
 - Prefer inference → questions → (after a human answers) spec mutation. Resolved questions graduate into the mapping (`lifecycle`, `recovery`, …) and get `status: resolved`.
-- After edits: `python3 tools/specplane/cli.py validate --spec-root specs` when the CLI exists.
+- After edits: `specplane validate --spec-root specs` (fallback: `python3 tools/specplane/cli.py validate --spec-root specs` only if `specplane` is not on PATH).
 
 ## Done when
 

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.gauravbaruah/specplane",
+  "title": "SpecPlane",
+  "description": "Git-native YAML specification graph for coding agents: retrieve, blast, impact, check_sync, run.",
+  "version": "0.1.0a5",
+  "repository": {
+    "url": "https://github.com/gauravbaruah/SpecPlane",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "specplane",
+      "version": "0.1.0a5",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "isRequired": true,
+          "description": "Start the SpecPlane stdio MCP server"
+        }
+      ]
+    }
+  ]
+}

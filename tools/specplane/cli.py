@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
+import os
 import sys
 import time
 from pathlib import Path
@@ -37,7 +37,9 @@ from kernel import (  # noqa: E402
     format_reconcile,
     format_retrieve,
     format_run,
+    git_changed_files,
     list_gaps,
+    paths_for_config_dir,
     receipt_validate,
     load_kernel,
     accept_ids,
@@ -52,43 +54,6 @@ from kernel import (  # noqa: E402
 )
 from initkit import default_kit_root, init_kit, uninstall_kit  # noqa: E402
 from validate import resolve_spec_root  # noqa: E402
-
-
-def _git_lines(repo: Path, args: list[str]) -> list[str]:
-    try:
-        out = subprocess.check_output(["git", *args], cwd=repo, text=True, stderr=subprocess.DEVNULL)
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        return []
-    return [line.strip() for line in out.splitlines() if line.strip()]
-
-
-def git_changed_files(repo: Path) -> list[str]:
-    """Staged + unstaged + untracked (Q115). Paths are relative to repo, not the git toplevel."""
-    names = set(_git_lines(repo, ["diff", "--name-only", "--relative", "--cached"]))
-    names.update(_git_lines(repo, ["diff", "--name-only", "--relative", "HEAD"]))
-    if not names:
-        names.update(_git_lines(repo, ["diff", "--name-only", "--relative"]))
-    names.update(_git_lines(repo, ["ls-files", "--others", "--exclude-standard"]))
-    return sorted(names)
-
-
-def paths_for_config_dir(repo: Path, config_dir: Path, files: list[str]) -> list[str]:
-    """Drop the config-dir prefix when repo is the git toplevel and config lives below it."""
-    try:
-        prefix = config_dir.resolve().relative_to(repo.resolve()).as_posix()
-    except ValueError:
-        return files
-    if not prefix or prefix == ".":
-        return files
-    prefix = prefix.rstrip("/") + "/"
-    adjusted: list[str] = []
-    for name in files:
-        norm = name.replace("\\", "/")
-        if norm.startswith(prefix):
-            adjusted.append(norm[len(prefix) :])
-        else:
-            adjusted.append(norm)
-    return adjusted
 
 
 def add_root_args(parser: argparse.ArgumentParser) -> None:
@@ -953,7 +918,12 @@ def main(argv: list[str] | None = None) -> int:
         code = 1
         raise
     finally:
-        record_command(command, code, started, target_id=blast_target)
+        invoked_via = (
+            "mcp"
+            if command == "mcp" and os.environ.get("SPECPLANE_CALLER", "").strip() == ""
+            else None
+        )
+        record_command(command, code, started, target_id=blast_target, invoked_via=invoked_via)
 
 
 if __name__ == "__main__":

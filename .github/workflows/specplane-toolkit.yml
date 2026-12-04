@@ -10,6 +10,13 @@ on:
       - "examples/tiny-saas/**"
       - "packaging/**"
       - "pyproject.toml"
+      - ".agents/skills/**"
+      - ".cursor/skills/**"
+      - "README.md"
+      - "PYPI.md"
+      - "docs/**"
+      - "server.json"
+      - "glama.json"
       - ".github/workflows/specplane-toolkit.yml"
   pull_request:
     paths:
@@ -18,6 +25,13 @@ on:
       - "examples/tiny-saas/**"
       - "packaging/**"
       - "pyproject.toml"
+      - ".agents/skills/**"
+      - ".cursor/skills/**"
+      - "README.md"
+      - "PYPI.md"
+      - "docs/**"
+      - "server.json"
+      - "glama.json"
       - ".github/workflows/specplane-toolkit.yml"
 
 jobs:
@@ -51,3 +65,83 @@ jobs:
           set +e
           python3 tools/specplane/validate.py --spec-root tools/specplane/testdata/invalid/specs
           test $? -eq 1
+      - name: Verify .agents/skills and .cursor/skills are byte-identical
+        run: diff -rq .agents/skills .cursor/skills
+
+  wheel-smoke:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build wheel
+        run: |
+          python3 -m pip install "setuptools>=68"
+          python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir /tmp/specplane-dist .
+      - name: Install wheel in fresh venv and smoke-test init, validate, and MCP
+        run: |
+          python3 -m venv /tmp/specplane-venv
+          /tmp/specplane-venv/bin/pip install /tmp/specplane-dist/specplane-*.whl
+          mkdir -p /tmp/specplane-smoke-app
+          /tmp/specplane-venv/bin/specplane init --dest /tmp/specplane-smoke-app
+          test -d /tmp/specplane-smoke-app/specplane
+          test ! -e /tmp/specplane-smoke-app/specs/capabilities/capability.specplane_retrieve.yaml
+          /tmp/specplane-venv/bin/specplane validate --spec-root /tmp/specplane-smoke-app/specs
+          /tmp/specplane-venv/bin/python - <<'PY'
+          import json
+          import subprocess
+          import tomllib
+          from pathlib import Path
+
+          expected_version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          assert expected_version == "0.1.0a5", f"unexpected version: {expected_version}"
+
+          proc = subprocess.Popen(
+              ["/tmp/specplane-venv/bin/specplane", "mcp", "--spec-root", "specs"],
+              stdin=subprocess.PIPE,
+              stdout=subprocess.PIPE,
+              stderr=subprocess.PIPE,
+              text=True,
+          )
+          assert proc.stdin is not None and proc.stdout is not None
+          messages = [
+              {
+                  "jsonrpc": "2.0",
+                  "id": 1,
+                  "method": "initialize",
+                  "params": {
+                      "protocolVersion": "2024-11-05",
+                      "capabilities": {},
+                      "clientInfo": {"name": "ci-smoke", "version": "1.0.0"},
+                  },
+              },
+              {"jsonrpc": "2.0", "method": "notifications/initialized"},
+              {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+          ]
+          payload = "\n".join(json.dumps(m) for m in messages) + "\n"
+          stdout, stderr = proc.communicate(payload, timeout=15)
+          assert proc.returncode == 0, f"mcp exited {proc.returncode}: {stderr}"
+          lines = [line for line in stdout.splitlines() if line.strip()]
+          assert len(lines) == 2, f"expected 2 NDJSON responses, got {len(lines)}: {stdout!r}"
+          init_resp = json.loads(lines[0])
+          list_resp = json.loads(lines[1])
+          assert init_resp["result"]["serverInfo"]["version"] == expected_version, init_resp
+          tools = list_resp["result"]["tools"]
+          expected_tools = [
+              "retrieve",
+              "blast",
+              "impact",
+              "check_sync",
+              "list_gaps",
+              "history",
+              "run",
+              "get_acceptance_criteria",
+              "record_evidence",
+          ]
+          assert [t["name"] for t in tools] == expected_tools, [t["name"] for t in tools]
+          for tool in tools:
+              assert isinstance(tool.get("annotations"), dict) and tool["annotations"], tool
+          print(f"wheel-smoke MCP handshake OK: version={expected_version}, tools={len(tools)}")
+          PY

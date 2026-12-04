@@ -2028,7 +2028,7 @@ class TestWave1BR4(unittest.TestCase):
             self.assertIn("external_agent", by_id["criterion.checkout_happy_path"]["current_evidence"]["sources"])
             self.assertIn("local_run", by_id["criterion.checkout_happy_path"]["current_evidence"]["sources"])
 
-            # 6. Invalid test_type fails cleanly via MCP (-32000) and CLI (exit 1)
+            # 6. Invalid test_type fails cleanly via MCP (isError: True) and CLI (exit 1)
             bad_rpc = mcp_handle_message(
                 {
                     "jsonrpc": "2.0",
@@ -2049,7 +2049,9 @@ class TestWave1BR4(unittest.TestCase):
                 }
             )
             assert bad_rpc is not None
-            self.assertEqual(bad_rpc["error"]["code"], -32000)
+            self.assertNotIn("error", bad_rpc)
+            self.assertTrue(bad_rpc["result"].get("isError"))
+            self.assertIn("test_type", bad_rpc["result"]["content"][0]["text"])
 
     def test_r4_qa_regressions_failure_masking_lifecycle_staleness_and_validation(self) -> None:
         # 1. Multi-sensor failure masking: [fail, pass] and [fail, manual] must report fail & render [!]

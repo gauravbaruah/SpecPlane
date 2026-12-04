@@ -6,13 +6,17 @@ meta:
   domain: "infrastructure"
   owner: "SpecPlane"
   tags: ["kernel", "mcp"]
-  last_updated: "2026-12-03"
+  last_updated: "2026-12-04"
   status: "draft"
-  version: "1.6.5"
+  version: "1.6.6"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-04"
+    author: "release_0_1_0a5_mcp_hardening"
+    summary: "Harden stdio MCP server with dual NDJSON and legacy Content-Length framing, JSON-RPC -32700 parse-error recovery, ping, protocol version negotiation, check_sync Git change-discovery parity, optional run record/timeout_s parameters, semantic tool and parameter descriptions with MCP annotations on all 9 tools, isError tool-execution responses, dynamic telemetry.VERSION in serverInfo, and invoked_via=\"mcp\" telemetry."
+    breaking: false
   - date: "2026-12-03"
     author: "publish_0_1_0a4"
     summary: "Declare implementation.realization.paths for mcp_stdio.py."

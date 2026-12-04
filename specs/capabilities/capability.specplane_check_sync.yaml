@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "check_sync"]
-  last_updated: "2026-12-03"
+  last_updated: "2026-12-04"
   status: "planned"
-  version: "1.9.3"
+  version: "1.9.4"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-04"
+    author: "release_0_1_0a5_mcp_hardening"
+    summary: "Share Git change discovery and unmapped_changed reporting between CLI check_sync and MCP check_sync when changed_ids is omitted."
+    breaking: false
   - date: "2026-12-03"
     author: "wave_1b_promote_qa"
     summary: "Honor auditable deferred and no_spec_impact merge governance in ci_gate and surface committed evidence.json staleness directly in check_sync output."
@@ -95,6 +99,7 @@ responsibilities:
   - "resolve_change is OPEN, PROMOTED, MIXED, or MISSING. PARTIAL is an archived packet whose live specs do not match it. --change works on OPEN or PROMOTED. Default coverage also accepts a promoted packet whose archive path is in this changed-set. MIXED and PARTIAL fail. Old archives not in the diff do not cover. Do not treat a promoted HEAD as uncovered."
   - "check_sync --change enforces criteria-to-check linkage and visibility of missing bindings or missing evidence records. Empty runnable checks cannot be reported as behavioral verification."
   - "Honor auditable deferred and no_spec_impact merge governance in ci_gate and surface committed evidence.json staleness directly in check_sync output."
+  - "Share Git change discovery and unmapped_changed reporting between CLI check_sync and MCP check_sync when changed_ids is omitted."
 
 flows:
   - "After implement: check_sync --change <slug> --changed-ids against live + that open delta"
