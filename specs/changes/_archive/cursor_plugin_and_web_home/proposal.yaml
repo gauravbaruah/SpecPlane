@@ -1,6 +1,6 @@
 id: "cursor_plugin_and_web_home"
 kind: "evolve"
-status: "open"
+status: "promoted"
 opened: "2026-12-04"
 evidence_contract: "required"
 promise_ids:
