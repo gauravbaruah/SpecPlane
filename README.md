@@ -44,7 +44,7 @@ Local usage logging stays on this machine in `~/.specplane/events` with zero upl
 
 ## Use it in your project
 
-Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a6` (schema v9.2.1, hardened stdio MCP server, honest kernel, promote-before-merge, QA handshake, and live-watch viewer). There is no `npx` package. Isolated install is recommended:
+Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a6` (see [`CHANGELOG.md`](./CHANGELOG.md) and [specplane.dev](https://specplane.dev)). There is no `npx` package. Isolated install is recommended:
 
 ```bash
 uv tool install specplane==0.1.0a6

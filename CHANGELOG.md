@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to SpecPlane are documented in this file.
+
+## [0.1.0a6] — 2026-12-04
+- **MCP `run` default repo:** Default `repo` to `spec_root.parent` instead of process `cwd` so global MCP configs passing `--spec-root` execute bound checks in the right project root.
+- **MCP `run` safety annotations:** Declare `destructiveHint: true` and `openWorldHint: true` on `run`.
+- **MCP `check_sync` clarity:** Clarify tool description that a coverage pass establishes declared coverage, not behavioral verification.
+- **Registry identity:** Switch `server.json` and `PYPI.md` (`mcp-name:`) to `dev.specplane/specplane`.
+
+## [0.1.0a5] — 2026-12-04
+- **Dual-framing stdio MCP (`mcp_stdio.py`):** Support standard MCP newline-delimited JSON (`{...}\n`) alongside legacy UTF-8 byte-accurate `Content-Length:` LSP framing, replying in kind; add `ping`, `-32700` parse-error recovery, and `initialize` protocol version negotiation (`2024-11-05`–`2025-11-25`).
+- **MCP `check_sync` Git parity:** Share CLI Git change discovery (`default_changed_ids` + `unmapped_changed`) so omitting `changed_ids` never yields a vacuous pass.
+- **MCP metadata & error semantics:** Semantic descriptions, parameter descriptions, and MCP `annotations` on all 9 tools; `isError: true` on tool execution failures; `serverInfo.version` sourced from `telemetry.VERSION`; `invoked_via: "mcp"` telemetry.
+- **Skills install-path fix:** All 8 skills (`.agents/skills/` and `.cursor/skills/`) call `specplane <cmd>` first, falling back to `python3 tools/specplane/cli.py`.
+- **Marketplace & CI:** Added `server.json`, `glama.json`, per-project `--spec-root` MCP setup docs, and a clean-venv `wheel-smoke` CI job.
+
+## [0.1.0a4] — 2026-12-03
+- **Schema `v9.2.1`** (backward-compatible with `v9.2.0` and `v9.1.0`): expanded `container_architecture.type`, typed component contracts, foundation `invariants[]`/`waivers[]`/`extends` validation, rich `system_context.external_systems[]` 3P boundary contracts, owning-capability `entities[]` and Container/Component `implementation.resources[]`, `diagrams[].diagram_role`, sink-agnostic analytics & observability rules, PII/PHI privacy foundation boilerplates, and full AI-native component types (`evaluator`, `guardrail`, `harness`, `loop`).
+- **Honest kernel & promote-before-merge:** `validate` on live specs + open changes, explicit `reconcile` coverage (`12/12` on SpecPlane itself), `list_gaps` sensor breakdown, `history` terminal outcomes, immutable local run records + committed `evidence.json` staleness detection, `promote --dry-run` + `replace`/`retire` ops, 3-dimension lifecycle (`bit`, `acceptance`, `activation`), and QA checklist / MCP handoff (`specplane-qa`).
+- **Live-watch local viewer (`specplane view`):** `--port`, `--watch` SSE auto-reload with non-crashing YAML error banner, global search (`/`), 5C level filter pills, newest-first sortable/filterable Changes & History tables, and `Auto-projected` Mermaid diagrams.
+
+## [0.1.0a3] — 2026-11-03
+- Initial pre-release kernel CLI, local viewer, and kit installer (`specplane init`).
