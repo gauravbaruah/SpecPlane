@@ -1,0 +1,24 @@
+{
+  "name": "specplane",
+  "version": "0.1.0a6",
+  "description": "Keep coding agents aligned with what you meant to build: Git-native specification graph, blast radius, verification evidence, and 9 MCP tools.",
+  "author": {
+    "name": "Gaurav Baruah (Nimble Notions)"
+  },
+  "homepage": "https://specplane.dev",
+  "repository": "https://github.com/gauravbaruah/SpecPlane",
+  "license": "Apache-2.0",
+  "logo": ".cursor-plugin/logo.svg",
+  "skills": "./.cursor/skills",
+  "rules": "./.cursor/rules",
+  "mcpServers": "./mcp.json",
+  "keywords": [
+    "spec-driven-development",
+    "architecture",
+    "mcp",
+    "impact-analysis",
+    "verification",
+    "brownfield",
+    "agents"
+  ]
+}

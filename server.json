@@ -4,6 +4,21 @@
   "title": "SpecPlane",
   "description": "Git-native YAML specification graph for coding agents: retrieve, blast, impact, check_sync, run.",
   "version": "0.1.0a6",
+  "websiteUrl": "https://specplane.dev",
+  "icons": [
+    {
+      "src": "https://specplane.dev/assets/logo-mark-light.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"],
+      "theme": "light"
+    },
+    {
+      "src": "https://specplane.dev/assets/logo-mark-dark.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"],
+      "theme": "dark"
+    }
+  ],
   "repository": {
     "url": "https://github.com/gauravbaruah/SpecPlane",
     "source": "github"

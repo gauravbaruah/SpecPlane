@@ -1,0 +1,72 @@
+change_id: "cursor_plugin_and_web_home"
+kind: "evolve"
+criteria:
+  - id: criterion.cursor_plugin_and_web_home_manifests
+    promise: capability.specplane_package
+    outcome: "Cursor plugin manifest, logo, mcp.json, pyproject.toml, PYPI.md, README.md, and publish-mcp-registry workflow consistently advertise 0.1.0a6 and https://specplane.dev without duplicating .cursor/skills or .cursor/rules."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_manifest_and_web_home_parity
+      - sensor_init_tests
+  - id: criterion.mcp_server_json_and_stdio_tests
+    promise: component.mcp_stdio
+    outcome: "server.json declares dev.specplane/specplane, websiteUrl https://specplane.dev, and light/dark icons, and all MCP stdio tests pass."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_manifest_and_web_home_parity
+      - sensor_mcp_tests
+sensors:
+  - id: sensor_manifest_and_web_home_parity
+    promise: capability.specplane_package
+    criteria:
+      - criterion.cursor_plugin_and_web_home_manifests
+      - criterion.mcp_server_json_and_stdio_tests
+    must: "Cursor plugin manifest, mcp.json, server.json, pyproject.toml, PYPI.md, and README.md pass structural parity and https://specplane.dev homepage checks"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "argv exits 0"
+    run:
+      argv:
+        - "python3"
+        - "-c"
+        - >-
+          import json, re; from pathlib import Path;
+          toml = Path('pyproject.toml').read_text(encoding='utf-8');
+          assert 'version = "0.1.0a6"' in toml and 'Homepage = "https://specplane.dev"' in toml;
+          plugin = json.loads(Path('.cursor-plugin/plugin.json').read_text(encoding='utf-8'));
+          assert plugin['name'] == 'specplane' and plugin['version'] == '0.1.0a6';
+          assert plugin['homepage'] == 'https://specplane.dev';
+          assert plugin['skills'] == './.cursor/skills' and plugin['rules'] == './.cursor/rules';
+          assert Path(plugin['logo']).is_file() and Path(plugin['mcpServers']).is_file();
+          mcp = json.loads(Path('mcp.json').read_text(encoding='utf-8'));
+          assert mcp['mcpServers']['specplane']['command'] == 'uvx';
+          srv = json.loads(Path('server.json').read_text(encoding='utf-8'));
+          assert srv['name'] == 'dev.specplane/specplane' and srv['version'] == '0.1.0a6';
+          assert srv['websiteUrl'] == 'https://specplane.dev' and len(srv['icons']) == 2;
+          assert 'https://specplane.dev' in Path('PYPI.md').read_text(encoding='utf-8');
+          assert 'https://specplane.dev' in Path('README.md').read_text(encoding='utf-8')
+  - id: sensor_init_tests
+    promise: capability.specplane_package
+    criteria:
+      - criterion.cursor_plugin_and_web_home_manifests
+    must: "tools.specplane.test_init passes all tests"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest exits 0"
+    run:
+      unittest: "tools.specplane.test_init"
+  - id: sensor_mcp_tests
+    promise: component.mcp_stdio
+    criteria:
+      - criterion.mcp_server_json_and_stdio_tests
+    must: "tools.specplane.test_mcp passes all unit and subprocess tests"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest exits 0"
+    run:
+      unittest: "tools.specplane.test_mcp"

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "specplane": {
+      "command": "uvx",
+      "args": [
+        "--prerelease=allow",
+        "specplane",
+        "mcp"
+      ]
+    }
+  }
+}

@@ -12,6 +12,9 @@ on:
       - "pyproject.toml"
       - ".agents/skills/**"
       - ".cursor/skills/**"
+      - ".cursor/rules/**"
+      - ".cursor-plugin/**"
+      - "mcp.json"
       - "README.md"
       - "PYPI.md"
       - "docs/**"
@@ -27,6 +30,9 @@ on:
       - "pyproject.toml"
       - ".agents/skills/**"
       - ".cursor/skills/**"
+      - ".cursor/rules/**"
+      - ".cursor-plugin/**"
+      - "mcp.json"
       - "README.md"
       - "PYPI.md"
       - "docs/**"
@@ -67,6 +73,21 @@ jobs:
           test $? -eq 1
       - name: Verify .agents/skills and .cursor/skills are byte-identical
         run: diff -rq .agents/skills .cursor/skills
+      - name: Verify Cursor plugin, MCP, and Registry manifests
+        run: |
+          python3 - <<'PY'
+          import json, tomllib
+          from pathlib import Path
+          ver = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          plugin = json.loads(Path(".cursor-plugin/plugin.json").read_text(encoding="utf-8"))
+          assert plugin["version"] == ver and plugin["homepage"] == "https://specplane.dev"
+          assert Path(".cursor-plugin/logo.svg").is_file()
+          mcp = json.loads(Path("mcp.json").read_text(encoding="utf-8"))
+          assert "specplane" in mcp.get("mcpServers", {})
+          srv = json.loads(Path("server.json").read_text(encoding="utf-8"))
+          assert srv["name"] == "dev.specplane/specplane" and srv["version"] == ver
+          assert srv["websiteUrl"] == "https://specplane.dev"
+          PY
 
   wheel-smoke:
     needs: test

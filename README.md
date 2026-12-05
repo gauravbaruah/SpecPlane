@@ -6,6 +6,8 @@
 [![PyPI](https://img.shields.io/pypi/v/specplane)](https://pypi.org/project/specplane/)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](./LICENSE)
 
+[specplane.dev](https://specplane.dev) · [Interactive Demo](https://specplane.dev/demo) · [Golden Journey](./docs/golden-journey.md) · [MCP Setup](#optional-local-mcp)
+
 > We built SpecPlane because AI coding agents can write code faster than humans can maintain a coherent model of what the system is supposed to be. SpecPlane gives that model a structure—business capabilities, architecture, components, contracts, constraints, dependencies and evidence—and makes it explorable by humans and usable by agents.
 
 SpecPlane is a git-native specification graph for software built by humans and AI agents.

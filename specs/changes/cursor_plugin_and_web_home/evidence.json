@@ -1,0 +1,93 @@
+{
+  "schema": "specplane-evidence/v1",
+  "source": "local_run",
+  "sources_present": [
+    "local_run"
+  ],
+  "change_id": "cursor_plugin_and_web_home",
+  "latest_run_id": "20261205T002722Z_a495aff7",
+  "timestamp": "2026-12-05T00:27:22Z",
+  "spec_revision": "sha256:a812f94659392eeda911211085b3f05c44203ba206e629b7885816de35884e06",
+  "commit_sha": "e6c7eb354e12529a17dd014ab8f018610a237d7b",
+  "local_run_spec_revision": "sha256:a812f94659392eeda911211085b3f05c44203ba206e629b7885816de35884e06",
+  "local_run_commit_sha": "e6c7eb354e12529a17dd014ab8f018610a237d7b",
+  "ok": true,
+  "lifecycle": {
+    "bit": "live",
+    "acceptance": "accepted",
+    "activation": "on",
+    "merged_dark": false,
+    "specs": {
+      "capability.specplane_package": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.mcp_stdio": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      }
+    }
+  },
+  "stale": false,
+  "stale_reasons": [],
+  "sensors": [
+    {
+      "sensor_id": "sensor_manifest_and_web_home_parity",
+      "criterion_id": "criterion.cursor_plugin_and_web_home_manifests",
+      "criteria": [
+        "criterion.cursor_plugin_and_web_home_manifests",
+        "criterion.mcp_server_json_and_stdio_tests"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [],
+      "skips": 0,
+      "duration_ms": 15,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_init_tests",
+      "criterion_id": "criterion.cursor_plugin_and_web_home_manifests",
+      "criteria": [
+        "criterion.cursor_plugin_and_web_home_manifests"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_init"
+      ],
+      "skips": 0,
+      "duration_ms": 518,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_mcp_tests",
+      "criterion_id": "criterion.mcp_server_json_and_stdio_tests",
+      "criteria": [
+        "criterion.mcp_server_json_and_stdio_tests"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_mcp"
+      ],
+      "skips": 0,
+      "duration_ms": 737,
+      "failure_detail": ""
+    }
+  ]
+}
