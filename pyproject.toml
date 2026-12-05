@@ -19,7 +19,10 @@ dev = ["setuptools>=68"]
 default-groups = ["dev"]
 
 [project.urls]
-Homepage = "https://github.com/gauravbaruah/SpecPlane"
+Homepage = "https://specplane.dev"
+Repository = "https://github.com/gauravbaruah/SpecPlane"
+Documentation = "https://github.com/gauravbaruah/SpecPlane#readme"
+Issues = "https://github.com/gauravbaruah/SpecPlane/issues"
 
 [project.scripts]
 specplane = "cli:main"

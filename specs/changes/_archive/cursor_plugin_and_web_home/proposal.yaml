@@ -1,0 +1,18 @@
+id: "cursor_plugin_and_web_home"
+kind: "evolve"
+status: "promoted"
+opened: "2026-12-04"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_package
+  - component.mcp_stdio
+why: >
+  Package SpecPlane as a Cursor Marketplace plugin (.cursor-plugin/plugin.json,
+  .cursor-plugin/logo.svg, mcp.json) reusing .cursor/skills and .cursor/rules
+  with zero duplication, link package/registry/repo docs to https://specplane.dev,
+  enrich server.json with websiteUrl and brand icons under dev.specplane/specplane,
+  and add an automated Official MCP Registry release workflow.
+non_goals:
+  - "No schema changes (schema stays frozen at v9.2.1)."
+  - "No version bump past 0.1.0a6 (already live on PyPI)."
+  - "No duplicated skill or rule copies outside .cursor/."

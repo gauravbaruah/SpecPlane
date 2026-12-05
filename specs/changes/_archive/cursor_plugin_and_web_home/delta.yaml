@@ -1,0 +1,10 @@
+change_id: "cursor_plugin_and_web_home"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: "capability.specplane_package"
+    summary: "Add Cursor Marketplace plugin packaging (.cursor-plugin/plugin.json, logo.svg, mcp.json) pointing to https://specplane.dev, update pyproject.toml/PYPI.md/README.md homepage links to specplane.dev, and add publish-mcp-registry.yml release workflow."
+  - id: "component.mcp_stdio"
+    summary: "Enrich server.json with websiteUrl (https://specplane.dev) and SVG brand icons under dev.specplane/specplane, and provide mcp.json for zero-install uvx startup."
+REMOVED: []
+RENAMED: []

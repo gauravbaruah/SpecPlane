@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "mcp"]
   last_updated: "2026-12-04"
   status: "draft"
-  version: "1.6.7"
+  version: "1.6.8"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-04"
+    author: "cursor_plugin_and_web_home"
+    summary: "Enrich server.json with websiteUrl (https://specplane.dev) and SVG brand icons under dev.specplane/specplane, and provide mcp.json for zero-install uvx startup."
+    breaking: false
   - date: "2026-12-04"
     author: "publish_0_1_0a6"
     summary: "Default MCP run repo to spec_root.parent, set destructiveHint=True and openWorldHint=True on run annotations, clarify check_sync description (declared coverage, not behavioral verification), and switch registry identity to dev.specplane/specplane."
