@@ -1,0 +1,93 @@
+change_id: "release_0_1_0a9"
+kind: "evolve"
+criteria:
+  - id: criterion.first_run_smoke
+    promise: capability.specplane_init
+    outcome: "Black-box subprocess checks against the built wheel verify --version, prog=specplane --help without hidden telemetry alias, bare usage/telemetry defaulting to status, slim default init (<75 files, <1 MB, no archived/, no tools/specplane/), quiet check_sync, plain-English empty-state prompts, closest-ID blast errors, clean CLAUDE.md + .specplane/ uninstall, and --example tiny-saas."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_first_run_smoke
+  - id: criterion.init_and_packaging
+    promise: capability.specplane_init
+    outcome: "tools.specplane.test_init passes unit tests for slim default init, --vendor-cli opt-in, --force legacy cleanup, --example tiny-saas, CLAUDE.md/@AGENTS.md uninstall, and 0.1.0a9 release doc parity."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_init_and_packaging
+  - id: criterion.packaging_wheel
+    promise: capability.specplane_package
+    outcome: "tools.specplane.test_packaging verifies wheel namespace, top_level.txt, omitted archived/ prompts, bundled examples/tiny-saas, collision immunity, and Trove classifiers."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_packaging_wheel
+  - id: criterion.release_0_1_0a9_parity
+    promise: capability.specplane_package
+    outcome: "Package metadata, docs, server.json, plugin.json, telemetry VERSION, and skills advertise 0.1.0a9 cleanly with zero 0.1.0a8 leftovers."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_release_0_1_0a9_parity
+sensors:
+  - id: sensor_first_run_smoke
+    promise: capability.specplane_init
+    criteria:
+      - criterion.first_run_smoke
+    must: "tools.specplane.test_first_run_smoke passes black-box CLI/wheel onboarding smoke checks"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest exits 0"
+    run:
+      unittest: "tools.specplane.test_first_run_smoke"
+  - id: sensor_init_and_packaging
+    promise: capability.specplane_init
+    criteria:
+      - criterion.init_and_packaging
+    must: "tools.specplane.test_init passes slim init, --vendor-cli, --example tiny-saas, uninstall, and doc parity tests"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest exits 0"
+    run:
+      unittest: "tools.specplane.test_init"
+  - id: sensor_packaging_wheel
+    promise: capability.specplane_package
+    criteria:
+      - criterion.packaging_wheel
+    must: "tools.specplane.test_packaging verifies wheel contents, omitted archived/, bundled tiny-saas, and collision immunity"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest exits 0"
+    run:
+      unittest: "tools.specplane.test_packaging"
+  - id: sensor_release_0_1_0a9_parity
+    promise: capability.specplane_package
+    criteria:
+      - criterion.release_0_1_0a9_parity
+    must: "0.1.0a9 version parity across manifests and docs, and byte-identical .agents/skills and .cursor/skills"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "argv exits 0"
+    run:
+      argv:
+        - "python3"
+        - "-c"
+        - >-
+          import filecmp, json, tomllib; from pathlib import Path;
+          toml = tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'));
+          proj = toml['project'];
+          assert proj['version'] == '0.1.0a9', proj['version'];
+          files = ['pyproject.toml', 'tools/specplane/telemetry.py', 'PYPI.md', 'README.md', 'docs/try.md', 'docs/use-in-your-project.md', 'server.json', '.cursor-plugin/plugin.json'];
+          texts = {f: Path(f).read_text(encoding='utf-8') for f in files};
+          assert all('0.1.0a9' in t and '0.1.0a8' not in t for t in texts.values());
+          srv = json.loads(texts['server.json']);
+          assert srv['name'] == 'dev.specplane/specplane' and srv['version'] == '0.1.0a9';
+          assert srv['packages'][0]['version'] == '0.1.0a9';
+          plugin = json.loads(texts['.cursor-plugin/plugin.json']);
+          assert plugin['version'] == '0.1.0a9';
+          dcmp = filecmp.dircmp('.agents/skills', '.cursor/skills');
+          assert not dcmp.left_only and not dcmp.right_only and not dcmp.diff_files

@@ -32,6 +32,7 @@ if __package__:
         format_context,
         format_history,
         format_list_gaps,
+        format_not_found_id,
         format_retrieve,
         format_run,
         git_changed_files,
@@ -62,6 +63,7 @@ else:
         format_context,
         format_history,
         format_list_gaps,
+        format_not_found_id,
         format_retrieve,
         format_run,
         git_changed_files,
@@ -455,9 +457,10 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
     kernel = _kernel_from_args(arguments)
     if name == "retrieve":
         history_mode = _parse_history_arg(arguments)
-        payload = retrieve(kernel, str(arguments.get("id") or ""))
+        raw_id = str(arguments.get("id") or "")
+        payload = retrieve(kernel, raw_id)
         if payload is None:
-            raise KeyError(f"not found: {arguments.get('id')}")
+            raise KeyError(format_not_found_id(kernel, raw_id))
         return format_retrieve(payload, history_mode=history_mode)
     if name == "context":
         target = str(arguments.get("target") or "").strip()
@@ -467,17 +470,19 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
         history_mode = _parse_history_arg(arguments)
         payload = build_context(kernel, target, change_slug)
         if payload.get("unknown"):
-            raise KeyError(f"not found: {target}")
+            raise KeyError(format_not_found_id(kernel, target))
         return format_context(kernel, payload, history_mode=history_mode)
     if name == "blast":
-        payload = blast(kernel, str(arguments.get("id") or ""))
+        raw_id = str(arguments.get("id") or "")
+        payload = blast(kernel, raw_id)
         if payload is None:
-            raise KeyError(f"not found: {arguments.get('id')}")
+            raise KeyError(format_not_found_id(kernel, raw_id))
         return format_blast(payload)
     if name == "impact":
-        payload = impact(kernel, str(arguments.get("id") or ""))
+        raw_id = str(arguments.get("id") or "")
+        payload = impact(kernel, raw_id)
         if payload is None:
-            raise KeyError(f"not found: {arguments.get('id')}")
+            raise KeyError(format_not_found_id(kernel, raw_id, include_open_changes=True))
         return format_impact(payload)
     if name == "check_sync":
         raw_ids = str(arguments.get("changed_ids") or "")

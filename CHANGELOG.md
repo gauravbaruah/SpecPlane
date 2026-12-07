@@ -2,6 +2,13 @@
 
 All notable changes to SpecPlane are documented in this file.
 
+## [0.1.0a9] — 2026-12-07
+- **Slim default `specplane init` (`--vendor-cli` & no `archived/`):** `specplane init` no longer vendors `tools/specplane/` (~3.5 MB viewer + scripts) or `specplane/core_prompt/archived/` (484 KB) by default, shrinking initial repo additions from ~5.6 MB / 113 files to ~410 KB / ~58 files. Pass `--vendor-cli` to opt in for offline/CI repos (`--kit-only` kept as a hidden alias).
+- **One-step example (`specplane init --example tiny-saas`):** Bundled `examples/tiny-saas/{specs,src,README.md}` so users can explore a populated spec graph locally in 30 seconds without cloning the repo.
+- **Quiet first `check_sync` & plain-English empty state:** `reconcile`/`check_sync` ignore `specplane/`, `tools/specplane/` (when unmapped), and `specplane.config.json`; `evidence_contract: legacy` is omitted when no `--change` slug is scoped; and `init`, `validate`, `check_sync`, and `list_gaps` emit plain-English get-started prompts on empty projects.
+- **CLI & MCP polish:** Added `-V`/`--version` and `prog="specplane"` (avoiding logging `--help`/`--version`/parse errors as `"usage"` events); defaulted bare `specplane usage` to `status` and hid the `telemetry` alias; disclosed `CLAUDE.md` writes and local usage logging during `init`; stripped appended `@AGENTS.md` and `.specplane/` cleanly on `uninstall` (plus ignoring `**/.specplane/project_id` in `.gitignore`); and added closest-ID suggestions on `not found` errors across `blast`, `retrieve`, `impact`, and `context`.
+- **Standing black-box first-run smoke suite (`test_first_run_smoke.py`):** Added clean-wheel subprocess smoke tests covering `--version`, `--help`, bare `usage`, slim `init`, quiet first `check_sync`, `--example tiny-saas`, closest-ID `blast`, and clean `uninstall` into CI and `release_0_1_0a9`.
+
 ## [0.1.0a8] — 2026-12-06
 - **`specplane/` Python package layout (`specplane.cli:main`):** Moved all installed modules and the bundled `_specplane_kit` into the `specplane/` package (`site-packages/specplane/...`) instead of top-level `cli.py`, `view.py`, `validate.py`, `kernel.py`, and `telemetry.py` modules, preventing `site-packages` module name collisions when installing with `pip install specplane`.
 - **PyPI Trove classifiers:** Added `classifiers` starting with `Development Status :: 3 - Alpha` in `pyproject.toml`.

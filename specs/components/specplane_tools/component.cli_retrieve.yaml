@@ -6,13 +6,17 @@ meta:
   domain: "infrastructure"
   owner: "SpecPlane"
   tags: ["kernel", "cli"]
-  last_updated: "2026-12-06"
+  last_updated: "2026-12-07"
   status: "draft"
-  version: "1.6.6"
+  version: "1.6.7"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-07"
+    author: "release_0_1_0a9"
+    summary: "Emit closest spec ID suggestions (or empty-project hint) on retrieve and context not found errors, and support --version and prog=specplane in cli.py."
+    breaking: false
   - date: "2026-12-06"
     author: "release_0_1_0a8"
     summary: "Use package-relative imports when installed under the specplane/ Python package while preserving direct tools/specplane/cli.py script execution."

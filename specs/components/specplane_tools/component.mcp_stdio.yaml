@@ -6,13 +6,17 @@ meta:
   domain: "infrastructure"
   owner: "SpecPlane"
   tags: ["kernel", "mcp"]
-  last_updated: "2026-12-06"
+  last_updated: "2026-12-07"
   status: "draft"
-  version: "1.6.10"
+  version: "1.6.11"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-07"
+    author: "release_0_1_0a9"
+    summary: "Include closest-ID suggestions or empty-project guidance in not found errors across retrieve, context, blast, and impact, and align empty check_sync/list_gaps formatting with kernel."
+    breaking: false
   - date: "2026-12-06"
     author: "release_0_1_0a8"
     summary: "Sharpen retrieve, context, blast, and impact MCP tool descriptions to state plainly when to choose each tool, and use package-relative imports when installed under specplane/."

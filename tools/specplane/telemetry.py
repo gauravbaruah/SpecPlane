@@ -14,7 +14,7 @@ import time
 import uuid
 from pathlib import Path
 
-VERSION = "0.1.0a8"
+VERSION = "0.1.0a9"
 
 _CALLERS = frozenset(
     {
@@ -504,7 +504,7 @@ def record_command(
         run = _token("SPECPLANE_RUN_ID")
         if run:
             payload["run_id"] = run
-        project = project_token()
+        project = None if command == "uninstall" else project_token()
         if project:
             payload["project_id"] = project
         path = _events_path()

@@ -89,6 +89,14 @@ class PackagingTests(unittest.TestCase):
                 self.assertIn("specplane/__main__.py", names)
                 self.assertIn("specplane/cli.py", names)
                 self.assertIn("specplane/_specplane_kit/specplane/dialect.md", names)
+                self.assertIn(
+                    "specplane/_specplane_kit/examples/tiny-saas/specs/capabilities/capability.authentication.yaml",
+                    names,
+                )
+                self.assertFalse(
+                    any("core_prompt/archived/" in n for n in names),
+                    "archived schema prompts should not be bundled in wheel",
+                )
                 self.assertFalse(
                     any(n.startswith("specplane/test_") for n in names),
                     [n for n in names if n.startswith("specplane/test_")],

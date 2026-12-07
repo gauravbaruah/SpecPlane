@@ -93,16 +93,11 @@ class InitKitTests(unittest.TestCase):
         code, notes = init_kit(self.dest, KIT)
         self.assertEqual(code, 0, notes)
         self.assertTrue((self.dest / "specplane" / "core_prompt").is_dir())
+        self.assertFalse((self.dest / "specplane" / "core_prompt" / "archived").exists())
         self.assertTrue((self.dest / ".agents" / "skills" / "specplane-implement").is_dir())
         self.assertTrue((self.dest / ".cursor" / "skills" / "specplane-implement").is_dir())
         self.assertTrue((self.dest / ".cursor" / "rules" / "specplane-core.mdc").is_file())
-        self.assertTrue((self.dest / "tools" / "specplane" / "cli.py").is_file())
-        self.assertTrue((self.dest / "tools" / "specplane" / "view.py").is_file())
-        self.assertTrue((self.dest / "tools" / "specplane" / "telemetry.py").is_file())
-        self.assertTrue((self.dest / "tools" / "specplane" / "ci_gate.py").is_file())
-        self.assertTrue((self.dest / "tools" / "specplane" / "viewer" / "app.js").is_file())
-        self.assertTrue((self.dest / "tools" / "specplane" / "initkit.py").is_file())
-        self.assertFalse((self.dest / "tools" / "specplane" / "testdata").exists())
+        self.assertFalse((self.dest / "tools" / "specplane").exists())
         self.assertFalse(
             (self.dest / "specs" / "capabilities" / "capability.specplane_retrieve.yaml").exists()
         )
@@ -113,8 +108,13 @@ class InitKitTests(unittest.TestCase):
         self.assertFalse((self.dest / ".github" / "workflows").exists())
         ignore = (self.dest / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("**/.specplane/view/", ignore)
+        self.assertIn("**/.specplane/project_id", ignore)
         self.assertNotIn(".specplane/\n", ignore)
         self.assertNotIn(".specplane/**", ignore)
+        note_text = "\n".join(notes)
+        self.assertIn("wrote CLAUDE.md", note_text)
+        self.assertIn("local usage log: on, never uploaded", note_text)
+        self.assertIn("Map what's already in this repo", note_text)
         config = json.loads((self.dest / "specplane.config.json").read_text(encoding="utf-8"))
         self.assertEqual(config["schemaVersion"], "9.2.1")
         self.assertIn("kitCommit", config)
@@ -133,6 +133,17 @@ class InitKitTests(unittest.TestCase):
         self.assertNotIn("4. Optional: if `tools/specplane/cli.py` is present", agents)
         self.assertEqual((self.dest / "CLAUDE.md").read_text(encoding="utf-8").strip(), "@AGENTS.md")
 
+    def test_vendor_cli_copies_cli_and_viewer(self) -> None:
+        code = cli_main(["init", "--dest", str(self.dest), "--kit-root", str(KIT), "--vendor-cli"])
+        self.assertEqual(code, 0)
+        self.assertTrue((self.dest / "tools" / "specplane" / "cli.py").is_file())
+        self.assertTrue((self.dest / "tools" / "specplane" / "view.py").is_file())
+        self.assertTrue((self.dest / "tools" / "specplane" / "telemetry.py").is_file())
+        self.assertTrue((self.dest / "tools" / "specplane" / "ci_gate.py").is_file())
+        self.assertTrue((self.dest / "tools" / "specplane" / "viewer" / "app.js").is_file())
+        self.assertTrue((self.dest / "tools" / "specplane" / "initkit.py").is_file())
+        self.assertFalse((self.dest / "tools" / "specplane" / "testdata").exists())
+
     def test_appends_existing_agents(self) -> None:
         (self.dest / "AGENTS.md").write_text("# My app\n\nKeep this.\n", encoding="utf-8")
         code, notes = init_kit(self.dest, KIT)
@@ -143,7 +154,7 @@ class InitKitTests(unittest.TestCase):
         self.assertIn("SpecPlane (this product)", text)
 
     def test_force_replaces_kit_keeps_specs_and_clears_view(self) -> None:
-        code, notes = init_kit(self.dest, KIT)
+        code, notes = init_kit(self.dest, KIT, with_cli=True)
         self.assertEqual(code, 0, notes)
         kept = self.dest / "specs" / "capabilities" / "capability.mine.yaml"
         kept.write_text("meta: {id: capability.mine}\n", encoding="utf-8")
@@ -160,7 +171,7 @@ class InitKitTests(unittest.TestCase):
         stale_cli.write_text("old\n", encoding="utf-8")
         (self.dest / "specplane" / "retired.txt").write_text("old\n", encoding="utf-8")
 
-        code, notes = init_kit(self.dest, KIT, force=True)
+        code, notes = init_kit(self.dest, KIT, with_cli=True, force=True)
         self.assertEqual(code, 0, notes)
         self.assertTrue(kept.is_file())
         self.assertEqual(kept.read_text(encoding="utf-8"), "meta: {id: capability.mine}\n")
@@ -172,6 +183,30 @@ class InitKitTests(unittest.TestCase):
         self.assertTrue((self.dest / "tools" / "specplane" / "viewer" / "app.js").is_file())
         self.assertTrue(any("next specplane view" in note for note in notes))
         self.assertIn("SpecPlane (this product)", (self.dest / "AGENTS.md").read_text(encoding="utf-8"))
+
+        # Re-running --force without --vendor-cli removes legacy vendored tools/specplane/.
+        code, notes = init_kit(self.dest, KIT, with_cli=False, force=True)
+        self.assertEqual(code, 0, notes)
+        self.assertFalse((self.dest / "tools" / "specplane").exists())
+        self.assertTrue(kept.is_file())
+
+    def test_example_tiny_saas_seeds_repo_and_uninstall_cleans_up(self) -> None:
+        (self.dest / "AGENTS.md").write_text("# Existing Agents\n", encoding="utf-8")
+        (self.dest / "CLAUDE.md").write_text("# Existing Claude\n", encoding="utf-8")
+        code, notes = init_kit(self.dest, KIT, example="tiny-saas")
+        self.assertEqual(code, 0, notes)
+        self.assertTrue((self.dest / "specs" / "capabilities" / "capability.authentication.yaml").is_file())
+        self.assertTrue((self.dest / "src" / "auth.py").is_file())
+        self.assertTrue(any("appended @AGENTS.md to CLAUDE.md" in n for n in notes))
+        self.assertEqual(cli_main(["validate", "--spec-root", str(self.dest / "specs")]), 0)
+        (self.dest / ".specplane").mkdir(exist_ok=True)
+        (self.dest / ".specplane" / "project_id").write_text("abc123\n", encoding="utf-8")
+        code, un_notes = uninstall_kit(self.dest)
+        self.assertEqual(code, 0, un_notes)
+        self.assertEqual((self.dest / "AGENTS.md").read_text(encoding="utf-8").strip(), "# Existing Agents")
+        self.assertEqual((self.dest / "CLAUDE.md").read_text(encoding="utf-8").strip(), "# Existing Claude")
+        self.assertFalse((self.dest / ".specplane").exists())
+        self.assertTrue((self.dest / "specs" / "capabilities" / "capability.authentication.yaml").is_file())
 
     def test_partial_copy_names_what_to_delete(self) -> None:
         kept = self.dest / "specs" / "capabilities" / "capability.mine.yaml"
@@ -270,19 +305,23 @@ class InitJourneyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "product"
             dest.mkdir()
-            code, notes = init_kit(dest, KIT)
+            code, notes = init_kit(dest, KIT, with_cli=True)
             self.assertEqual(code, 0, notes)
             kept = dest / "specs" / "capabilities" / "capability.mine.yaml"
             kept.write_text("mine: true\n", encoding="utf-8")
             (dest / "tools" / "other.txt").write_text("keep\n", encoding="utf-8")
+            (dest / ".specplane").mkdir(exist_ok=True)
+            (dest / ".specplane" / "project_id").write_text("deadbeef\n", encoding="utf-8")
             code, notes = uninstall_kit(dest)
             self.assertEqual(code, 0, notes)
             self.assertFalse((dest / "specplane").exists())
             self.assertFalse((dest / "tools" / "specplane").exists())
             self.assertFalse((dest / "specplane.config.json").exists())
+            self.assertFalse((dest / ".specplane").exists())
             self.assertFalse((dest / ".agents" / "skills" / "specplane-implement").exists())
             self.assertEqual(kept.read_text(encoding="utf-8"), "mine: true\n")
             self.assertEqual((dest / "tools" / "other.txt").read_text(encoding="utf-8"), "keep\n")
+            self.assertIn("removed .specplane/", notes)
             self.assertIn("left specs/ in place", notes)
             self.assertIn("left the specplane command installed", notes)
 
@@ -293,8 +332,8 @@ class InitJourneyTests(unittest.TestCase):
 
     def test_current_release_is_a_prerelease(self) -> None:
         text = (KIT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.1.0a8"', text)
-        self.assertEqual(VERSION, "0.1.0a8")
+        self.assertIn('version = "0.1.0a9"', text)
+        self.assertEqual(VERSION, "0.1.0a9")
         for rel in (
             "PYPI.md",
             "README.md",
@@ -302,7 +341,8 @@ class InitJourneyTests(unittest.TestCase):
             "docs/try.md",
         ):
             doc = (KIT / rel).read_text(encoding="utf-8")
-            self.assertIn("0.1.0a8", doc, rel)
+            self.assertIn("0.1.0a9", doc, rel)
+            self.assertNotIn("0.1.0a8", doc, rel)
             self.assertNotIn("0.1.0a7", doc, rel)
             self.assertNotIn("0.1.0a6", doc, rel)
             self.assertNotIn("0.1.0a4", doc, rel)
@@ -310,8 +350,11 @@ class InitJourneyTests(unittest.TestCase):
         package = (KIT / "specs" / "capabilities" / "capability.specplane_package.yaml").read_text(
             encoding="utf-8"
         )
+        delta_path = KIT / "specs" / "changes" / "release_0_1_0a9" / "delta.yaml"
+        if delta_path.is_file():
+            package = package + "\n" + delta_path.read_text(encoding="utf-8")
         self.assertIn("The first publish is the pre-release 0.1.0a1", package)
-        self.assertIn("The current published pre-release is 0.1.0a8.", package)
+        self.assertIn("The current published pre-release is 0.1.0a9.", package)
 
     def test_package_has_four_flows_and_diagrams(self) -> None:
         loaded = yaml_load(KIT / "specs" / "capabilities" / "capability.specplane_package.yaml")

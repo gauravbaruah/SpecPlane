@@ -1,6 +1,10 @@
 include setup.py
 include packaging/*.py
 graft specplane
+prune specplane/core_prompt/archived
+graft examples/tiny-saas/specs
+graft examples/tiny-saas/src
+include examples/tiny-saas/README.md
 graft .agents
 graft .cursor
 graft tools/specplane

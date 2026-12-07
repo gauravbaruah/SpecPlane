@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "check_sync"]
-  last_updated: "2026-12-04"
+  last_updated: "2026-12-07"
   status: "planned"
-  version: "1.9.4"
+  version: "1.9.5"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-07"
+    author: "release_0_1_0a9"
+    summary: "Ignore SpecPlane scaffold paths (specplane/, tools/specplane/, specplane.config.json) when computing unmapped_changed, omit evidence_contract: legacy when no --change slug is scoped, and print a plain-English empty-project next step when a repo has no specs yet."
+    breaking: false
   - date: "2026-12-04"
     author: "release_0_1_0a5_mcp_hardening"
     summary: "Share Git change discovery and unmapped_changed reporting between CLI check_sync and MCP check_sync when changed_ids is omitted."
@@ -100,6 +104,7 @@ responsibilities:
   - "check_sync --change enforces criteria-to-check linkage and visibility of missing bindings or missing evidence records. Empty runnable checks cannot be reported as behavioral verification."
   - "Honor auditable deferred and no_spec_impact merge governance in ci_gate and surface committed evidence.json staleness directly in check_sync output."
   - "Share Git change discovery and unmapped_changed reporting between CLI check_sync and MCP check_sync when changed_ids is omitted."
+  - "Ignore SpecPlane scaffold paths (specplane/, tools/specplane/, specplane.config.json) when computing unmapped_changed, omit evidence_contract: legacy when no --change slug is scoped, and print a plain-English empty-project next step when a repo has no specs yet."
 
 flows:
   - "After implement: check_sync --change <slug> --changed-ids against live + that open delta"

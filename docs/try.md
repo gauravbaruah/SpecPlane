@@ -2,7 +2,16 @@
 
 You say the change in product language. The agent retrieves, blasts, and implements. You look at blast in `specplane view`.
 
-The consumer obtain path is an isolated install: `uv tool install specplane==0.1.0a8` (or `uvx specplane==0.1.0a8`, or `pip install "specplane==0.1.0a8"`). This page stays the clone.
+The consumer obtain path is an isolated install: `uv tool install specplane==0.1.0a9` (or `uvx specplane==0.1.0a9`, or `pip install "specplane==0.1.0a9"`). You can try the full `examples/tiny-saas` project in one command without cloning this repo:
+
+```bash
+uv tool install specplane==0.1.0a9
+mkdir tiny-saas-try && cd tiny-saas-try
+specplane init --example tiny-saas
+specplane view --open
+```
+
+Prefer cloning the repo directly? Continue below.
 
 Synthetic sandbox: [`examples/tiny-saas`](../examples/tiny-saas/). Auth, billing, notifications, one open billing change. Live promise: **reset links expire in 60 minutes**. Leave `testdata/golden/messy_auth` for kernel tests.
 
@@ -83,6 +92,8 @@ That picture is the question: **what does a 60→15 change put at risk?** Farthe
 ```bash
 cd /path/to/your-app
 uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init
+# or, with tiny-saas pre-populated without cloning:
+# specplane init --example tiny-saas
 ```
 
 Details: [`use-in-your-project.md`](./use-in-your-project.md). `specplane init` creates a `specs/` directory in your project. The `specs/` directory here specifies SpecPlane’s own CLI. There is no need to copy these specs into your project.
@@ -93,4 +104,4 @@ Copy-paste per-project Cursor / Claude Code / Claude Desktop snippets: [README �
 
 ## Advanced
 
-`python3 tools/specplane/cli.py` is the same CLI when `specplane` is not on PATH. From a SpecPlane checkout, `uvx --from ../.. specplane …` also works inside `examples/tiny-saas` after `pip install -e ../..`. A hand copy of the toolkit is in [`use-in-your-project.md`](./use-in-your-project.md). `uv tool install specplane==0.1.0a8`, `uvx specplane==0.1.0a8`, and `pip install "specplane==0.1.0a8"` install the pre-release `0.1.0a8` (schema v9.2.1, `specplane/` Python package layout, bounded `context`/`retrieve` history, 10-tool stdio MCP server, QA commands, and live-watch viewer).
+`python3 tools/specplane/cli.py` is the same CLI when `specplane` is not on PATH. From a SpecPlane checkout, `uvx --from ../.. specplane …` also works inside `examples/tiny-saas` after `pip install -e ../..`. A hand copy of the toolkit (`--vendor-cli`) is in [`use-in-your-project.md`](./use-in-your-project.md). `uv tool install specplane==0.1.0a9`, `uvx specplane==0.1.0a9`, and `pip install "specplane==0.1.0a9"` install the pre-release `0.1.0a9` (schema v9.2.1, slim default `init` with `--example tiny-saas` and `--vendor-cli`, quiet first `check_sync`, `--version`, `specplane/` Python package layout, 10-tool stdio MCP server, QA commands, and live-watch viewer).

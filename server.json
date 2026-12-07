@@ -3,7 +3,7 @@
   "name": "dev.specplane/specplane",
   "title": "SpecPlane",
   "description": "Git-native YAML spec graph for coding agents: context, retrieve, blast, impact, check_sync, run.",
-  "version": "0.1.0a8",
+  "version": "0.1.0a9",
   "websiteUrl": "https://specplane.dev",
   "icons": [
     {
@@ -27,7 +27,7 @@
     {
       "registryType": "pypi",
       "identifier": "specplane",
-      "version": "0.1.0a8",
+      "version": "0.1.0a9",
       "transport": {
         "type": "stdio"
       },

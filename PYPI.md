@@ -4,16 +4,16 @@
 
 SpecPlane keeps a specification of what a system should do, and gives coding agents that specification when they change the code.
 
-This release is the pre-release **0.1.0a8** (schema v9.2.1, `specplane/` Python package layout, bounded `context`/`retrieve` history, 10-tool stdio MCP server, honest kernel, promote-before-merge, QA handshake, and live-watch viewer). It needs Python 3.10 or newer.
+This release is the pre-release **0.1.0a9** (schema v9.2.1, slim default `specplane init` with `--vendor-cli` & `--example tiny-saas`, quiet first `check_sync`, `--version`, `specplane/` Python package layout, 10-tool stdio MCP server, and live-watch viewer). It needs Python 3.10 or newer.
 
 Isolated install is recommended:
 
 ```bash
-uv tool install specplane==0.1.0a8
+uv tool install specplane==0.1.0a9
 # or run without a global install:
-uvx specplane==0.1.0a8 --help
+uvx specplane==0.1.0a9 --help
 # or with pip:
-pip install "specplane==0.1.0a8"
+pip install "specplane==0.1.0a9"
 ```
 
 Installing does not upload anything. Local usage logging stays on your machine in `~/.specplane/events` with zero upload; run `specplane usage disable` to turn it off.
