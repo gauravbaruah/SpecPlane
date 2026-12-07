@@ -22,8 +22,10 @@ Code is realization (C4 level 4), not a fifth C.
 | Verb | Who | What it does |
 |---|---|---|
 | **init** | You, once | Copy the kit into a product repo and create empty `specs/` folders. |
+| **context** | Agent | Orient on one spec id or file path (mapped components, active change, declared paths, evidence, recent history). |
 | **retrieve** | Agent | Read one live promise before writing. |
 | **blast** | Agent | Say what else that promise touches. Foundations stop the walk. |
+| **impact** | Agent | Project one affected subgraph across system, product, quality, governance, and ownership. |
 | **validate** | Agent | Check YAML shape, links, and changelog. |
 | **check_sync** | Agent | Check that this change names the ids that moved. A pass is declared coverage, not proof the product behaves. |
 | **run** | Agent | Invoke a check already bound on this change. English `must:` is not executed. |

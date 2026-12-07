@@ -20,8 +20,10 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from kernel import (  # noqa: E402
+    build_context,
     check_sync,
     format_check_sync,
+    format_context,
     format_retrieve,
     format_run,
     load_kernel,
@@ -43,6 +45,12 @@ CLI_PATH = ROOT / "cli.py"
 
 EXPECTED_ANNOTATIONS: dict[str, dict[str, bool]] = {
     "retrieve": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
+    "context": {
         "readOnlyHint": True,
         "destructiveHint": False,
         "idempotentHint": True,
@@ -169,6 +177,7 @@ class McpCatalogTests(unittest.TestCase):
             MCP_TOOLS,
             (
                 "retrieve",
+                "context",
                 "blast",
                 "impact",
                 "check_sync",
@@ -197,6 +206,7 @@ class McpCatalogTests(unittest.TestCase):
             names,
             [
                 "retrieve",
+                "context",
                 "blast",
                 "impact",
                 "check_sync",
@@ -210,7 +220,7 @@ class McpCatalogTests(unittest.TestCase):
 
     def test_tool_descriptions_schemas_and_annotations(self) -> None:
         descriptors = tool_descriptors()
-        self.assertEqual(len(descriptors), 9)
+        self.assertEqual(len(descriptors), 10)
         by_name = {row["name"]: row for row in descriptors}
         self.assertEqual(set(by_name), set(EXPECTED_ANNOTATIONS))
 
@@ -373,6 +383,33 @@ class McpCatalogTests(unittest.TestCase):
         expected = format_retrieve(retrieve(kernel, "capability.authentication"))
         text = dispatch("retrieve", {"id": "capability.authentication", "spec_root": str(GOLDEN)})
         self.assertEqual(text, expected)
+        no_hist = dispatch(
+            "retrieve",
+            {"id": "capability.authentication", "spec_root": str(GOLDEN), "history": "none"},
+        )
+        self.assertNotIn("\nhistory:", no_hist)
+        with self.assertRaises(ValueError):
+            dispatch(
+                "retrieve",
+                {"id": "capability.authentication", "spec_root": str(GOLDEN), "history": "bogus"},
+            )
+
+    def test_context_dispatch_matches_kernel(self) -> None:
+        kernel = load_kernel(SCOPED)
+        expected = format_context(kernel, build_context(kernel, "capability.alpha"))
+        text = dispatch("context", {"target": "capability.alpha", "spec_root": str(SCOPED)})
+        self.assertEqual(text, expected)
+        unmapped = dispatch("context", {"target": "src/unmapped.py", "spec_root": str(SCOPED)})
+        self.assertIn("unmapped: true", unmapped)
+        no_hist = dispatch(
+            "context",
+            {"target": "capability.alpha", "spec_root": str(SCOPED), "history": "none"},
+        )
+        self.assertNotIn("\nhistory:", no_hist)
+        with self.assertRaises(KeyError):
+            dispatch("context", {"target": "capability.missing", "spec_root": str(SCOPED)})
+        with self.assertRaises(ValueError):
+            dispatch("context", {"target": "", "spec_root": str(SCOPED)})
 
     def test_check_sync_schema_exposes_change(self) -> None:
         schema = next(row["inputSchema"] for row in tool_descriptors() if row["name"] == "check_sync")
@@ -424,6 +461,7 @@ class McpCatalogTests(unittest.TestCase):
             MCP_TOOLS,
             (
                 "retrieve",
+                "context",
                 "blast",
                 "impact",
                 "check_sync",

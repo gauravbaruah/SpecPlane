@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "init"]
-  last_updated: "2026-12-04"
+  last_updated: "2026-12-06"
   status: "planned"
-  version: "1.13.6"
+  version: "1.13.7"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-06"
+    author: "release_0_1_0a7"
+    summary: "Update all 8 skills in .agents/skills and .cursor/skills (byte-identical) to prefer the installed specplane binary with cli.py fallback and run orientation-first context/retrieve lookups on bugs, regressions, and open-change follow-ups; update consuming AGENTS.md, dialect, and public docs for per-project MCP --spec-root setup and all 10 MCP tools; add Official MCP Registry (server.json, PYPI.md mcp-name) and Glama (glama.json) metadata plus wheel-install CI smoke verification."
+    breaking: false
   - date: "2026-12-04"
     author: "release_0_1_0a5_mcp_hardening"
     summary: "Update all 8 skills in .agents/skills and .cursor/skills (byte-identical) to prefer the installed specplane binary with cli.py fallback; update public docs for per-project MCP --spec-root setup and all 9 MCP tools; add Official MCP Registry (server.json, PYPI.md mcp-name) and Glama (glama.json) metadata plus wheel-install CI smoke verification."
@@ -115,7 +119,7 @@ responsibilities:
   - "Initialize new SpecPlane projects with schemaVersion 9.2.0 and the v9.2.0 schema kit while preserving v9.1.0 compatibility."
   - "Initialize new SpecPlane projects with schemaVersion 9.2.1, the v9.2.1 schema kit and upgraded analytics/observability/privacy foundations, and a QA handshake pointer in generated AGENTS.md while preserving v9.1.0 and v9.2.0 compatibility."
   - "Public docs (README, docs/try.md, docs/use-in-your-project.md, examples/tiny-saas/AGENTS.md) stay aligned with init's default schema version (v9.2.1) and generated AGENTS.md snippet."
-  - "Update all 8 skills in .agents/skills and .cursor/skills (byte-identical) to prefer the installed specplane binary with cli.py fallback; update public docs for per-project MCP --spec-root setup and all 9 MCP tools; add Official MCP Registry (server.json, PYPI.md mcp-name) and Glama (glama.json) metadata plus wheel-install CI smoke verification."
+  - "Update all 8 skills in .agents/skills and .cursor/skills (byte-identical) to prefer the installed specplane binary with cli.py fallback and run orientation-first context/retrieve lookups on bugs, regressions, and open-change follow-ups; update consuming AGENTS.md, dialect, and public docs for per-project MCP --spec-root setup and all 10 MCP tools; add Official MCP Registry (server.json, PYPI.md mcp-name) and Glama (glama.json) metadata plus wheel-install CI smoke verification."
 
 flows:
   - id: init_product_repo

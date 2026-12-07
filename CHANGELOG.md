@@ -2,6 +2,12 @@
 
 All notable changes to SpecPlane are documented in this file.
 
+## [0.1.0a7] — 2026-12-06
+- **Bounded `context` and `retrieve` history (`--history {recent,all,none}`):** Default both `specplane context` and `specplane retrieve` to a compact top-3 recent history digest (omitting `touched_ids` fan-out and truncating long summaries) with a pointer to `--history all` or `specplane history` when older archived changes are omitted.
+- **`context` layout and deduplication:** Emit `specification`, active `change`, declared `implementation` paths, and `evidence` **before** a single deduplicated `history` section at the bottom when a file maps to multiple components.
+- **MCP `context` tool (10 tools total):** Expose read-only `context(target, change?, history?, spec_root?)` over `specplane mcp` alongside optional `history` mode on `retrieve`.
+- **Orientation-first skills & consuming `AGENTS.md`:** Tighten `specplane-implement`, `CONSUMING_AGENTS`, `dialect.md`, and `.cursor/rules/specplane-core.mdc` so agents run `git diff` and `specplane context` / `retrieve` first on bug reports, regressions, and open-change follow-ups before grepping across the repo.
+
 ## [0.1.0a6] — 2026-12-04
 - **MCP `run` default repo:** Default `repo` to `spec_root.parent` instead of process `cwd` so global MCP configs passing `--spec-root` execute bound checks in the right project root.
 - **MCP `run` safety annotations:** Declare `destructiveHint: true` and `openWorldHint: true` on `run`.

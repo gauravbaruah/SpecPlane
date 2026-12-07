@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "dev.specplane/specplane",
   "title": "SpecPlane",
-  "description": "Git-native YAML specification graph for coding agents: retrieve, blast, impact, check_sync, run.",
-  "version": "0.1.0a6",
+  "description": "Git-native YAML spec graph for coding agents: context, retrieve, blast, impact, check_sync, run.",
+  "version": "0.1.0a7",
   "websiteUrl": "https://specplane.dev",
   "icons": [
     {
@@ -27,7 +27,7 @@
     {
       "registryType": "pypi",
       "identifier": "specplane",
-      "version": "0.1.0a6",
+      "version": "0.1.0a7",
       "transport": {
         "type": "stdio"
       },

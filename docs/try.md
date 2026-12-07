@@ -2,7 +2,7 @@
 
 You say the change in product language. The agent retrieves, blasts, and implements. You look at blast in `specplane view`.
 
-The consumer obtain path is an isolated install: `uv tool install specplane==0.1.0a6` (or `uvx specplane==0.1.0a6`, or `pip install "specplane==0.1.0a6"`). This page stays the clone.
+The consumer obtain path is an isolated install: `uv tool install specplane==0.1.0a7` (or `uvx specplane==0.1.0a7`, or `pip install "specplane==0.1.0a7"`). This page stays the clone.
 
 Synthetic sandbox: [`examples/tiny-saas`](../examples/tiny-saas/). Auth, billing, notifications, one open billing change. Live promise: **reset links expire in 60 minutes**. Leave `testdata/golden/messy_auth` for kernel tests.
 
@@ -87,10 +87,10 @@ uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init
 
 Details: [`use-in-your-project.md`](./use-in-your-project.md). `specplane init` creates a `specs/` directory in your project. The `specs/` directory here specifies SpecPlane’s own CLI. There is no need to copy these specs into your project.
 
-Local MCP is optional. After install, `specplane mcp --spec-root /abs/path/to/your-project/specs` starts the same stdio server pinned to your project’s `specs/` directory (configure it per-project so clients do not rely on an ambiguous working directory). Skills already call the kernel. Nine tools: retrieve, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence. Validate, reconcile, promote, accept, and checklist stay CLI-only. `reconcile` is CLI-only: optional declared file maps, including greenfield with no infer. `run` joins a bound check; it is not a test runner. `impact` explains one affected subgraph; it does not replace `blast`.
+Local MCP is optional. After install, `specplane mcp --spec-root /abs/path/to/your-project/specs` starts the same stdio server pinned to your project’s `specs/` directory (configure it per-project so clients do not rely on an ambiguous working directory). Skills already call the kernel. Ten tools: retrieve, context, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence. Validate, reconcile, promote, accept, and checklist stay CLI-only. `reconcile` is CLI-only: optional declared file maps, including greenfield with no infer. `run` joins a bound check; it is not a test runner. `impact` explains one affected subgraph; it does not replace `blast`.
 
 Copy-paste per-project Cursor / Claude Code / Claude Desktop snippets: [README — Optional: local MCP](../README.md#optional-local-mcp).
 
 ## Advanced
 
-`python3 tools/specplane/cli.py` is the same CLI when `specplane` is not on PATH. From a SpecPlane checkout, `uvx --from ../.. specplane …` also works inside `examples/tiny-saas` after `pip install -e ../..`. A hand copy of the toolkit is in [`use-in-your-project.md`](./use-in-your-project.md). `uv tool install specplane==0.1.0a6`, `uvx specplane==0.1.0a6`, and `pip install "specplane==0.1.0a6"` install the pre-release `0.1.0a6` (schema v9.2.1, hardened stdio MCP server, QA commands, and live-watch viewer).
+`python3 tools/specplane/cli.py` is the same CLI when `specplane` is not on PATH. From a SpecPlane checkout, `uvx --from ../.. specplane …` also works inside `examples/tiny-saas` after `pip install -e ../..`. A hand copy of the toolkit is in [`use-in-your-project.md`](./use-in-your-project.md). `uv tool install specplane==0.1.0a7`, `uvx specplane==0.1.0a7`, and `pip install "specplane==0.1.0a7"` install the pre-release `0.1.0a7` (schema v9.2.1, bounded `context`/`retrieve` history, 10-tool stdio MCP server, QA commands, and live-watch viewer).

@@ -12,7 +12,7 @@ Please keep these two trees apart. That is how the recursive definition stays ho
 |---|---|---|
 | `specplane/` | The **kit** — schema, applicable sections, foundation *boilerplates* | Load applicable sections. Copy this into other products. |
 | `specs/` | The **kernel product** — what SpecPlane-the-CLI must do and how well (first slice: bit, retrieve, blast, check_sync, change folders) | Author and implement *this product* from here. |
-| `tools/specplane/` | Realization of the kernel (`cli.py`: validate, retrieve, blast, impact, check_sync, reconcile, list_gaps, run, promote, accept, init; optional MCP) | Implement against `specs/`, not against brainstorm prose. Call the CLI. Please do not slurp `specs/`. |
+| `tools/specplane/` | Realization of the kernel (`cli.py`: validate, retrieve, context, blast, impact, check_sync, reconcile, list_gaps, run, promote, accept, init; optional MCP) | Implement against `specs/`, not against brainstorm prose. Call the CLI. Please do not slurp `specs/`. |
 | `design-docs/` | Local strategy (gitignored) | Please do not publish it, and please do not treat it as specs. |
 
 **Copy-the-kit** into another repo copies `specplane/`, skills, and rules. It does **not** copy `specs/`. Those YAML files are SpecPlane specifying itself, not a starter app.
@@ -62,7 +62,7 @@ Private and gitignored. Please leave these uncommitted and unpublished: `trial-i
 - Bidirectional links in the same change: `implements` ↔ `realized_by`, `uses` ↔ `used_by`, `dependencies.internal` ↔ `depended_on_by`.
 - Changelog entry whenever `meta.version` changes **on live 5C files**.
 - In-flight writes go in `specs/changes/<id>/`. Please keep live YAML free of diary notes.
-- Call `tools/specplane/cli.py retrieve|blast|check_sync|run`; do not slurp `specs/`.
+- Call `tools/specplane/cli.py retrieve|context|blast|check_sync|run` (or `specplane` on PATH); do not slurp `specs/`. On bug reports, regressions, or open-change follow-ups, orient first with `git diff` and `context <path-or-id>` before grepping across the repo.
 - **PRE / POST:** retrieve when a promise might move (if unsure, retrieve). If no live capability matches, do not open a change yet: offer two or three interpretations and the likely flows, and wait. Draft from that choice and from ids blast already knows. After blast, classify reuse, extend, compose, or build (build last) and wait before code. A new component still lists connections, constraints, and what not to duplicate. If retrieve hit, do not add a parallel capability or component for the same job. Do not slurp the tree. Do not parse source in the kernel. Then `check_sync --change <slug> --changed-ids`, then `run --change <slug>`, after those changes. If this change already has a check, bind it (`run.unittest` or `run.argv`). Do not invent a test so SpecPlane has something to run. Do not parse `test_strategy`. Unbound `must:` is `not_run` on `run`, not a pass and not a certificate. Typos/renames skip retrieve. Ceremony scales with semantic consequence, not diff size. A coverage pass is declared coverage, not behavioral agreement. `run` invokes bound checks only; it does not create tests or certify behavior.
 - Specs before code when behavior, contracts, events, rollout, security, **or how the product is obtained** (init/install/README CLI claims) change.
 

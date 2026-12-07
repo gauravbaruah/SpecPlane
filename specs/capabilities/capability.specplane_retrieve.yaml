@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "retrieve"]
-  last_updated: "2026-12-03"
+  last_updated: "2026-12-06"
   status: "planned"
-  version: "1.5.2"
+  version: "1.5.3"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-06"
+    author: "release_0_1_0a7"
+    summary: "Order context output so specification, active change, declared implementation paths, and sensor evidence appear before history; deduplicate multi-component context history; and default both retrieve and context to a compact 3-entry recent history digest with --history {recent,all,none}."
+    breaking: false
   - date: "2026-12-03"
     author: "wave_1b_promote_qa"
     summary: "Surface 3-dimension lifecycle state (bit, acceptance, activation) in retrieve outputs."
@@ -62,6 +66,7 @@ responsibilities:
   - "bit live is graph membership, not approval; print review_state and status next to bit"
   - "retrieve/context include relevant historical decisions and change summaries for the selected ids while keeping archived changes historical, not active."
   - "Surface 3-dimension lifecycle state (bit, acceptance, activation) in retrieve outputs."
+  - "Order context output so specification, active change, declared implementation paths, and sensor evidence appear before history; deduplicate multi-component context history; and default both retrieve and context to a compact 3-entry recent history digest with --history {recent,all,none}."
 
 flows:
   - "retrieve <id> for a messy capability"

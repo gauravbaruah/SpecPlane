@@ -105,7 +105,7 @@ def cmd_retrieve(args: argparse.Namespace) -> int:
         return 1
     if payload["bit"] == "inferred":
         sys.stderr.write(f"inferred (not live): {args.spec_id}\n")
-    print(format_retrieve(payload), end="")
+    print(format_retrieve(payload, history_mode=args.history), end="")
     return 0
 
 
@@ -116,7 +116,7 @@ def cmd_context(args: argparse.Namespace) -> int:
         return 1
     kernel = load_kernel(spec_root)
     payload = build_context(kernel, args.target, args.change or None)
-    print(format_context(kernel, payload), end="")
+    print(format_context(kernel, payload, history_mode=args.history), end="")
     if payload.get("unknown"):
         sys.stderr.write(f"not found: {args.target}\n")
         return 1
@@ -508,6 +508,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_ret = sub.add_parser("retrieve", help="One live graph, leftovers, open delta")
     add_root_args(p_ret)
     p_ret.add_argument("spec_id", help="SpecPlane id (e.g. capability.authentication)")
+    p_ret.add_argument(
+        "--history",
+        choices=("recent", "all", "none"),
+        default="recent",
+        help="Archived history detail: recent (top 3 compact rows, default), all, or none",
+    )
     p_ret.set_defaults(func=cmd_retrieve)
 
     p_ctx = sub.add_parser(
@@ -520,6 +526,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--change",
         default="",
         help="Name one open specs/changes/<slug> folder as the implementation context",
+    )
+    p_ctx.add_argument(
+        "--history",
+        choices=("recent", "all", "none"),
+        default="recent",
+        help="Archived history detail: recent (top 3 compact rows, default), all, or none",
     )
     p_ctx.set_defaults(func=cmd_context)
 
@@ -811,10 +823,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_mcp = sub.add_parser(
         "mcp",
-        help="Start the stdio MCP server (retrieve, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence)",
+        help="Start the stdio MCP server (retrieve, context, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence)",
         description=(
             "Start the existing stdio MCP server. "
-            "Tools: retrieve, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence."
+            "Tools: retrieve, context, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence."
         ),
     )
     add_root_args(p_mcp)

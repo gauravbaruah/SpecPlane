@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "package", "install"]
-  last_updated: "2026-12-04"
+  last_updated: "2026-12-06"
   status: "planned"
-  version: "1.3.6"
+  version: "1.3.7"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-06"
+    author: "release_0_1_0a7"
+    summary: "The current published pre-release is 0.1.0a7. The first publish remains 0.1.0a1."
+    breaking: false
   - date: "2026-12-04"
     author: "cursor_plugin_and_web_home"
     summary: "Add Cursor Marketplace plugin packaging (.cursor-plugin/plugin.json, logo.svg, mcp.json) pointing to https://specplane.dev, update pyproject.toml/PYPI.md/README.md homepage links to specplane.dev, and add publish-mcp-registry.yml release workflow."
@@ -60,7 +64,7 @@ responsibilities:
   - "Keep a SpecPlane checkout able to install the same command for people working on this repo"
   - "The first publish is the pre-release 0.1.0a1"
   - "specplane uninstall removes the kit copy and leaves specs/ in place. It does not remove the specplane command"
-  - "The current published pre-release is 0.1.0a6. The first publish remains 0.1.0a1."
+  - "The current published pre-release is 0.1.0a7. The first publish remains 0.1.0a1."
   - "Add Cursor Marketplace plugin packaging (.cursor-plugin/plugin.json, logo.svg, mcp.json) pointing to https://specplane.dev, update pyproject.toml/PYPI.md/README.md homepage links to specplane.dev, and add publish-mcp-registry.yml release workflow."
 
 flows:

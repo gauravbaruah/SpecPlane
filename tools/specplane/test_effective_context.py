@@ -407,7 +407,125 @@ promise_ids:
         self.assertIn("evidence: none", text)
         self.assertIn("status: UNVERIFIED", text)
         self.assertIn("readiness: warning", text)
+        self.assertLess(text.index("implementation:"), text.index("history:"))
+        self.assertLess(text.index("evidence:"), text.index("history:"))
         self.assertNotIn("SECRET_DIAGRAM", text)
+
+    def test_retrieve_and_context_bound_recent_history_and_deduplicate(self) -> None:
+        long_summary = "Archive summary " + ("detail " * 40) + "END_TAIL"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "specs"
+            _tree(root)
+            _write(
+                root / "components" / "component.alpha.yaml",
+                """meta:
+  id: component.alpha
+  level: component
+  purpose: "Alpha uses shared module."
+  status: active
+  version: "0.1.0"
+implements:
+  - capability.capture
+implementation:
+  realization:
+    paths:
+      - src/shared.py
+""",
+            )
+            _write(
+                root / "components" / "component.beta.yaml",
+                """meta:
+  id: component.beta
+  level: component
+  purpose: "Beta uses shared module."
+  status: active
+  version: "0.1.0"
+implements:
+  - capability.widget_cap
+implementation:
+  realization:
+    paths:
+      - src/shared.py
+""",
+            )
+            for idx in range(1, 6):
+                slug = f"arch_{idx}"
+                summary = long_summary if idx == 5 else f"Change {idx} summary."
+                _write(
+                    root / "changes" / "_archive" / slug / "proposal.yaml",
+                    f"""id: {slug}
+kind: evolve
+status: promoted
+opened: "2026-12-0{idx}"
+promise_ids:
+  - component.alpha
+  - component.beta
+  - capability.capture
+why: "{summary}"
+""",
+                )
+            _write(Path(tmp) / "src" / "shared.py", "X = 1\n")
+
+            code, ctx_recent, err = _cli(["context", "src/shared.py", "--spec-root", str(root)])
+            self.assertEqual(code, 0, ctx_recent + err)
+            self.assertEqual(ctx_recent.count("\nhistory:\n"), 1)
+            self.assertLess(ctx_recent.rfind("evidence:"), ctx_recent.index("\nhistory:\n"))
+            for cid in ("arch_5", "arch_4", "arch_3"):
+                self.assertIn(f"- change: {cid}", ctx_recent)
+            for cid in ("arch_2", "arch_1"):
+                self.assertNotIn(f"- change: {cid}", ctx_recent)
+            self.assertNotIn("END_TAIL", ctx_recent)
+            self.assertNotIn("touched_ids:", ctx_recent)
+            self.assertIn(
+                "(+2 older change(s) omitted — pass --history all or run specplane history)",
+                ctx_recent,
+            )
+
+            code, ctx_all, err = _cli(
+                ["context", "src/shared.py", "--spec-root", str(root), "--history", "all"]
+            )
+            self.assertEqual(code, 0, ctx_all + err)
+            for idx in range(1, 6):
+                self.assertIn(f"- change: arch_{idx}", ctx_all)
+            self.assertIn("END_TAIL", ctx_all)
+            self.assertNotIn("omitted — pass --history all", ctx_all)
+
+            code, ctx_none, err = _cli(
+                ["context", "src/shared.py", "--spec-root", str(root), "--history", "none"]
+            )
+            self.assertEqual(code, 0, ctx_none + err)
+            self.assertNotIn("\nhistory:", ctx_none)
+
+            code, ret_recent, err = _cli(["retrieve", "capability.capture", "--spec-root", str(root)])
+            self.assertEqual(code, 0, ret_recent + err)
+            self.assertIn("- change: arch_5", ret_recent)
+            self.assertNotIn("- change: arch_1", ret_recent)
+            self.assertNotIn("touched_ids:", ret_recent)
+            self.assertIn(
+                "(+3 older change(s) omitted — pass --history all or run specplane history --spec-id capability.capture)",
+                ret_recent,
+            )
+
+            code, ret_all, err = _cli(
+                ["retrieve", "capability.capture", "--spec-root", str(root), "--history", "all"]
+            )
+            self.assertEqual(code, 0, ret_all + err)
+            self.assertIn("- change: arch_1", ret_all)
+            self.assertIn("touched_ids:", ret_all)
+
+            code, ret_none, err = _cli(
+                ["retrieve", "capability.capture", "--spec-root", str(root), "--history", "none"]
+            )
+            self.assertEqual(code, 0, ret_none + err)
+            self.assertNotIn("\nhistory:", ret_none)
+
+    def test_repo_kernel_context_stays_compact(self) -> None:
+        repo_specs = ROOT.parent.parent / "specs"
+        code, text, err = _cli(["context", "tools/specplane/kernel.py", "--spec-root", str(repo_specs)])
+        self.assertEqual(code, 0, text + err)
+        self.assertLess(len(text.encode("utf-8")), 8000)
+        self.assertEqual(text.count("\nhistory:\n"), 1)
+        self.assertLess(text.rfind("\nevidence:\n"), text.index("\nhistory:\n"))
 
     def test_unknown_id_is_not_unmapped(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
