@@ -6,21 +6,21 @@ This page puts the **kit** into *your* product repo. Your `specs/` is your overl
 
 ## Setup (once)
 
-The consumer obtain path is an isolated install (`uv tool install specplane==0.1.0a7`, `uvx specplane==0.1.0a7`, or `pip install "specplane==0.1.0a7"`).
+The consumer obtain path is an isolated install (`uv tool install specplane==0.1.0a8`, `uvx specplane==0.1.0a8`, or `pip install "specplane==0.1.0a8"`).
 
 In the **product** repo (must not be the SpecPlane kit root):
 
 ```bash
-uv tool install specplane==0.1.0a7
-# or run without a global install: uvx specplane==0.1.0a7 init
-# or: pip install "specplane==0.1.0a7"
+uv tool install specplane==0.1.0a8
+# or run without a global install: uvx specplane==0.1.0a8 init
+# or: pip install "specplane==0.1.0a8"
 specplane init
 # optional: --kit-only   skip tools/specplane
 #           --force      replace dest/specplane
 #           --dest PATH  if you are not already in the product repo
 ```
 
-The current PyPI release is the pre-release `0.1.0a7` (schema v9.2.1, bounded `context`/`retrieve` history, 10-tool stdio MCP server, honest kernel, promote-before-merge, QA handshake, and live-watch viewer). Python 3.10 or newer. There is no `npx` package. Local usage logging stays on your machine in `~/.specplane/events` with zero upload; run `specplane usage disable` to turn it off. To pin a commit: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init`.
+The current PyPI release is the pre-release `0.1.0a8` (schema v9.2.1, `specplane/` Python package layout, bounded `context`/`retrieve` history, 10-tool stdio MCP server, honest kernel, promote-before-merge, QA handshake, and live-watch viewer). Python 3.10 or newer. There is no `npx` package. Local usage logging stays on your machine in `~/.specplane/events` with zero upload; run `specplane usage disable` to turn it off. To pin a commit: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init`.
 
 Fallback from a checkout (Python 3.10+):
 

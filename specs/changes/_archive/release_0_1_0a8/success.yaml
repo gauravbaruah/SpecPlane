@@ -1,0 +1,75 @@
+change_id: "release_0_1_0a8"
+kind: "evolve"
+criteria:
+  - id: criterion.specplane_package_namespace_and_classifiers
+    promise: capability.specplane_package
+    outcome: "Built wheel places all Python modules and bundled kit under specplane/ (top_level.txt is specplane), entry point is specplane.cli:main, hostile top-level cli/view/validate/kernel/telemetry modules do not collide, and PyPI Trove classifiers start with Development Status :: 3 - Alpha."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_packaging_tests
+  - id: criterion.mcp_tool_disambiguation
+    promise: component.mcp_stdio
+    outcome: "MCP retrieve vs context and blast vs impact descriptions clearly state when agents should use each tool."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_mcp_disambiguation_tests
+  - id: criterion.release_0_1_0a8_parity
+    promise: capability.specplane_package
+    outcome: "Package metadata, docs, server.json, plugin.json, and telemetry VERSION advertise 0.1.0a8 with zero 0.1.0a7 leftovers and valid classifiers."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_release_0_1_0a8_parity
+sensors:
+  - id: sensor_packaging_tests
+    promise: capability.specplane_package
+    criteria:
+      - criterion.specplane_package_namespace_and_classifiers
+    must: "tools.specplane.test_packaging verifies wheel namespace, top_level.txt, collision immunity, and Trove classifiers"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest exits 0"
+    run:
+      unittest: "tools.specplane.test_packaging"
+  - id: sensor_mcp_disambiguation_tests
+    promise: component.mcp_stdio
+    criteria:
+      - criterion.mcp_tool_disambiguation
+    must: "tools.specplane.test_mcp passes all unit and subprocess tests including MCP tool description disambiguation"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest exits 0"
+    run:
+      unittest: "tools.specplane.test_mcp"
+  - id: sensor_release_0_1_0a8_parity
+    promise: capability.specplane_package
+    criteria:
+      - criterion.release_0_1_0a8_parity
+    must: "0.1.0a8 version parity, specplane.cli:main entry point, and Development Status :: 3 - Alpha classifier"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "argv exits 0"
+    run:
+      argv:
+        - "python3"
+        - "-c"
+        - >-
+          import json, tomllib; from pathlib import Path;
+          toml = tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'));
+          proj = toml['project'];
+          assert proj['version'] == '0.1.0a8', proj['version'];
+          assert proj['scripts']['specplane'] == 'specplane.cli:main', proj['scripts'];
+          assert proj['classifiers'][0] == 'Development Status :: 3 - Alpha', proj['classifiers'];
+          files = ['pyproject.toml', 'tools/specplane/telemetry.py', 'PYPI.md', 'README.md', 'docs/try.md', 'docs/use-in-your-project.md', 'server.json', '.cursor-plugin/plugin.json'];
+          texts = {f: Path(f).read_text(encoding='utf-8') for f in files};
+          assert all('0.1.0a8' in t and '0.1.0a7' not in t for t in texts.values());
+          srv = json.loads(texts['server.json']);
+          assert srv['name'] == 'dev.specplane/specplane' and srv['version'] == '0.1.0a8';
+          assert srv['packages'][0]['version'] == '0.1.0a8';
+          plugin = json.loads(texts['.cursor-plugin/plugin.json']);
+          assert plugin['version'] == '0.1.0a8'

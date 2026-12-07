@@ -2,6 +2,11 @@
 
 All notable changes to SpecPlane are documented in this file.
 
+## [0.1.0a8] — 2026-12-06
+- **`specplane/` Python package layout (`specplane.cli:main`):** Moved all installed modules and the bundled `_specplane_kit` into the `specplane/` package (`site-packages/specplane/...`) instead of top-level `cli.py`, `view.py`, `validate.py`, `kernel.py`, and `telemetry.py` modules, preventing `site-packages` module name collisions when installing with `pip install specplane`.
+- **PyPI Trove classifiers:** Added `classifiers` starting with `Development Status :: 3 - Alpha` in `pyproject.toml`.
+- **MCP tool disambiguation:** Sharpened `retrieve` vs `context` and `blast` vs `impact` tool descriptions in `mcp_stdio.py` so agents and directories see plainly when to use each tool.
+
 ## [0.1.0a7] — 2026-12-06
 - **Bounded `context` and `retrieve` history (`--history {recent,all,none}`):** Default both `specplane context` and `specplane retrieve` to a compact top-3 recent history digest (omitting `touched_ids` fan-out and truncating long summaries) with a pointer to `--history all` or `specplane history` when older archived changes are omitted.
 - **`context` layout and deduplication:** Emit `specification`, active `change`, declared `implementation` paths, and `evidence` **before** a single deduplicated `history` section at the bottom when a file maps to multiple components.

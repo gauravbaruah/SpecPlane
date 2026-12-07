@@ -14,8 +14,12 @@ from typing import Any
 
 import yaml
 
-from kernel import Change, Kernel, bit_of
-from validate import as_str_list, dig
+if __package__:
+    from .kernel import Change, Kernel, bit_of
+    from .validate import as_str_list, dig
+else:
+    from kernel import Change, Kernel, bit_of  # type: ignore[no-redef]
+    from validate import as_str_list, dig  # type: ignore[no-redef]
 
 
 QUESTIONS = {

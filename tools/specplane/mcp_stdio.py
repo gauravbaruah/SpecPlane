@@ -17,35 +17,63 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+if __package__:
+    from .impact import format_impact, impact
+    from .kernel import (
+        SENSOR_TIMEOUT_S,
+        blast,
+        build_acceptance_criteria,
+        build_context,
+        change_ledger,
+        check_sync,
+        default_changed_ids,
+        format_blast,
+        format_check_sync,
+        format_context,
+        format_history,
+        format_list_gaps,
+        format_retrieve,
+        format_run,
+        git_changed_files,
+        list_gaps,
+        load_kernel,
+        paths_for_config_dir,
+        record_external_evidence,
+        retrieve,
+        run_sensors,
+    )
+    from .telemetry import VERSION, record_command
+    from .validate import resolve_spec_root
+else:
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
 
-from impact import format_impact, impact  # noqa: E402
-from kernel import (  # noqa: E402
-    SENSOR_TIMEOUT_S,
-    blast,
-    build_acceptance_criteria,
-    build_context,
-    change_ledger,
-    check_sync,
-    default_changed_ids,
-    format_blast,
-    format_check_sync,
-    format_context,
-    format_history,
-    format_list_gaps,
-    format_retrieve,
-    format_run,
-    git_changed_files,
-    list_gaps,
-    load_kernel,
-    paths_for_config_dir,
-    record_external_evidence,
-    retrieve,
-    run_sensors,
-)
-from telemetry import VERSION, record_command  # noqa: E402
-from validate import resolve_spec_root  # noqa: E402
+    from impact import format_impact, impact  # type: ignore[no-redef]  # noqa: E402
+    from kernel import (  # type: ignore[no-redef]  # noqa: E402
+        SENSOR_TIMEOUT_S,
+        blast,
+        build_acceptance_criteria,
+        build_context,
+        change_ledger,
+        check_sync,
+        default_changed_ids,
+        format_blast,
+        format_check_sync,
+        format_context,
+        format_history,
+        format_list_gaps,
+        format_retrieve,
+        format_run,
+        git_changed_files,
+        list_gaps,
+        load_kernel,
+        paths_for_config_dir,
+        record_external_evidence,
+        retrieve,
+        run_sensors,
+    )
+    from telemetry import VERSION, record_command  # type: ignore[no-redef]  # noqa: E402
+    from validate import resolve_spec_root  # type: ignore[no-redef]  # noqa: E402
 
 MCP_TOOLS = (
     "retrieve",
@@ -66,21 +94,33 @@ _SUPPORTED_PROTOCOL_VERSIONS = frozenset(
 
 _DESCRIPTIONS: dict[str, str] = {
     "retrieve": (
-        "Fetch one SpecPlane specification node, its live graph links, open-change "
-        "deltas, and leftovers by ID. Call this before editing code or authoring a change."
+        "Fetch the canonical specification record for a known SpecPlane ID (lifecycle "
+        "state, full responsibilities and constraints, diagrams, implements/realized_by "
+        "links, open-change brief, and replaced leftovers). Use retrieve before authoring "
+        "or modifying specs or opening a change packet; use context instead when starting "
+        "from a source file path or doing quick bug triage."
     ),
     "context": (
-        "Return a bounded task slice for one SpecPlane ID or repo-relative file path "
-        "(mapped components, specification, active change, declared realization paths, "
-        "sensor evidence, and recent history). Unmapped file paths stay marked unmapped."
+        "Orient on a repo-relative file path or SpecPlane ID during bug triage, code "
+        "edits, or open-change follow-ups: maps files to owning components and returns a "
+        "compact task slice (specification summary, active change, declared realization.paths, "
+        "sensor status, and recent history). Use context instead of retrieve when starting "
+        "from a file path or editing code; use retrieve when you need full constraints, "
+        "diagrams, graph links, or replaced leftovers."
     ),
     "blast": (
-        "Compute the affected specification graph for a SpecPlane ID (foundations are "
-        "terminal). Use after retrieve to see what downstream specs a change touches."
+        "Compute the deterministic affected-ID checklist (capabilities, components, "
+        "foundations, and open_changes; foundations are terminal) for a SpecPlane ID. "
+        "Use blast to get the exact ID set enforced by check_sync coverage; use impact "
+        "instead when you need multi-dimensional architectural, product, quality, "
+        "governance, or ownership explanations."
     ),
     "impact": (
-        "Explain the affected subgraph for a SpecPlane ID or open change slug across "
-        "system, product, quality, governance, and ownership dimensions."
+        "Project an explainable subgraph for a SpecPlane ID or open change slug across "
+        "five stakeholder dimensions (system, product, quality, governance, and ownership), "
+        "surfacing flows, data models, owners, and governance gaps. Use impact for human "
+        "review and architecture checkpoints; use blast instead when you only need the "
+        "compact affected-ID list for check_sync."
     ),
     "check_sync": (
         "Verify declared spec coverage against an open or promoted change. When "

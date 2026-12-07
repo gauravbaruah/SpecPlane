@@ -8,6 +8,8 @@ import subprocess
 from pathlib import Path
 
 CLI_FILES = (
+    "__init__.py",
+    "__main__.py",
     "cli.py",
     "kernel.py",
     "impact.py",

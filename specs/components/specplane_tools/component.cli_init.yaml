@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "init"]
   last_updated: "2026-12-06"
   status: "draft"
-  version: "1.9.6"
+  version: "1.9.7"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-06"
+    author: "release_0_1_0a8"
+    summary: "Include __init__.py and __main__.py in CLI_FILES and support package-relative imports under specplane/."
+    breaking: false
   - date: "2026-12-06"
     author: "release_0_1_0a7"
     summary: "Replace optional cli.py phrasing in CONSUMING_AGENTS with orientation-first specplane context/retrieve guidance before broad repo search."

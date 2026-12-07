@@ -44,12 +44,12 @@ Local usage logging stays on this machine in `~/.specplane/events` with zero upl
 
 ## Use it in your project
 
-Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a7` (see [`CHANGELOG.md`](./CHANGELOG.md) and [specplane.dev](https://specplane.dev)). There is no `npx` package. Isolated install is recommended:
+Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a8` (see [`CHANGELOG.md`](./CHANGELOG.md) and [specplane.dev](https://specplane.dev)). There is no `npx` package. Isolated install is recommended:
 
 ```bash
-uv tool install specplane==0.1.0a7
-# or run without a global install: uvx specplane==0.1.0a7 init
-# or: pip install "specplane==0.1.0a7" (pip install specplane)
+uv tool install specplane==0.1.0a8
+# or run without a global install: uvx specplane==0.1.0a8 init
+# or: pip install "specplane==0.1.0a8" (pip install specplane)
 specplane init
 ```
 
@@ -156,7 +156,7 @@ This example already has an open billing change:
 
 Skills already call the kernel. MCP is optional. Ten tools: retrieve, context, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence. Validate, reconcile, promote, accept, and checklist stay CLI-only.
 
-After installing `specplane` (e.g., `uv tool install specplane==0.1.0a7` or `pip install -e .` from this checkout), `specplane mcp` starts the stdio MCP server. Prefer **per-project** configuration with an explicit `--spec-root` pointing to your project’s `specs/` directory so clients do not depend on an ambiguous working directory.
+After installing `specplane` (e.g., `uv tool install specplane==0.1.0a8` or `pip install -e .` from this checkout), `specplane mcp` starts the stdio MCP server. Prefer **per-project** configuration with an explicit `--spec-root` pointing to your project’s `specs/` directory so clients do not depend on an ambiguous working directory.
 
 **Cursor** (per-project `.cursor/mcp.json`):
 

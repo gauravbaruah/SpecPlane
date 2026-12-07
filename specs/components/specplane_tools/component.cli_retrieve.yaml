@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli"]
   last_updated: "2026-12-06"
   status: "draft"
-  version: "1.6.5"
+  version: "1.6.6"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-06"
+    author: "release_0_1_0a8"
+    summary: "Use package-relative imports when installed under the specplane/ Python package while preserving direct tools/specplane/cli.py script execution."
+    breaking: false
   - date: "2026-12-06"
     author: "release_0_1_0a7"
     summary: "Add --history {recent,all,none} to retrieve and context CLI subcommands, move context history below implementation/evidence, deduplicate multi-component history, and cap default recent history to 3 compact rows."

@@ -19,18 +19,32 @@ from typing import Any
 
 import yaml
 
-from validate import (
-    ACCEPTANCE_VALUES,
-    ACTIVATION_VALUES,
-    EXECUTION_MODES,
-    TEST_TYPES,
-    SpecDoc,
-    as_str_list,
-    dig,
-    index_by_id,
-    load_specs,
-    validate,
-)
+if __package__:
+    from .validate import (
+        ACCEPTANCE_VALUES,
+        ACTIVATION_VALUES,
+        EXECUTION_MODES,
+        TEST_TYPES,
+        SpecDoc,
+        as_str_list,
+        dig,
+        index_by_id,
+        load_specs,
+        validate,
+    )
+else:
+    from validate import (  # type: ignore[no-redef]
+        ACCEPTANCE_VALUES,
+        ACTIVATION_VALUES,
+        EXECUTION_MODES,
+        TEST_TYPES,
+        SpecDoc,
+        as_str_list,
+        dig,
+        index_by_id,
+        load_specs,
+        validate,
+    )
 
 
 LIVE_STATUSES = {

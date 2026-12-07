@@ -248,6 +248,11 @@ class McpCatalogTests(unittest.TestCase):
                 f"{name} annotations mismatch",
             )
 
+        self.assertIn("use context instead", by_name["retrieve"]["description"].lower())
+        self.assertIn("use context instead of retrieve", by_name["context"]["description"].lower())
+        self.assertIn("use impact instead", by_name["blast"]["description"].lower())
+        self.assertIn("use blast instead", by_name["impact"]["description"].lower())
+
         run_props = by_name["run"]["inputSchema"]["properties"]
         self.assertIn("record", run_props)
         self.assertEqual(run_props["record"].get("type"), "boolean")

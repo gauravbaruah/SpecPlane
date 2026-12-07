@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "accept"]
   last_updated: "2026-12-06"
   status: "draft"
-  version: "1.0.3"
+  version: "1.0.4"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-06"
+    author: "release_0_1_0a8"
+    summary: "Use package-relative imports when installed under the specplane/ Python package while preserving direct tools/specplane/cli.py script execution."
+    breaking: false
   - date: "2026-12-06"
     author: "release_0_1_0a7"
     summary: "Shared cli.py/kernel.py update for retrieve/context --history flag and formatting; this CLI subcommand's behavior is unchanged."

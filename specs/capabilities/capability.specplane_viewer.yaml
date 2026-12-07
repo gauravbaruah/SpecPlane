@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "viewer"]
-  last_updated: "2026-12-03"
+  last_updated: "2026-12-06"
   status: "planned"
-  version: "1.5.2"
+  version: "1.5.3"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-06"
+    author: "release_0_1_0a8"
+    summary: "Package-relative import support in view.py when installed under the specplane/ Python package namespace; viewer behavior unchanged."
+    breaking: false
   - date: "2026-12-03"
     author: "cluster_a2_viewer_ergonomics"
     summary: "Support --port (default 8765 with busy-port auto-fallback and --port 0 ephemeral) and --watch/--no-watch live SSE auto-reload with non-crashing YAML parse-error banner recovery, instant global search (/ shortcut), 5C level filter pills with live counts, sortable/filterable Changes and History tables defaulting newest-first, diagram_role badges on authored diagrams, and Auto-projected fallback Mermaid diagrams from structured flows, system_context.external_systems, and entities."
@@ -55,6 +59,7 @@ responsibilities:
   - "Read Blast from impact distance and from the five perspectives on that same drawing"
   - "Render a local 3-dimension lifecycle table (Dimension | Value | Meaning covering bit, acceptance, activation) highlighting merged-dark states in specplane view."
   - "Support --port (default 8765 with busy-port auto-fallback and --port 0 ephemeral) and --watch/--no-watch live SSE auto-reload with non-crashing YAML parse-error banner recovery, instant global search (/ shortcut), 5C level filter pills with live counts, sortable/filterable Changes and History tables defaulting newest-first, diagram_role badges on authored diagrams, and Auto-projected fallback Mermaid diagrams from structured flows, system_context.external_systems, and entities."
+  - "Package-relative import support in view.py when installed under the specplane/ Python package namespace; viewer behavior unchanged."
 
 flows:
   - "specplane view generates into .specplane/view/ and serves 127.0.0.1"

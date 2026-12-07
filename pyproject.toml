@@ -5,11 +5,26 @@ backend-path = ["packaging"]
 
 [project]
 name = "specplane"
-version = "0.1.0a7"
+version = "0.1.0a8"
 description = "Keep coding agents aligned with what you actually meant to build."
 readme = "PYPI.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: Apache Software License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Documentation",
+  "Topic :: Software Development :: Quality Assurance",
+  "Topic :: Software Development :: Testing",
+]
 dependencies = ["pyyaml>=6.0"]
 
 [dependency-groups]
@@ -25,13 +40,12 @@ Documentation = "https://github.com/gauravbaruah/SpecPlane#readme"
 Issues = "https://github.com/gauravbaruah/SpecPlane/issues"
 
 [project.scripts]
-specplane = "cli:main"
+specplane = "specplane.cli:main"
 
 [tool.setuptools]
-include-package-data = true
-package-dir = { "" = "tools/specplane" }
-py-modules = ["cli", "kernel", "impact", "validate", "initkit", "mcp_stdio", "drift", "view", "telemetry"]
-packages = ["_specplane_kit"]
+include-package-data = false
+package-dir = { "specplane" = "tools/specplane", "specplane._specplane_kit" = "tools/specplane/_specplane_kit" }
+packages = ["specplane", "specplane._specplane_kit"]
 
 [tool.setuptools.package-data]
-_specplane_kit = ["**/*", "**/.*", ".agents/**/*", ".cursor/**/*"]
+"specplane._specplane_kit" = ["**/*", "**/.*", ".agents/**/*", ".cursor/**/*"]
