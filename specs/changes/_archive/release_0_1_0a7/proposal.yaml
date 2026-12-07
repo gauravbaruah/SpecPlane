@@ -1,0 +1,32 @@
+id: "release_0_1_0a7"
+kind: "evolve"
+status: "promoted"
+opened: "2026-12-06"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_retrieve
+  - capability.specplane_change_ledger
+  - capability.specplane_init
+  - capability.specplane_package
+  - component.cli_retrieve
+  - component.cli_init
+  - component.mcp_stdio
+  - component.cli_accept
+  - component.cli_blast
+  - component.cli_check_sync
+  - component.cli_list_gaps
+  - component.cli_promote
+  - component.cli_reconcile
+  - component.cli_run
+  - component.cli_validate
+why: >
+  Fix context/retrieve history bloat by defaulting both commands to a compact
+  top-3 recent history digest (--history {recent,all,none}), ordering context
+  output so specification, change, implementation, and evidence appear before a
+  deduplicated bottom history section, exposing read-only context as the 10th
+  stdio MCP tool, tightening CONSUMING_AGENTS and specplane-implement for
+  orientation-first bug/regression/open-change triage, and publishing 0.1.0a7.
+non_goals:
+  - "No schema version change (schema stays frozen at v9.2.1)."
+  - "No new runtime dependencies beyond pyyaml."
+  - "Keep full archived history and touched_ids fan-out available via --history all and specplane history."

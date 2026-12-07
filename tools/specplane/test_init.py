@@ -128,6 +128,9 @@ class InitKitTests(unittest.TestCase):
         self.assertIn("specplane-infer", agents)
         self.assertIn("Brownfield", agents)
         self.assertIn("`accept --ids`", agents)
+        self.assertIn("Orientation before search:", agents)
+        self.assertIn("specplane context <path-or-id>", agents)
+        self.assertNotIn("4. Optional: if `tools/specplane/cli.py` is present", agents)
         self.assertEqual((self.dest / "CLAUDE.md").read_text(encoding="utf-8").strip(), "@AGENTS.md")
 
     def test_appends_existing_agents(self) -> None:
@@ -290,8 +293,8 @@ class InitJourneyTests(unittest.TestCase):
 
     def test_current_release_is_a_prerelease(self) -> None:
         text = (KIT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.1.0a6"', text)
-        self.assertEqual(VERSION, "0.1.0a6")
+        self.assertIn('version = "0.1.0a7"', text)
+        self.assertEqual(VERSION, "0.1.0a7")
         for rel in (
             "PYPI.md",
             "README.md",
@@ -299,14 +302,15 @@ class InitJourneyTests(unittest.TestCase):
             "docs/try.md",
         ):
             doc = (KIT / rel).read_text(encoding="utf-8")
-            self.assertIn("0.1.0a6", doc, rel)
+            self.assertIn("0.1.0a7", doc, rel)
+            self.assertNotIn("0.1.0a6", doc, rel)
             self.assertNotIn("0.1.0a4", doc, rel)
             self.assertNotIn("0.1.0a1", doc, rel)
         package = (KIT / "specs" / "capabilities" / "capability.specplane_package.yaml").read_text(
             encoding="utf-8"
         )
         self.assertIn("The first publish is the pre-release 0.1.0a1", package)
-        self.assertIn("The current published pre-release is 0.1.0a6.", package)
+        self.assertIn("The current published pre-release is 0.1.0a7.", package)
 
     def test_package_has_four_flows_and_diagrams(self) -> None:
         loaded = yaml_load(KIT / "specs" / "capabilities" / "capability.specplane_package.yaml")
@@ -460,6 +464,9 @@ class InitJourneyTests(unittest.TestCase):
         self.assertNotIn("promote --ids", infer_cursor)
         agents = (KIT / "tools" / "specplane" / "initkit.py").read_text(encoding="utf-8")
         self.assertIn("`accept --ids`", agents)
+        self.assertIn("Orientation before search:", agents)
+        self.assertIn("specplane context <path-or-id>", agents)
+        self.assertNotIn("4. Optional: if `tools/specplane/cli.py` is present", agents)
         implement = (KIT / ".cursor/skills/specplane-implement/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("specplane promote <slug>", implement)
 

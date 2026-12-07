@@ -1,0 +1,74 @@
+change_id: "release_0_1_0a7"
+kind: "evolve"
+criteria:
+  - id: criterion.context_and_retrieve_bounded_history
+    promise: capability.specplane_retrieve
+    outcome: "context places implementation and evidence before a single deduplicated bottom history section, and retrieve/context default to a compact top-3 recent history digest with --history {recent,all,none}."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_context_history_tests
+  - id: criterion.mcp_context_10_tools
+    promise: component.mcp_stdio
+    outcome: "stdio MCP server exposes read-only context as the 10th tool and supports optional history mode on retrieve and context."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_mcp_10_tools
+  - id: criterion.release_0_1_0a7_parity_and_skills
+    promise: capability.specplane_package
+    outcome: "Package metadata, docs, server.json, plugin.json, telemetry VERSION, and identical skills advertise 0.1.0a7 and 10 MCP tools with orientation-first guidance and zero 0.1.0a6 leftovers."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_release_0_1_0a7_parity
+sensors:
+  - id: sensor_context_history_tests
+    promise: capability.specplane_retrieve
+    criteria:
+      - criterion.context_and_retrieve_bounded_history
+    must: "tools.specplane.test_effective_context passes context ordering, deduplication, and --history {recent,all,none} checks"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest exits 0"
+    run:
+      unittest: "tools.specplane.test_effective_context"
+  - id: sensor_mcp_10_tools
+    promise: component.mcp_stdio
+    criteria:
+      - criterion.mcp_context_10_tools
+    must: "tools.specplane.test_mcp passes all unit and subprocess tests for the 10-tool MCP catalog including context"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest exits 0"
+    run:
+      unittest: "tools.specplane.test_mcp"
+  - id: sensor_release_0_1_0a7_parity
+    promise: capability.specplane_package
+    criteria:
+      - criterion.release_0_1_0a7_parity_and_skills
+    must: "0.1.0a7 version parity across manifests and docs, 10-tool MCP metadata, and byte-identical .agents/skills and .cursor/skills"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "argv exits 0"
+    run:
+      argv:
+        - "python3"
+        - "-c"
+        - >-
+          import filecmp, json, tomllib; from pathlib import Path;
+          ver = tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version'];
+          assert ver == '0.1.0a7', ver;
+          files = ['pyproject.toml', 'tools/specplane/telemetry.py', 'PYPI.md', 'README.md', 'docs/try.md', 'docs/use-in-your-project.md', 'server.json', '.cursor-plugin/plugin.json'];
+          texts = {f: Path(f).read_text(encoding='utf-8') for f in files};
+          assert all('0.1.0a7' in t and '0.1.0a6' not in t for t in texts.values());
+          srv = json.loads(texts['server.json']);
+          assert srv['name'] == 'dev.specplane/specplane' and srv['version'] == '0.1.0a7';
+          assert srv['packages'][0]['version'] == '0.1.0a7';
+          assert len(srv['description']) <= 100;
+          plugin = json.loads(texts['.cursor-plugin/plugin.json']);
+          assert plugin['version'] == '0.1.0a7' and '10 MCP tools' in plugin['description'];
+          assert filecmp.cmp('.agents/skills/specplane-implement/SKILL.md', '.cursor/skills/specplane-implement/SKILL.md', shallow=False)

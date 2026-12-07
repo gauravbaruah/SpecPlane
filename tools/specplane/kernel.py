@@ -3094,7 +3094,81 @@ def _format_brief(lines: list[str], live: dict[str, Any], item: dict[str, Any]) 
         lines.append(f"    {statement}")
 
 
-def format_retrieve(payload: dict[str, Any]) -> str:
+HISTORY_MODES = ("recent", "all", "none")
+DEFAULT_HISTORY_LIMIT = 3
+RECENT_SUMMARY_MAX_CHARS = 180
+
+
+def _validate_history_mode(mode: str | None) -> str:
+    value = (mode or "").strip().lower() or "recent"
+    if value not in HISTORY_MODES:
+        raise ValueError(f"history must be one of: {', '.join(HISTORY_MODES)}")
+    return value
+
+
+def _compact_summary(text: str, limit: int = RECENT_SUMMARY_MAX_CHARS) -> str:
+    clean = " ".join(str(text or "").split())
+    if len(clean) <= limit:
+        return clean
+    return clean[: max(1, limit - 1)].rstrip() + "…"
+
+
+def _format_history_section(
+    lines: list[str],
+    history: list[dict[str, Any]],
+    *,
+    mode: str = "recent",
+    limit: int = DEFAULT_HISTORY_LIMIT,
+    spec_id_hint: str = "",
+    include_touched_in_all: bool = True,
+) -> None:
+    if mode == "none":
+        return
+    lines.append("history:")
+    if not history:
+        lines.append("  (none)")
+        return
+    rows = history if mode == "all" else history[:limit]
+    omitted = 0 if mode == "all" else max(0, len(history) - len(rows))
+    for row in rows:
+        lines.append(f"  - change: {row.get('change_id') or ''}")
+        lines.append(f"    lifecycle: {row.get('lifecycle') or ''}")
+        if row.get("opened"):
+            lines.append(f"    opened: {row.get('opened')}")
+        if row.get("decision_status"):
+            lines.append(f"    decision_status: {row.get('decision_status')}")
+        summary = str(row.get("summary") or "").strip()
+        if summary:
+            rendered = summary if mode == "all" else _compact_summary(summary)
+            lines.append(f"    summary: {rendered}")
+        if mode == "all" and include_touched_in_all:
+            touched = row.get("touched_ids") or []
+            if touched:
+                lines.append("    touched_ids:")
+                for item in touched:
+                    lines.append(f"      - {item}")
+        if row.get("decision_ref"):
+            lines.append(f"    decision: {row.get('decision_ref')}")
+        if row.get("evidence_ref"):
+            lines.append(f"    evidence: {row.get('evidence_ref')}")
+        warnings = row.get("decision_warnings") or []
+        if warnings:
+            lines.append("    decision_warnings:")
+            for item in warnings:
+                lines.append(f"      - {item}")
+    if omitted > 0:
+        cmd_hint = (
+            f"specplane history --spec-id {spec_id_hint}"
+            if spec_id_hint
+            else "specplane history"
+        )
+        lines.append(
+            f"  (+{omitted} older change(s) omitted — pass --history all or run {cmd_hint})"
+        )
+
+
+def format_retrieve(payload: dict[str, Any], *, history_mode: str = "recent") -> str:
+    mode = _validate_history_mode(history_mode)
     lines = [f"retrieve {payload['id']}", f"bit: {payload['bit']}"]
     acceptance = str(payload.get("acceptance") or "accepted")
     activation = str(payload.get("activation") or "on")
@@ -3162,34 +3236,13 @@ def format_retrieve(payload: dict[str, Any]) -> str:
         lines.append(receipt)
     else:
         lines.append("in-flight: (none)")
-    history = payload.get("history") or []
-    lines.append("history:")
-    if not history:
-        lines.append("  (none)")
-    for row in history:
-        lines.append(f"  - change: {row.get('change_id') or ''}")
-        lines.append(f"    lifecycle: {row.get('lifecycle') or ''}")
-        if row.get("opened"):
-            lines.append(f"    opened: {row.get('opened')}")
-        if row.get("decision_status"):
-            lines.append(f"    decision_status: {row.get('decision_status')}")
-        summary = str(row.get("summary") or "").strip()
-        if summary:
-            lines.append(f"    summary: {summary}")
-        touched = row.get("touched_ids") or []
-        if touched:
-            lines.append("    touched_ids:")
-            for item in touched:
-                lines.append(f"      - {item}")
-        if row.get("decision_ref"):
-            lines.append(f"    decision: {row.get('decision_ref')}")
-        if row.get("evidence_ref"):
-            lines.append(f"    evidence: {row.get('evidence_ref')}")
-        warnings = row.get("decision_warnings") or []
-        if warnings:
-            lines.append("    decision_warnings:")
-            for item in warnings:
-                lines.append(f"      - {item}")
+    _format_history_section(
+        lines,
+        payload.get("history") or [],
+        mode=mode,
+        spec_id_hint=str(payload.get("id") or ""),
+        include_touched_in_all=True,
+    )
     return "\n".join(lines) + "\n"
 
 
@@ -3344,29 +3397,6 @@ def _format_context_body(lines: list[str], kernel: Kernel, body: dict[str, Any])
     if readiness:
         lines.append("  readiness: warning")
         lines.append(f"    {readiness}")
-    lines.append("history:")
-    history = body.get("history") or []
-    if not history:
-        lines.append("  (none)")
-    for row in history:
-        lines.append(f"  - change: {row.get('change_id') or ''}")
-        lines.append(f"    lifecycle: {row.get('lifecycle') or ''}")
-        if row.get("opened"):
-            lines.append(f"    opened: {row.get('opened')}")
-        if row.get("decision_status"):
-            lines.append(f"    decision_status: {row.get('decision_status')}")
-        summary = str(row.get("summary") or "").strip()
-        if summary:
-            lines.append(f"    summary: {summary}")
-        if row.get("decision_ref"):
-            lines.append(f"    decision: {row.get('decision_ref')}")
-        if row.get("evidence_ref"):
-            lines.append(f"    evidence: {row.get('evidence_ref')}")
-        warnings = row.get("decision_warnings") or []
-        if warnings:
-            lines.append("    decision_warnings:")
-            for item in warnings:
-                lines.append(f"      - {item}")
     lines.append("implementation:")
     paths = _implementation_lines(kernel, body)
     if paths:
@@ -3392,7 +3422,13 @@ def _format_context_body(lines: list[str], kernel: Kernel, body: dict[str, Any])
                 lines.append(f"      - {criterion_id}")
 
 
-def format_context(kernel: Kernel, payload: dict[str, Any]) -> str:
+def format_context(
+    kernel: Kernel,
+    payload: dict[str, Any],
+    *,
+    history_mode: str = "recent",
+) -> str:
+    mode = _validate_history_mode(history_mode)
     lines = [f"context {payload.get('target') or ''}"]
     if payload.get("unknown"):
         lines.append("unknown: true")
@@ -3418,8 +3454,34 @@ def format_context(kernel: Kernel, payload: dict[str, Any]) -> str:
         lines.append("mapped:")
         for spec_id in components:
             lines.append(f"  - {spec_id}")
-    for body in payload.get("bodies") or []:
+    bodies = payload.get("bodies") or []
+    for body in bodies:
         _format_context_body(lines, kernel, body)
+    seen_changes: set[str] = set()
+    merged_history: list[dict[str, Any]] = []
+    for body in bodies:
+        for row in body.get("history") or []:
+            cid = str(row.get("change_id") or "").strip()
+            if cid:
+                if cid in seen_changes:
+                    continue
+                seen_changes.add(cid)
+            merged_history.append(row)
+    merged_history.sort(
+        key=lambda row: (
+            str(row.get("opened") or ""),
+            str(row.get("change_id") or ""),
+        ),
+        reverse=True,
+    )
+    hint_id = str(bodies[0].get("id") or "") if len(bodies) == 1 else ""
+    _format_history_section(
+        lines,
+        merged_history,
+        mode=mode,
+        spec_id_hint=hint_id,
+        include_touched_in_all=False,
+    )
     return "\n".join(lines) + "\n"
 
 

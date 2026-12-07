@@ -6,13 +6,17 @@ meta:
   domain: "infrastructure"
   owner: "SpecPlane"
   tags: ["kernel", "mcp"]
-  last_updated: "2026-12-04"
+  last_updated: "2026-12-06"
   status: "draft"
-  version: "1.6.8"
+  version: "1.6.9"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-06"
+    author: "release_0_1_0a7"
+    summary: "Expose read-only context(target, change?, history?, spec_root?) as the 10th MCP tool and add optional history mode parameter to MCP retrieve."
+    breaking: false
   - date: "2026-12-04"
     author: "cursor_plugin_and_web_home"
     summary: "Enrich server.json with websiteUrl (https://specplane.dev) and SVG brand icons under dev.specplane/specplane, and provide mcp.json for zero-install uvx startup."

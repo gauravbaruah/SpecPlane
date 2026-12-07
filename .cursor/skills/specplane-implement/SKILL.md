@@ -1,6 +1,6 @@
 ---
 name: specplane-implement
-description: Run the SpecPlane change ritual when the user describes a product change, bug, experiment, feature, install/docs that state a promise, or asks to implement. PRE: retrieve when a promise might move (if unsure, retrieve). On a miss, wait on interpretations before YAML, then on reuse before code. POST: check_sync --change, then run --change. Typos/renames skip retrieve. Do not use for bootstrap or YAML-only authoring.
+description: Run the SpecPlane change ritual when the user describes a product change, bug, experiment, feature, install/docs that state a promise, or asks to implement. Orient first with context/retrieve on bugs, regressions, and open-change follow-ups before broad repo search. PRE: retrieve when a promise might move (if unsure, retrieve). On a miss, wait on interpretations before YAML, then on reuse before code. POST: check_sync --change, then run --change. Typos/renames skip retrieve. Do not use for bootstrap or YAML-only authoring.
 ---
 
 # SpecPlane Implement
@@ -8,6 +8,14 @@ description: Run the SpecPlane change ritual when the user describes a product c
 The user talks about the product. You run SpecPlane. They should not type `retrieve` or `blast`. Intended chat shape: [`docs/golden-journey.md`](../../../docs/golden-journey.md).
 
 Do not slurp `specs/`. Call the kernel CLI. No SpecPlane API key. Do not add git hooks or CI. Do not slurp the tree. Do not parse source in the kernel.
+
+## Orientation first (bug triage, regressions, and open-change follow-ups)
+
+Decouple **orientation** (fast, zero ceremony) from **change ceremony** (`specs/changes/<slug>/`).
+
+- On any bug report, regression, UI review follow-up, or wiring question — even when you suspect no spec promise moves — check `git diff` on recent commits / working tree and run `SPECPLANE_CALLER=cursor_skill specplane context <path-or-id> --spec-root specs` (adding `--change <slug>` when an open change folder exists) **first** as your codebase map before grepping across the repo.
+- Read declared `realization.paths` first; expand outside declared paths only if the cause is not there, and stop investigating once you can explain the observed state.
+- When an open `specs/changes/<slug>/` already covers the work under review, stay anchored to that folder (`context <target> --change <slug>`). If the follow-up adjusts UX, flow, or contract behavior, update that open change's `delta.yaml` / `success.yaml` rather than skipping SpecPlane or opening a second folder; if it is purely a wiring regression against the already-declared spec, fix the code and re-run `check_sync --change <slug>` and `run --change <slug>`.
 
 ## Hard gates (not optional)
 
@@ -64,6 +72,7 @@ Do not load the full master prompt.
 Prefer `specplane` on PATH; fall back to `python3 tools/specplane/cli.py <cmd> ...` only if `specplane` is not on PATH.
 
 ```bash
+specplane context <id-or-path> --spec-root specs
 specplane retrieve <id> --spec-root specs
 specplane blast <id> --spec-root specs
 specplane impact <id> --spec-root specs
@@ -82,7 +91,7 @@ When you run the CLI, set `SPECPLANE_CALLER=cursor_skill`. That is the only sign
 
 If a command prints a line that starts with `SpecPlane ·`, quote that line in the reply the user sees, unchanged. If it does not, do not invent a SpecPlane receipt. Do not say SpecPlane caught a bug or revised the code unless that printed line says so.
 
-During an open change, the implementation context is that change. Live text and the change stay labeled. Canonical synchronization stays pending until the user accepts. For the file you are editing, run `context <path>`. If it says the file is unmapped, leave it unmapped. Do not invent a component.
+During an open change, the implementation context is that change. Live text and the change stay labeled. Canonical synchronization stays pending until the user accepts. For the file you are editing, run `context <path>` (pass `--history all` if you need full archived history beyond the recent top-3 digest). If it says the file is unmapped, leave it unmapped. Do not invent a component.
 
 Do not invent a graph by reading the whole tree. You may open files the CLI already named.
 

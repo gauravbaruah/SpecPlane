@@ -1,6 +1,6 @@
 """Thin stdio MCP wrapping the same kernel as the CLI.
 
-Catalog: retrieve, blast, impact, check_sync, list_gaps, history, run,
+Catalog: retrieve, context, blast, impact, check_sync, list_gaps, history, run,
 get_acceptance_criteria, record_evidence.
 Validate, promote, accept, and reconcile are CLI-only.
 No infer, specify, or implement tools.
@@ -25,11 +25,13 @@ from kernel import (  # noqa: E402
     SENSOR_TIMEOUT_S,
     blast,
     build_acceptance_criteria,
+    build_context,
     change_ledger,
     check_sync,
     default_changed_ids,
     format_blast,
     format_check_sync,
+    format_context,
     format_history,
     format_list_gaps,
     format_retrieve,
@@ -47,6 +49,7 @@ from validate import resolve_spec_root  # noqa: E402
 
 MCP_TOOLS = (
     "retrieve",
+    "context",
     "blast",
     "impact",
     "check_sync",
@@ -65,6 +68,11 @@ _DESCRIPTIONS: dict[str, str] = {
     "retrieve": (
         "Fetch one SpecPlane specification node, its live graph links, open-change "
         "deltas, and leftovers by ID. Call this before editing code or authoring a change."
+    ),
+    "context": (
+        "Return a bounded task slice for one SpecPlane ID or repo-relative file path "
+        "(mapped components, specification, active change, declared realization paths, "
+        "sensor evidence, and recent history). Unmapped file paths stay marked unmapped."
     ),
     "blast": (
         "Compute the affected specification graph for a SpecPlane ID (foundations are "
@@ -104,6 +112,12 @@ _DESCRIPTIONS: dict[str, str] = {
 
 _ANNOTATIONS: dict[str, dict[str, bool]] = {
     "retrieve": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
+    "context": {
         "readOnlyHint": True,
         "destructiveHint": False,
         "idempotentHint": True,
@@ -172,9 +186,34 @@ _SCHEMAS: dict[str, dict[str, Any]] = {
                 "type": "string",
                 "description": "SpecPlane specification ID to retrieve (e.g., capability.authentication).",
             },
+            "history": {
+                "type": "string",
+                "enum": ["recent", "all", "none"],
+                "description": "Archived history detail: recent (top 3 compact rows, default), all, or none.",
+            },
             "spec_root": _SPEC_ROOT_PROP,
         },
         "required": ["id"],
+    },
+    "context": {
+        "type": "object",
+        "properties": {
+            "target": {
+                "type": "string",
+                "description": "SpecPlane specification ID or repo-relative file path to orient on.",
+            },
+            "change": {
+                "type": "string",
+                "description": "Optional open specs/changes/<slug> folder to scope the implementation context.",
+            },
+            "history": {
+                "type": "string",
+                "enum": ["recent", "all", "none"],
+                "description": "Archived history detail: recent (top 3 compact rows, default), all, or none.",
+            },
+            "spec_root": _SPEC_ROOT_PROP,
+        },
+        "required": ["target"],
     },
     "blast": {
         "type": "object",
@@ -357,16 +396,39 @@ def _kernel_from_args(arguments: dict[str, Any] | None):
     return load_kernel(spec_root)
 
 
+def _parse_history_arg(arguments: dict[str, Any]) -> str:
+    raw = arguments.get("history")
+    if raw is None:
+        return "recent"
+    if not isinstance(raw, str):
+        raise ValueError("history must be one of: recent, all, none")
+    value = raw.strip().lower() or "recent"
+    if value not in ("recent", "all", "none"):
+        raise ValueError("history must be one of: recent, all, none")
+    return value
+
+
 def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
     arguments = arguments or {}
     if name not in MCP_TOOLS:
         raise ValueError(f"unknown tool: {name}")
     kernel = _kernel_from_args(arguments)
     if name == "retrieve":
+        history_mode = _parse_history_arg(arguments)
         payload = retrieve(kernel, str(arguments.get("id") or ""))
         if payload is None:
             raise KeyError(f"not found: {arguments.get('id')}")
-        return format_retrieve(payload)
+        return format_retrieve(payload, history_mode=history_mode)
+    if name == "context":
+        target = str(arguments.get("target") or "").strip()
+        if not target:
+            raise ValueError("target is required")
+        change_slug = str(arguments.get("change") or "").strip() or None
+        history_mode = _parse_history_arg(arguments)
+        payload = build_context(kernel, target, change_slug)
+        if payload.get("unknown"):
+            raise KeyError(f"not found: {target}")
+        return format_context(kernel, payload, history_mode=history_mode)
     if name == "blast":
         payload = blast(kernel, str(arguments.get("id") or ""))
         if payload is None:

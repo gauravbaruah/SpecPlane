@@ -152,6 +152,7 @@ jobs:
           tools = list_resp["result"]["tools"]
           expected_tools = [
               "retrieve",
+              "context",
               "blast",
               "impact",
               "check_sync",

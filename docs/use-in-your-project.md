@@ -6,21 +6,21 @@ This page puts the **kit** into *your* product repo. Your `specs/` is your overl
 
 ## Setup (once)
 
-The consumer obtain path is an isolated install (`uv tool install specplane==0.1.0a6`, `uvx specplane==0.1.0a6`, or `pip install "specplane==0.1.0a6"`).
+The consumer obtain path is an isolated install (`uv tool install specplane==0.1.0a7`, `uvx specplane==0.1.0a7`, or `pip install "specplane==0.1.0a7"`).
 
 In the **product** repo (must not be the SpecPlane kit root):
 
 ```bash
-uv tool install specplane==0.1.0a6
-# or run without a global install: uvx specplane==0.1.0a6 init
-# or: pip install "specplane==0.1.0a6"
+uv tool install specplane==0.1.0a7
+# or run without a global install: uvx specplane==0.1.0a7 init
+# or: pip install "specplane==0.1.0a7"
 specplane init
 # optional: --kit-only   skip tools/specplane
 #           --force      replace dest/specplane
 #           --dest PATH  if you are not already in the product repo
 ```
 
-The current PyPI release is the pre-release `0.1.0a6` (schema v9.2.1, hardened stdio MCP server, honest kernel, promote-before-merge, QA handshake, and live-watch viewer). Python 3.10 or newer. There is no `npx` package. Local usage logging stays on your machine in `~/.specplane/events` with zero upload; run `specplane usage disable` to turn it off. To pin a commit: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init`.
+The current PyPI release is the pre-release `0.1.0a7` (schema v9.2.1, bounded `context`/`retrieve` history, 10-tool stdio MCP server, honest kernel, promote-before-merge, QA handshake, and live-watch viewer). Python 3.10 or newer. There is no `npx` package. Local usage logging stays on your machine in `~/.specplane/events` with zero upload; run `specplane usage disable` to turn it off. To pin a commit: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init`.
 
 Fallback from a checkout (Python 3.10+):
 
@@ -92,7 +92,7 @@ If you already have an `AGENTS.md`, keep your project rules and append the SpecP
 
 ### Optional local MCP
 
-Skills already call the kernel. To expose all 9 MCP tools (`retrieve`, `blast`, `impact`, `check_sync`, `list_gaps`, `history`, `run`, `get_acceptance_criteria`, `record_evidence`), start the stdio server with `specplane mcp`. `validate`, `reconcile`, `promote`, `accept`, and `checklist` stay CLI-only.
+Skills already call the kernel. To expose all 10 MCP tools (`retrieve`, `context`, `blast`, `impact`, `check_sync`, `list_gaps`, `history`, `run`, `get_acceptance_criteria`, `record_evidence`), start the stdio server with `specplane mcp`. `validate`, `reconcile`, `promote`, `accept`, and `checklist` stay CLI-only.
 
 Configure MCP **per-project** with an explicit `--spec-root` pointing to your project’s `specs/` directory so clients do not depend on an ambiguous working directory.
 
@@ -137,7 +137,7 @@ Nouns, verbs, and the loop are in `specplane/dialect.md`.
 1. For spec work, open `specplane/core_prompt/applicable/README.md` and load only the section for the task.
 2. Skills: specplane-bootstrap, specplane-author, specplane-flows, specplane-implement, specplane-validate, specplane-infer, specplane-explain, specplane-qa.
 3. Product requests in natural language use **specplane-implement**. PRE: retrieve when a promise might move (if unsure, retrieve). A new capability waits on meaning, then on reuse, before YAML or code. POST: check_sync --change <slug> --changed-ids, then run --change <slug>. If this change already has a check, bind it (`run.unittest` or `run.argv`). Do not invent a test so SpecPlane has something to run. Do not parse `test_strategy`. Unbound `must:` is `not_run` on `run`, not a pass and not a certificate. `run` invokes bound checks only; it does not create tests or certify behavior. Typos skip retrieve. Do not slurp `specs/`.
-4. Optional: if `tools/specplane/cli.py` is present, the agent runs it in-session. Do not add git hooks or CI jobs unless you choose to.
+4. Orientation before search: on bug reports, regressions, UI wiring questions, or follow-ups to an open change — even when no promise moves — check recent `git diff` and run `specplane context <path-or-id> --spec-root specs` (or `retrieve` / `blast`; fall back to `python3 tools/specplane/cli.py` if `specplane` is not on PATH) first to locate mapped components and declared `realization.paths` before grepping across the repo. Do not add git hooks or CI jobs unless you choose to.
 5. QA handshake: external or browser QA agents follow `specplane-qa` — read criteria via `get_acceptance_criteria`, verify against the running product, and write structured results back via `record_evidence` (never editing specs directly).
 
 Rules:
