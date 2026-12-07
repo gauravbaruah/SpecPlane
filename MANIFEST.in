@@ -1,5 +1,9 @@
+include setup.py
 include packaging/*.py
 graft specplane
 graft .agents
 graft .cursor
 graft tools/specplane
+prune tools/specplane/testdata
+prune tools/specplane/*.egg-info
+global-exclude *.py[cod] __pycache__

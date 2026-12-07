@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "mcp"]
   last_updated: "2026-12-06"
   status: "draft"
-  version: "1.6.9"
+  version: "1.6.10"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-06"
+    author: "release_0_1_0a8"
+    summary: "Sharpen retrieve, context, blast, and impact MCP tool descriptions to state plainly when to choose each tool, and use package-relative imports when installed under specplane/."
+    breaking: false
   - date: "2026-12-06"
     author: "release_0_1_0a7"
     summary: "Expose read-only context(target, change?, history?, spec_root?) as the 10th MCP tool and add optional history mode parameter to MCP retrieve."

@@ -1,6 +1,6 @@
 {
   "name": "specplane",
-  "version": "0.1.0a7",
+  "version": "0.1.0a8",
   "description": "Keep coding agents aligned with what you meant to build: Git-native specification graph, blast radius, verification evidence, and 10 MCP tools.",
   "author": {
     "name": "Gaurav Baruah (Nimble Notions)"

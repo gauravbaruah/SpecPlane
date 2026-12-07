@@ -56,4 +56,6 @@ def build_sdist(sdist_directory, config_settings=None):
 
 def build_editable(wheel_directory, config_settings=None, metadata_directory=None):
     _ensure_package()
-    return _build_editable(wheel_directory, config_settings, metadata_directory)
+    settings = dict(config_settings or {})
+    settings.setdefault("editable_mode", "strict")
+    return _build_editable(wheel_directory, settings, metadata_directory)

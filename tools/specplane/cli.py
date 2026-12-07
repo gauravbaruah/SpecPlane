@@ -14,46 +14,85 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+if __package__:
+    from .impact import format_impact, impact
+    from .kernel import (
+        blast,
+        build_acceptance_criteria,
+        build_context,
+        change_ledger,
+        check_sync,
+        default_changed_ids,
+        format_accept,
+        format_acceptance_criteria,
+        format_blast,
+        format_check_sync,
+        format_checklist,
+        format_context,
+        format_history,
+        format_list_gaps,
+        format_promote,
+        format_reconcile,
+        format_retrieve,
+        format_run,
+        git_changed_files,
+        list_gaps,
+        paths_for_config_dir,
+        receipt_validate,
+        load_kernel,
+        accept_ids,
+        promote_change,
+        reconcile,
+        record_external_evidence,
+        run_sensors,
+        retrieve,
+        SENSOR_TIMEOUT_S,
+        sign_off_criterion,
+        structural_validate,
+    )
+    from .initkit import default_kit_root, init_kit, uninstall_kit
+    from .validate import resolve_spec_root
+else:
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
 
-from impact import format_impact, impact  # noqa: E402
-from kernel import (  # noqa: E402
-    blast,
-    build_acceptance_criteria,
-    build_context,
-    change_ledger,
-    check_sync,
-    default_changed_ids,
-    format_accept,
-    format_acceptance_criteria,
-    format_blast,
-    format_check_sync,
-    format_checklist,
-    format_context,
-    format_history,
-    format_list_gaps,
-    format_promote,
-    format_reconcile,
-    format_retrieve,
-    format_run,
-    git_changed_files,
-    list_gaps,
-    paths_for_config_dir,
-    receipt_validate,
-    load_kernel,
-    accept_ids,
-    promote_change,
-    reconcile,
-    record_external_evidence,
-    run_sensors,
-    retrieve,
-    SENSOR_TIMEOUT_S,
-    sign_off_criterion,
-    structural_validate,
-)
-from initkit import default_kit_root, init_kit, uninstall_kit  # noqa: E402
-from validate import resolve_spec_root  # noqa: E402
+    from impact import format_impact, impact  # type: ignore[no-redef]  # noqa: E402
+    from kernel import (  # type: ignore[no-redef]  # noqa: E402
+        blast,
+        build_acceptance_criteria,
+        build_context,
+        change_ledger,
+        check_sync,
+        default_changed_ids,
+        format_accept,
+        format_acceptance_criteria,
+        format_blast,
+        format_check_sync,
+        format_checklist,
+        format_context,
+        format_history,
+        format_list_gaps,
+        format_promote,
+        format_reconcile,
+        format_retrieve,
+        format_run,
+        git_changed_files,
+        list_gaps,
+        paths_for_config_dir,
+        receipt_validate,
+        load_kernel,
+        accept_ids,
+        promote_change,
+        reconcile,
+        record_external_evidence,
+        run_sensors,
+        retrieve,
+        SENSOR_TIMEOUT_S,
+        sign_off_criterion,
+        structural_validate,
+    )
+    from initkit import default_kit_root, init_kit, uninstall_kit  # type: ignore[no-redef]  # noqa: E402
+    from validate import resolve_spec_root  # type: ignore[no-redef]  # noqa: E402
 
 
 def add_root_args(parser: argparse.ArgumentParser) -> None:
@@ -406,7 +445,10 @@ def cmd_accept(args: argparse.Namespace) -> int:
 
 
 def cmd_mcp(args: argparse.Namespace) -> int:
-    from mcp_stdio import serve, set_default_spec_root
+    if __package__:
+        from .mcp_stdio import serve, set_default_spec_root
+    else:
+        from mcp_stdio import serve, set_default_spec_root  # type: ignore[no-redef]
 
     if args.spec_root is not None:
         spec_root = resolve_spec_root(args.spec_root, args.config_dir)
@@ -421,7 +463,10 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 
 
 def cmd_view(args: argparse.Namespace) -> int:
-    from view import build_payload_safe, current_project_id, serve, write_site
+    if __package__:
+        from .view import build_payload_safe, current_project_id, serve, write_site
+    else:
+        from view import build_payload_safe, current_project_id, serve, write_site  # type: ignore[no-redef]
 
     spec_root = resolve_spec_root(args.spec_root, args.config_dir)
     if not spec_root.is_dir():
@@ -437,7 +482,10 @@ def cmd_view(args: argparse.Namespace) -> int:
 
 
 def cmd_usage(args: argparse.Namespace) -> int:
-    from telemetry import read_events, set_enabled, status_lines, usage_report_text
+    if __package__:
+        from .telemetry import read_events, set_enabled, status_lines, usage_report_text
+    else:
+        from telemetry import read_events, set_enabled, status_lines, usage_report_text  # type: ignore[no-redef]
 
     action = args.usage_command
     if action == "report":
@@ -897,7 +945,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    from telemetry import record_command
+    if __package__:
+        from .telemetry import record_command
+    else:
+        from telemetry import record_command  # type: ignore[no-redef]
 
     started = time.perf_counter()
     command = "usage"

@@ -9,6 +9,8 @@ on:
       - "specs/**"
       - "examples/tiny-saas/**"
       - "packaging/**"
+      - "setup.py"
+      - "MANIFEST.in"
       - "pyproject.toml"
       - ".agents/skills/**"
       - ".cursor/skills/**"
@@ -27,6 +29,8 @@ on:
       - "specs/**"
       - "examples/tiny-saas/**"
       - "packaging/**"
+      - "setup.py"
+      - "MANIFEST.in"
       - "pyproject.toml"
       - ".agents/skills/**"
       - ".cursor/skills/**"
@@ -63,6 +67,7 @@ jobs:
       - run: python3 tools/specplane/test_cluster_a_schema.py
       - run: python3 tools/specplane/test_cluster_b1.py
       - run: python3 tools/specplane/test_cluster_b2_ai_native.py
+      - run: python3 tools/specplane/test_packaging.py
       - run: python3 tools/specplane/validate.py --spec-root tools/specplane/testdata/valid/specs
       - run: python3 tools/specplane/cli.py validate --spec-root tools/specplane/testdata/golden/messy_auth/specs
       - run: python3 tools/specplane/cli.py validate --spec-root examples/tiny-saas/specs
@@ -105,6 +110,18 @@ jobs:
         run: |
           python3 -m venv /tmp/specplane-venv
           /tmp/specplane-venv/bin/pip install /tmp/specplane-dist/specplane-*.whl
+          /tmp/specplane-venv/bin/python - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          whl = next(Path("/tmp/specplane-dist").glob("specplane-*.whl"))
+          with zipfile.ZipFile(whl) as zf:
+              names = zf.namelist()
+          assert all(n.startswith("specplane/") or n.startswith("specplane-") for n in names), names
+          top_level = next(n for n in names if n.endswith("/top_level.txt"))
+          with zipfile.ZipFile(whl) as zf:
+              assert zf.read(top_level).decode("utf-8") == "specplane\n"
+          PY
           mkdir -p /tmp/specplane-smoke-app
           /tmp/specplane-venv/bin/specplane init --dest /tmp/specplane-smoke-app
           test -d /tmp/specplane-smoke-app/specplane

@@ -1,0 +1,34 @@
+id: "release_0_1_0a8"
+kind: "evolve"
+status: "promoted"
+opened: "2026-12-06"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_package
+  - capability.specplane_init
+  - capability.specplane_retrieve
+  - capability.specplane_blast
+  - capability.specplane_viewer
+  - component.mcp_stdio
+  - component.cli_view
+  - component.cli_accept
+  - component.cli_blast
+  - component.cli_check_sync
+  - component.cli_init
+  - component.cli_list_gaps
+  - component.cli_promote
+  - component.cli_reconcile
+  - component.cli_retrieve
+  - component.cli_run
+  - component.cli_validate
+why: >
+  Move installed Python modules inside the specplane/ package namespace
+  (specplane.cli:main and specplane._specplane_kit) instead of loose top-level
+  site-packages modules so pip install specplane never collides with cli, view,
+  validate, or telemetry in shared environments; declare PyPI Trove classifiers
+  starting with Development Status :: 3 - Alpha; disambiguate MCP retrieve vs
+  context and blast vs impact descriptions; and ship pre-release 0.1.0a8.
+non_goals:
+  - "No schema version change (schema stays frozen at v9.2.1)."
+  - "No new runtime dependencies beyond pyyaml."
+  - "Keep python3 tools/specplane/cli.py direct script invocation working alongside specplane.cli:main."

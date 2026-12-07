@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parent.parent
 BUNDLE = ROOT / "tools" / "specplane" / "_specplane_kit"
 
 CLI_FILES = (
+    "__init__.py",
+    "__main__.py",
     "cli.py",
     "kernel.py",
     "impact.py",

@@ -6,11 +6,19 @@ meta:
   tags: ["kernel", "cli", "package", "install"]
   last_updated: "2026-12-06"
   status: "planned"
-  version: "1.3.7"
+  version: "1.3.8"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-06"
+    author: "release_0_1_0a8"
+    summary: "Install Python modules inside the specplane/ package namespace (specplane.cli:main and specplane._specplane_kit) rather than loose top-level site-packages modules, and declare PyPI Trove classifiers starting with Development Status :: 3 - Alpha."
+    breaking: false
+  - date: "2026-12-06"
+    author: "release_0_1_0a8"
+    summary: "The current published pre-release is 0.1.0a8. The first publish remains 0.1.0a1."
+    breaking: false
   - date: "2026-12-06"
     author: "release_0_1_0a7"
     summary: "The current published pre-release is 0.1.0a7. The first publish remains 0.1.0a1."
@@ -64,8 +72,9 @@ responsibilities:
   - "Keep a SpecPlane checkout able to install the same command for people working on this repo"
   - "The first publish is the pre-release 0.1.0a1"
   - "specplane uninstall removes the kit copy and leaves specs/ in place. It does not remove the specplane command"
-  - "The current published pre-release is 0.1.0a7. The first publish remains 0.1.0a1."
+  - "The current published pre-release is 0.1.0a8. The first publish remains 0.1.0a1."
   - "Add Cursor Marketplace plugin packaging (.cursor-plugin/plugin.json, logo.svg, mcp.json) pointing to https://specplane.dev, update pyproject.toml/PYPI.md/README.md homepage links to specplane.dev, and add publish-mcp-registry.yml release workflow."
+  - "Install Python modules inside the specplane/ package namespace (specplane.cli:main and specplane._specplane_kit) rather than loose top-level site-packages modules, and declare PyPI Trove classifiers starting with Development Status :: 3 - Alpha."
 
 flows:
   - id: publish_to_pypi

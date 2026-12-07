@@ -22,13 +22,19 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+if __package__:
+    from .impact import impact
+    from .kernel import Change, check_sync, lifecycle_summary, list_gaps, load_kernel, retrieve, success_sensors
+    from .telemetry import activity_mtime, activity_summary, project_root, project_token
+    from .validate import as_str_list, dig, load_specs, resolve_spec_root
+else:
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
 
-from impact import impact  # noqa: E402
-from kernel import Change, check_sync, lifecycle_summary, list_gaps, load_kernel, retrieve, success_sensors  # noqa: E402
-from telemetry import activity_mtime, activity_summary, project_root, project_token  # noqa: E402
-from validate import as_str_list, dig, load_specs, resolve_spec_root  # noqa: E402
+    from impact import impact  # type: ignore[no-redef]  # noqa: E402
+    from kernel import Change, check_sync, lifecycle_summary, list_gaps, load_kernel, retrieve, success_sensors  # type: ignore[no-redef]  # noqa: E402
+    from telemetry import activity_mtime, activity_summary, project_root, project_token  # type: ignore[no-redef]  # noqa: E402
+    from validate import as_str_list, dig, load_specs, resolve_spec_root  # type: ignore[no-redef]  # noqa: E402
 
 def assets_dir() -> Path:
     """Checkout keeps viewer/ beside this file. A wheel keeps it inside the bundled kit."""

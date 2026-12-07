@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "blast"]
-  last_updated: "2026-10-02"
+  last_updated: "2026-12-06"
   status: "planned"
-  version: "1.4.0"
+  version: "1.4.1"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-06"
+    author: "release_0_1_0a8"
+    summary: "Disambiguate MCP blast vs impact tool descriptions so agents use blast for check_sync ID coverage buckets and impact for multi-dimensional stakeholder projections."
+    breaking: false
   - date: "2026-10-02"
     author: "practitioner_brief"
     summary: "An empty blast stays a warning for a Phase 1 id that names nothing else. It fails when the open change names other ids and the live graph has no path to them. The failure names those ids."
@@ -44,6 +48,7 @@ responsibilities:
   - "An empty blast stays a warning for a Phase 1 id that names nothing else. It fails when the open change names other ids and the live graph has no path to them. The failure names those ids."
   - "impact explains that same closure with a path for each affected id, including an open change folder and no git diff"
   - "Project the subgraph as system, product, quality, governance, and ownership. Absence of a field stays not represented"
+  - "Disambiguate MCP blast vs impact tool descriptions so agents use blast for check_sync ID coverage buckets and impact for multi-dimensional stakeholder projections."
 
 flows:
   - "blast a named id"

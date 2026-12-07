@@ -14,19 +14,31 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+if __package__:
+    from .kernel import (
+        CHANGE_MIXED,
+        CHANGE_PROMOTED,
+        load_kernel,
+        merge_governance_policy,
+        packet_inconsistencies,
+        packet_slugs_in_files,
+        resolve_change,
+        resolve_change_state,
+    )
+else:
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
 
-from kernel import (  # noqa: E402
-    CHANGE_MIXED,
-    CHANGE_PROMOTED,
-    load_kernel,
-    merge_governance_policy,
-    packet_inconsistencies,
-    packet_slugs_in_files,
-    resolve_change,
-    resolve_change_state,
-)
+    from kernel import (  # type: ignore[no-redef]  # noqa: E402
+        CHANGE_MIXED,
+        CHANGE_PROMOTED,
+        load_kernel,
+        merge_governance_policy,
+        packet_inconsistencies,
+        packet_slugs_in_files,
+        resolve_change,
+        resolve_change_state,
+    )
 
 CLI = Path(__file__).resolve().parent / "cli.py"
 
