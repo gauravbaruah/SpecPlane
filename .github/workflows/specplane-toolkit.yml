@@ -68,6 +68,7 @@ jobs:
       - run: python3 tools/specplane/test_cluster_b1.py
       - run: python3 tools/specplane/test_cluster_b2_ai_native.py
       - run: python3 tools/specplane/test_packaging.py
+      - run: python3 tools/specplane/test_first_run_smoke.py
       - run: python3 tools/specplane/validate.py --spec-root tools/specplane/testdata/valid/specs
       - run: python3 tools/specplane/cli.py validate --spec-root tools/specplane/testdata/golden/messy_auth/specs
       - run: python3 tools/specplane/cli.py validate --spec-root examples/tiny-saas/specs
@@ -123,10 +124,20 @@ jobs:
               assert zf.read(top_level).decode("utf-8") == "specplane\n"
           PY
           mkdir -p /tmp/specplane-smoke-app
+          git -C /tmp/specplane-smoke-app init -q
+          /tmp/specplane-venv/bin/specplane --version | grep -q "^specplane "
+          /tmp/specplane-venv/bin/python -m specplane --help | head -n 1 | grep -q "^usage: specplane "
+          /tmp/specplane-venv/bin/specplane usage | grep -q "^usage: on"
           /tmp/specplane-venv/bin/specplane init --dest /tmp/specplane-smoke-app
           test -d /tmp/specplane-smoke-app/specplane
+          test ! -e /tmp/specplane-smoke-app/tools/specplane
+          test ! -e /tmp/specplane-smoke-app/specplane/core_prompt/archived
           test ! -e /tmp/specplane-smoke-app/specs/capabilities/capability.specplane_retrieve.yaml
           /tmp/specplane-venv/bin/specplane validate --spec-root /tmp/specplane-smoke-app/specs
+          (cd /tmp/specplane-smoke-app && /tmp/specplane-venv/bin/specplane check_sync)
+          mkdir -p /tmp/specplane-smoke-example
+          /tmp/specplane-venv/bin/specplane init --example tiny-saas --dest /tmp/specplane-smoke-example
+          /tmp/specplane-venv/bin/specplane validate --spec-root /tmp/specplane-smoke-example/specs
           /tmp/specplane-venv/bin/python - <<'PY'
           import json
           import subprocess

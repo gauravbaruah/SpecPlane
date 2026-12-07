@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "telemetry", "viewer"]
-  last_updated: "2026-12-03"
+  last_updated: "2026-12-07"
   status: "planned"
-  version: "1.2.1"
+  version: "1.2.2"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-07"
+    author: "release_0_1_0a9"
+    summary: "Default bare specplane usage to status, hide the backward-compatible telemetry alias from CLI help, avoid logging --help/--version/parse errors, and skip creating .specplane/project_id during uninstall."
+    breaking: false
   - date: "2026-12-03"
     author: "honest_kernel_v2"
     summary: "Surface strictly local loop friction signals (retrieve vs promote ratio/lag, top blasted IDs, check_sync failure counts) in usage report with zero identifiers or uploads."
@@ -37,6 +41,7 @@ responsibilities:
   - "Leave sending to the person. The viewer copies text and does not post it. The reminder names no email address"
   - "usage report prints counts for this machine for the last 30 days and sends nothing"
   - "Surface strictly local loop friction signals (retrieve vs promote ratio/lag, top blasted IDs, check_sync failure counts) in usage report with zero identifiers or uploads."
+  - "Default bare specplane usage to status, hide the backward-compatible telemetry alias from CLI help, avoid logging --help/--version/parse errors, and skip creating .specplane/project_id during uninstall."
 
 flows:
   - id: record_from_the_first_command

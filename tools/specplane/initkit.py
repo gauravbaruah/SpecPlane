@@ -168,21 +168,29 @@ def _write_agents(dest: Path) -> str:
     return "appended SpecPlane block to AGENTS.md"
 
 
-def _write_claude(dest: Path) -> None:
+def _ignore_archived(src: str, names: list[str]) -> set[str]:
+    if Path(src).name == "core_prompt" and "archived" in names:
+        return {"archived"}
+    return set()
+
+
+def _write_claude(dest: Path) -> str:
     path = dest / "CLAUDE.md"
     if path.exists():
         text = path.read_text(encoding="utf-8")
         if "AGENTS.md" in text:
-            return
+            return "CLAUDE.md already references AGENTS.md (left in place)"
         sep = "" if text.endswith("\n") else "\n"
         path.write_text(text + sep + "\n@AGENTS.md\n", encoding="utf-8")
-        return
+        return "appended @AGENTS.md to CLAUDE.md"
     path.write_text("@AGENTS.md\n", encoding="utf-8")
+    return "wrote CLAUDE.md (@AGENTS.md)"
 
 
 _VIEW_IGNORE = "**/.specplane/view/"
 _EVIDENCE_IGNORE = "**/.specplane/evidence/"
-_GITIGNORE_ENTRIES = (_VIEW_IGNORE, _EVIDENCE_IGNORE)
+_PROJECT_ID_IGNORE = "**/.specplane/project_id"
+_GITIGNORE_ENTRIES = (_VIEW_IGNORE, _EVIDENCE_IGNORE, _PROJECT_ID_IGNORE)
 
 
 def _ensure_view_gitignore(dest: Path) -> None:
@@ -207,12 +215,29 @@ def _empty_specs(dest: Path) -> None:
             keep.write_text("", encoding="utf-8")
 
 
+def _seed_tiny_saas(kit_root: Path, dest: Path) -> None:
+    ex_src = kit_root / "examples" / "tiny-saas"
+    shutil.copytree(ex_src / "specs", dest / "specs", dirs_exist_ok=True)
+    for sub in (dest / "specs").iterdir():
+        if sub.is_dir():
+            keep = sub / ".gitkeep"
+            if keep.exists() and any(child.name != ".gitkeep" for child in sub.iterdir()):
+                keep.unlink()
+    if (ex_src / "src").is_dir():
+        shutil.copytree(ex_src / "src", dest / "src", dirs_exist_ok=True)
+    readme_src = ex_src / "README.md"
+    readme_dest = dest / "README.md"
+    if readme_src.is_file() and not readme_dest.exists():
+        shutil.copy2(readme_src, readme_dest)
+
+
 def init_kit(
     dest: Path,
     kit_root: Path,
     *,
-    with_cli: bool = True,
+    with_cli: bool = False,
     force: bool = False,
+    example: str | None = None,
 ) -> tuple[int, list[str]]:
     dest = dest.resolve()
     kit_root = kit_root.resolve()
@@ -223,6 +248,18 @@ def init_kit(
     if not is_kit_root(kit_root):
         return 1, [f"not a SpecPlane kit root: {kit_root}"]
 
+    if example is not None:
+        if example != "tiny-saas":
+            return 1, [f"unknown example: {example} (supported: tiny-saas)"]
+        ex_specs = kit_root / "examples" / "tiny-saas" / "specs"
+        if not ex_specs.is_dir():
+            return 1, [f"example specs not found in kit: {ex_specs}"]
+        dest_specs = dest / "specs"
+        if dest_specs.is_dir() and any(dest_specs.rglob("*.yaml")):
+            return 1, [f"{dest_specs} already contains spec YAML files (refusing --example tiny-saas)"]
+        if (dest / "src").exists() and not force:
+            return 1, [f"{dest / 'src'} already exists (pass --force with --example tiny-saas to overwrite)"]
+
     dest.mkdir(parents=True, exist_ok=True)
     specplane_dest = dest / "specplane"
     if specplane_dest.exists() and not force:
@@ -231,8 +268,8 @@ def init_kit(
     try:
         if specplane_dest.exists():
             shutil.rmtree(specplane_dest)
-        shutil.copytree(kit_root / "specplane", specplane_dest)
-        notes.append("copied specplane/")
+        shutil.copytree(kit_root / "specplane", specplane_dest, ignore=_ignore_archived)
+        notes.append("copied specplane/ (without core_prompt/archived/)")
 
         skills = _copy_named_dirs(
             kit_root / ".agents" / "skills", dest / ".agents" / "skills", "specplane-"
@@ -248,8 +285,10 @@ def init_kit(
         if with_cli:
             _copy_cli(kit_root, dest, force=force)
             notes.append("copied tools/specplane CLI (not testdata)")
-        else:
-            notes.append("skipped CLI (--kit-only)")
+        elif force and (dest / "tools" / "specplane").exists():
+            shutil.rmtree(dest / "tools" / "specplane")
+            _prune_empty(dest / "tools")
+            notes.append("removed legacy tools/specplane/ (pass --vendor-cli to vendor local CLI)")
 
         if force:
             _clear_generated_view(dest)
@@ -267,12 +306,16 @@ def init_kit(
         )
         notes.append("wrote specplane.config.json")
         _ensure_view_gitignore(dest)
-        notes.append("ignored generated **/.specplane/view/ and **/.specplane/evidence/")
+        notes.append("ignored generated **/.specplane/view/, **/.specplane/evidence/, and **/.specplane/project_id")
 
         notes.append(_write_agents(dest))
-        _write_claude(dest)
+        notes.append(_write_claude(dest))
         _empty_specs(dest)
-        notes.append("created empty specs/ folders (no example capability)")
+        if example == "tiny-saas":
+            _seed_tiny_saas(kit_root, dest)
+            notes.append("seeded example tiny-saas (specs/ + src/)")
+        else:
+            notes.append("created empty specs/ folders (no example capability)")
     except (OSError, shutil.Error) as exc:
         notes.append(str(exc))
         notes.append(_RECOVERY)
@@ -281,9 +324,17 @@ def init_kit(
     github = dest / ".github" / "workflows"
     if github.exists():
         notes.append("left existing .github/workflows untouched")
-    notes.append("did not copy specs/ from the kit")
+    notes.append("did not copy kernel specs/ from this repo")
     notes.append("did not write GitHub Actions or git hooks")
-    notes.append("next: open this repo in your editor and ask for a Phase 1 capability")
+    notes.append("local usage log: on, never uploaded ('specplane usage disable' to turn off)")
+    if example == "tiny-saas":
+        notes.append(
+            'next: run "specplane view --open" or ask your agent: "Reset links should expire in 15 minutes instead of 60."'
+        )
+    else:
+        notes.append(
+            'next: ask your agent: "Map what\'s already in this repo" or "Add a capability for <feature>"'
+        )
     return 0, notes
 
 
@@ -334,7 +385,16 @@ def _strip_claude_pointer(dest: Path) -> str:
     if text.strip() == "@AGENTS.md":
         path.unlink()
         return "removed CLAUDE.md"
-    return ""
+    original_lines = text.splitlines()
+    kept = [line for line in original_lines if line.strip() != "@AGENTS.md"]
+    if len(kept) == len(original_lines):
+        return ""
+    updated = "\n".join(kept).rstrip()
+    if not updated:
+        path.unlink()
+        return "removed CLAUDE.md"
+    path.write_text(updated + "\n", encoding="utf-8")
+    return "removed @AGENTS.md from CLAUDE.md"
 
 
 def _strip_view_gitignore(dest: Path) -> str:
@@ -353,7 +413,7 @@ def _strip_view_gitignore(dest: Path) -> str:
         path.unlink()
     else:
         path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
-    return "removed the generated-view and evidence gitignore lines"
+    return "removed the generated .specplane gitignore lines"
 
 
 def _is_product_checkout(dest: Path) -> bool:
@@ -404,11 +464,10 @@ def uninstall_kit(dest: Path) -> tuple[int, list[str]]:
             config.unlink()
             notes.append("removed specplane.config.json")
 
-        generated = dest / ".specplane" / "view"
-        if generated.exists():
-            _clear_generated_view(dest)
-            notes.append("removed generated .specplane/view/")
-        _prune_empty(dest / ".specplane")
+        dot_specplane = dest / ".specplane"
+        if dot_specplane.exists():
+            _remove_tree(dot_specplane)
+            notes.append("removed .specplane/")
 
         agents = _strip_block(dest / "AGENTS.md", CONSUMING_AGENTS)
         if agents:

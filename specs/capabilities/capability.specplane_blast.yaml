@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "blast"]
-  last_updated: "2026-12-06"
+  last_updated: "2026-12-07"
   status: "planned"
-  version: "1.4.1"
+  version: "1.4.2"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-07"
+    author: "release_0_1_0a9"
+    summary: "Suggest closest matching spec IDs (or plain-English empty-repo guidance when 0 specs exist) when not found in blast and impact."
+    breaking: false
   - date: "2026-12-06"
     author: "release_0_1_0a8"
     summary: "Disambiguate MCP blast vs impact tool descriptions so agents use blast for check_sync ID coverage buckets and impact for multi-dimensional stakeholder projections."
@@ -49,6 +53,7 @@ responsibilities:
   - "impact explains that same closure with a path for each affected id, including an open change folder and no git diff"
   - "Project the subgraph as system, product, quality, governance, and ownership. Absence of a field stays not represented"
   - "Disambiguate MCP blast vs impact tool descriptions so agents use blast for check_sync ID coverage buckets and impact for multi-dimensional stakeholder projections."
+  - "Suggest closest matching spec IDs (or plain-English empty-repo guidance when 0 specs exist) when not found in blast and impact."
 
 flows:
   - "blast a named id"

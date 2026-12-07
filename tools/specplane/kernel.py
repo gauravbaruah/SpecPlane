@@ -1340,6 +1340,8 @@ def map_changed_files(kernel: Kernel, files: list[str]) -> list[str]:
 
 _NON_APP_DIR_PREFIXES = (
     "specs/",
+    "specplane/",
+    "tools/specplane/",
     "docs/",
     "design-docs/",
     "legacy/",
@@ -1347,12 +1349,99 @@ _NON_APP_DIR_PREFIXES = (
     ".cursor/",
     ".agents/",
 )
+_NON_APP_BASENAMES = frozenset({"specplane.config.json"})
 _NON_APP_SUFFIXES = (".md", ".png", ".gif", ".svg", ".jpg", ".jpeg", ".webp", ".ico")
+
+EMPTY_SPECS_HINT = (
+    'No specs yet — ask your agent: "Map what\'s already in this repo" '
+    'or "Add a capability for <feature>".'
+)
 
 RECONCILE_NOTE = (
     "SpecPlane compared declared paths to the tree. "
     "It did not parse source or pick spec vs code."
 )
+
+
+def suggest_spec_ids(
+    kernel: Kernel,
+    target: str,
+    *,
+    include_open_changes: bool = False,
+    limit: int = 3,
+) -> list[str]:
+    candidates = set(kernel.by_id)
+    if include_open_changes:
+        candidates.update(c.change_id for c in kernel.changes if c.open)
+    pool = sorted(candidates)
+    if not pool:
+        return []
+
+    norm = target.strip().lower()
+    stem = norm.split(".", 1)[1] if "." in norm else norm
+    ranked: list[str] = []
+    seen: set[str] = set()
+
+    def _add(item: str) -> None:
+        if item not in seen:
+            seen.add(item)
+            ranked.append(item)
+
+    if len(norm) >= 2 or len(stem) >= 2:
+        for cand in pool:
+            c_low = cand.lower()
+            c_stem = c_low.split(".", 1)[1] if "." in c_low else c_low
+            if (len(norm) >= 2 and norm in c_low) or (len(stem) >= 2 and stem in c_stem):
+                _add(cand)
+
+    for cand in difflib.get_close_matches(norm, pool, n=limit, cutoff=0.45):
+        _add(cand)
+
+    if len(stem) >= 2:
+        by_stem: dict[str, list[str]] = {}
+        for cand in pool:
+            c_stem = cand.lower().split(".", 1)[1] if "." in cand else cand.lower()
+            by_stem.setdefault(c_stem, []).append(cand)
+        for matched_stem in difflib.get_close_matches(
+            stem, list(by_stem), n=limit, cutoff=0.45
+        ):
+            for cand in by_stem[matched_stem]:
+                _add(cand)
+
+    if not ranked and "." in norm:
+        prefix = norm.split(".", 1)[0] + "."
+        for cand in pool:
+            if cand.lower().startswith(prefix):
+                _add(cand)
+
+    return ranked[:limit]
+
+
+def format_not_found_id(
+    kernel: Kernel,
+    target: str,
+    *,
+    include_open_changes: bool = False,
+    limit: int = 3,
+) -> str:
+    has_specs = bool(kernel.by_id) or (
+        include_open_changes and any(c.open for c in kernel.changes)
+    )
+    if not has_specs:
+        return (
+            f"not found: {target} "
+            '(no specs yet — ask your agent: "Map what\'s already in this repo" '
+            'or "Add a capability for <feature>")'
+        )
+    matches = suggest_spec_ids(
+        kernel,
+        target,
+        include_open_changes=include_open_changes,
+        limit=limit,
+    )
+    if matches:
+        return f"not found: {target} (closest: {', '.join(matches)})"
+    return f"not found: {target}"
 
 
 def _norm_rel(path: str) -> str:
@@ -1371,6 +1460,8 @@ def _escapes_repo(path: str) -> bool:
 def _is_app_file(path: str) -> bool:
     rel = _norm_rel(path)
     if not rel or rel.endswith("/"):
+        return False
+    if rel in _NON_APP_BASENAMES:
         return False
     first = rel.split("/", 1)[0]
     if first.startswith("."):
@@ -1668,7 +1759,14 @@ def check_sync(
     fail_unreached = bool(unreached)
     unbound = _unbound_sensors(scoped) if scoped is not None else []
     pending_manual = _pending_manual_checks(scoped) if scoped is not None else []
-    contract_mode, contract_reason = _evidence_contract_mode(scoped) if scoped is not None else ("legacy", "")
+    contract_mode, contract_reason = _evidence_contract_mode(scoped) if scoped is not None else ("none", "")
+    empty_project = bool(
+        not kernel.docs
+        and not kernel.changes
+        and not changed_ids
+        and not change_slug
+        and not unknown_change
+    )
     contract_findings = _evidence_contract_findings(scoped) if scoped is not None else []
     fail_contract = bool(contract_findings)
     decision = fail_uncovered or fail_empty or fail_contract
@@ -1750,7 +1848,7 @@ def check_sync(
         if doc is not None:
             lifecycle[cid] = lifecycle_summary(doc)
 
-    return {
+    payload: dict[str, Any] = {
         "changed_ids": changed_ids,
         "change": change_slug or "",
         "unknown_change": unknown_change,
@@ -1775,6 +1873,9 @@ def check_sync(
         "behavior": "unverified",
         "decision_required": decision,
     }
+    if empty_project:
+        payload["empty_project"] = True
+    return payload
 
 
 def change_has_success_sensor(change: Change) -> bool:
@@ -1917,6 +2018,8 @@ def list_gaps(kernel: Kernel, *, repo: Path | None = None) -> dict[str, Any]:
         "sensor_breakdown": sensor_breakdown,
         "advisory": True,
     }
+    if not kernel.docs and not kernel.changes:
+        payload["empty_project"] = True
     if pending_acceptance:
         payload["pending_acceptance"] = pending_acceptance
     if inactive_live:
@@ -1927,6 +2030,8 @@ def list_gaps(kernel: Kernel, *, repo: Path | None = None) -> dict[str, Any]:
 
 
 def format_list_gaps(payload: dict[str, Any]) -> str:
+    if payload.get("empty_project"):
+        return f"list_gaps\n{EMPTY_SPECS_HINT}\nadvisory: true\n"
     lines = ["list_gaps"]
     for key in (
         "phase1_no_join",
@@ -3581,6 +3686,23 @@ def _uncovered_recipe(payload: dict[str, Any]) -> list[str]:
 
 
 def format_check_sync(payload: dict[str, Any]) -> str:
+    if payload.get("empty_project"):
+        lines = [
+            "check_sync",
+            EMPTY_SPECS_HINT,
+            "coverage: pass",
+            "sensors: missing",
+            "behavior: unverified",
+        ]
+        unmapped = payload.get("unmapped_changed") or []
+        if unmapped:
+            lines.append("unmapped_changed:")
+            for item in unmapped:
+                lines.append(f"  - {item}")
+            lines.append("  advisory: unmapped app file; not a coverage failure")
+        lines.append(f"note: {COVERAGE_NOTE}")
+        lines.append(receipt_check_sync(payload))
+        return "\n".join(lines) + "\n"
     lines = ["check_sync"]
     if payload.get("change"):
         lines.append(f"change: {payload['change']}")
@@ -3629,11 +3751,12 @@ def format_check_sync(payload: dict[str, Any]) -> str:
             lines.append(f"  - {item}")
         if not payload.get("unreached"):
             lines.append("  Phase 1 ids have no join edges; uncovered / empty blast do not fail.")
-    mode = str(payload.get("contract_mode") or "legacy")
-    lines.append(f"evidence_contract: {mode}")
-    if mode == "exempt":
-        reason = str(payload.get("contract_reason") or "").strip() or "no reason provided"
-        lines.append(f"  reason: {reason}")
+    mode = str(payload.get("contract_mode") or "none")
+    if mode and mode != "none":
+        lines.append(f"evidence_contract: {mode}")
+        if mode == "exempt":
+            reason = str(payload.get("contract_reason") or "").strip() or "no reason provided"
+            lines.append(f"  reason: {reason}")
     if payload.get("contract_findings"):
         lines.append("evidence_findings:")
         for item in payload["contract_findings"]:
@@ -3755,6 +3878,11 @@ def _run_commands(payload: dict[str, Any]) -> str:
 
 
 def receipt_check_sync(payload: dict[str, Any]) -> str:
+    if payload.get("empty_project"):
+        return (
+            "SpecPlane · sync check — no specs yet. "
+            'Ask your agent: "Map what\'s already in this repo" or "Add a capability for <feature>".'
+        )
     if not payload.get("ok"):
         findings = [str(item) for item in (payload.get("contract_findings") or []) if item]
         if findings:

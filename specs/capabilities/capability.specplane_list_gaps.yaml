@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "mcp", "list_gaps"]
-  last_updated: "2026-12-03"
+  last_updated: "2026-12-07"
   status: "planned"
-  version: "1.2.2"
+  version: "1.2.3"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-07"
+    author: "release_0_1_0a9"
+    summary: "Print a plain-English get-started hint on empty projects with no specs yet instead of raw empty gap buckets."
+    breaking: false
   - date: "2026-12-03"
     author: "wave_1b_promote_qa"
     summary: "Surface 3-dimension lifecycle gaps (pending acceptance, inactive live) and committed evidence.json staleness in list_gaps."
@@ -45,6 +49,7 @@ responsibilities:
   - "Advisory only — not a fail-closed checker and not an LLM coverage essay"
   - "Include proposed and all non-terminal packet states in open_changes and report sensor_breakdown (bound, manual, unexecuted, failed)."
   - "Surface 3-dimension lifecycle gaps (pending acceptance, inactive live) and committed evidence.json staleness in list_gaps."
+  - "Print a plain-English get-started hint on empty projects with no specs yet instead of raw empty gap buckets."
 
 flows:
   - "specplane list_gaps --spec-root specs"

@@ -27,6 +27,12 @@ CLI_FILES = (
 )
 
 
+def _ignore_archived(src: str, names: list[str]) -> set[str]:
+    if Path(src).name == "core_prompt" and "archived" in names:
+        return {"archived"}
+    return set()
+
+
 def populate_bundle(kit_root: Path | None = None, dest: Path | None = None) -> Path:
     kit_root = (kit_root or ROOT).resolve()
     dest = (dest or BUNDLE).resolve()
@@ -34,7 +40,17 @@ def populate_bundle(kit_root: Path | None = None, dest: Path | None = None) -> P
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
     (dest / "__init__.py").write_text("# bundled kit root for wheel installs\n", encoding="utf-8")
-    shutil.copytree(kit_root / "specplane", dest / "specplane")
+    shutil.copytree(kit_root / "specplane", dest / "specplane", ignore=_ignore_archived)
+
+    ex_src = kit_root / "examples" / "tiny-saas"
+    if (ex_src / "specs").is_dir():
+        ex_dest = dest / "examples" / "tiny-saas"
+        ex_dest.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(ex_src / "specs", ex_dest / "specs")
+        if (ex_src / "src").is_dir():
+            shutil.copytree(ex_src / "src", ex_dest / "src")
+        if (ex_src / "README.md").is_file():
+            shutil.copy2(ex_src / "README.md", ex_dest / "README.md")
 
     for src_parent, dest_parent, prefix in (
         (kit_root / ".agents" / "skills", dest / ".agents" / "skills", "specplane-"),

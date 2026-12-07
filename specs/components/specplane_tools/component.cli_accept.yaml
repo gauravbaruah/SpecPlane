@@ -6,13 +6,17 @@ meta:
   domain: "infrastructure"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "accept"]
-  last_updated: "2026-12-06"
+  last_updated: "2026-12-07"
   status: "draft"
-  version: "1.0.4"
+  version: "1.0.5"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-07"
+    author: "release_0_1_0a9"
+    summary: "Share cli.py parser improvements (--version, prog=specplane, telemetry-safe parse exits)."
+    breaking: false
   - date: "2026-12-06"
     author: "release_0_1_0a8"
     summary: "Use package-relative imports when installed under the specplane/ Python package while preserving direct tools/specplane/cli.py script execution."

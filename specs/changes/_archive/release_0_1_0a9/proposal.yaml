@@ -1,0 +1,40 @@
+id: "release_0_1_0a9"
+kind: "evolve"
+status: "promoted"
+opened: "2026-12-07"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_package
+  - capability.specplane_init
+  - capability.specplane_check_sync
+  - capability.specplane_list_gaps
+  - capability.specplane_blast
+  - capability.specplane_retrieve
+  - capability.specplane_telemetry_share
+  - component.mcp_stdio
+  - component.cli_init
+  - component.cli_check_sync
+  - component.cli_list_gaps
+  - component.cli_blast
+  - component.cli_retrieve
+  - component.cli_validate
+  - component.cli_accept
+  - component.cli_promote
+  - component.cli_reconcile
+  - component.cli_run
+why: >
+  Smooth out the first-run onboarding and CLI UX for SpecPlane 0.1.0a9:
+  slim default init by making tools/specplane vendoring opt-in (--vendor-cli)
+  and omitting specplane/core_prompt/archived/; add specplane init --example
+  tiny-saas so new users can explore a populated spec graph in one command;
+  quiet first check_sync on fresh repos by ignoring SpecPlane scaffold files
+  and hiding evidence_contract: legacy when unscoped; show plain-English empty
+  project prompts in init, check_sync, list_gaps, and validate; add --version
+  and prog="specplane", default bare usage/telemetry to status while hiding
+  the telemetry alias, emit usage disclosure on init, clean CLAUDE.md/@AGENTS.md
+  and .specplane/ during uninstall, suggest closest IDs on not found, and add
+  a standing black-box first-run smoke suite.
+non_goals:
+  - "No schema version change (schema stays frozen at v9.2.1)."
+  - "No new runtime dependencies beyond pyyaml."
+  - "Keep --kit-only and telemetry as hidden backward-compatible aliases."

@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parent
 if __package__:
     from .impact import format_impact, impact
     from .kernel import (
+        EMPTY_SPECS_HINT,
+        SENSOR_TIMEOUT_S,
+        accept_ids,
         blast,
         build_acceptance_criteria,
         build_context,
@@ -31,26 +34,26 @@ if __package__:
         format_context,
         format_history,
         format_list_gaps,
+        format_not_found_id,
         format_promote,
         format_reconcile,
         format_retrieve,
         format_run,
         git_changed_files,
         list_gaps,
-        paths_for_config_dir,
-        receipt_validate,
         load_kernel,
-        accept_ids,
+        paths_for_config_dir,
         promote_change,
+        receipt_validate,
         reconcile,
         record_external_evidence,
-        run_sensors,
         retrieve,
-        SENSOR_TIMEOUT_S,
+        run_sensors,
         sign_off_criterion,
         structural_validate,
     )
     from .initkit import default_kit_root, init_kit, uninstall_kit
+    from .telemetry import VERSION, record_command
     from .validate import resolve_spec_root
 else:
     if str(ROOT) not in sys.path:
@@ -58,6 +61,9 @@ else:
 
     from impact import format_impact, impact  # type: ignore[no-redef]  # noqa: E402
     from kernel import (  # type: ignore[no-redef]  # noqa: E402
+        EMPTY_SPECS_HINT,
+        SENSOR_TIMEOUT_S,
+        accept_ids,
         blast,
         build_acceptance_criteria,
         build_context,
@@ -72,26 +78,26 @@ else:
         format_context,
         format_history,
         format_list_gaps,
+        format_not_found_id,
         format_promote,
         format_reconcile,
         format_retrieve,
         format_run,
         git_changed_files,
         list_gaps,
-        paths_for_config_dir,
-        receipt_validate,
         load_kernel,
-        accept_ids,
+        paths_for_config_dir,
         promote_change,
+        receipt_validate,
         reconcile,
         record_external_evidence,
-        run_sensors,
         retrieve,
-        SENSOR_TIMEOUT_S,
+        run_sensors,
         sign_off_criterion,
         structural_validate,
     )
     from initkit import default_kit_root, init_kit, uninstall_kit  # type: ignore[no-redef]  # noqa: E402
+    from telemetry import VERSION, record_command  # type: ignore[no-redef]  # noqa: E402
     from validate import resolve_spec_root  # type: ignore[no-redef]  # noqa: E402
 
 
@@ -122,6 +128,8 @@ def cmd_validate(args: argparse.Namespace) -> int:
     print(
         f"Checked {report.file_count} spec(s): {error_count} error(s), {warn_count} warning(s)."
     )
+    if report.file_count == 0 and error_count == 0 and warn_count == 0:
+        print(EMPTY_SPECS_HINT)
     receipt = receipt_validate(error_count)
     if receipt:
         print(receipt)
@@ -140,7 +148,7 @@ def cmd_retrieve(args: argparse.Namespace) -> int:
     kernel = load_kernel(spec_root)
     payload = retrieve(kernel, args.spec_id)
     if payload is None:
-        sys.stderr.write(f"not found: {args.spec_id}\n")
+        sys.stderr.write(format_not_found_id(kernel, args.spec_id) + "\n")
         return 1
     if payload["bit"] == "inferred":
         sys.stderr.write(f"inferred (not live): {args.spec_id}\n")
@@ -157,7 +165,7 @@ def cmd_context(args: argparse.Namespace) -> int:
     payload = build_context(kernel, args.target, args.change or None)
     print(format_context(kernel, payload, history_mode=args.history), end="")
     if payload.get("unknown"):
-        sys.stderr.write(f"not found: {args.target}\n")
+        sys.stderr.write(format_not_found_id(kernel, args.target) + "\n")
         return 1
     return 0
 
@@ -170,7 +178,7 @@ def cmd_blast(args: argparse.Namespace) -> int:
     kernel = load_kernel(spec_root)
     payload = blast(kernel, args.spec_id)
     if payload is None:
-        sys.stderr.write(f"not found: {args.spec_id}\n")
+        sys.stderr.write(format_not_found_id(kernel, args.spec_id) + "\n")
         return 1
     print(format_blast(payload), end="")
     return 0
@@ -184,7 +192,9 @@ def cmd_impact(args: argparse.Namespace) -> int:
     kernel = load_kernel(spec_root)
     payload = impact(kernel, args.spec_id)
     if payload is None:
-        sys.stderr.write(f"not found: {args.spec_id}\n")
+        sys.stderr.write(
+            format_not_found_id(kernel, args.spec_id, include_open_changes=True) + "\n"
+        )
         return 1
     print(format_impact(payload), end="")
     return 0
@@ -487,7 +497,7 @@ def cmd_usage(args: argparse.Namespace) -> int:
     else:
         from telemetry import read_events, set_enabled, status_lines, usage_report_text  # type: ignore[no-redef]
 
-    action = args.usage_command
+    action = str(getattr(args, "usage_command", "") or "status")
     if action == "report":
         sys.stdout.write(usage_report_text())
         return 0
@@ -513,13 +523,17 @@ def cmd_usage(args: argparse.Namespace) -> int:
 
 
 def cmd_init(args: argparse.Namespace) -> int:
+    if getattr(args, "vendor_cli", False) and getattr(args, "kit_only", False):
+        sys.stderr.write("cannot combine --vendor-cli and --kit-only\n")
+        return 1
     dest = (args.dest or Path.cwd()).resolve()
     kit_root = (args.kit_root or default_kit_root()).resolve()
     code, notes = init_kit(
         dest,
         kit_root,
-        with_cli=not args.kit_only,
+        with_cli=bool(getattr(args, "vendor_cli", False)) and not getattr(args, "kit_only", False),
         force=args.force,
+        example=getattr(args, "example", None),
     )
     stream = sys.stderr if code else sys.stdout
     for note in notes:
@@ -538,9 +552,20 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="SpecPlane kernel CLI (validate / retrieve / context / blast / impact / check_sync / reconcile / list_gaps / history / run / promote / accept / init / uninstall / view / usage)"
+        prog="specplane",
+        description="SpecPlane kernel CLI (validate / retrieve / context / blast / impact / check_sync / reconcile / list_gaps / history / run / promote / accept / init / uninstall / view / usage)",
     )
-    sub = parser.add_subparsers(dest="command", required=True)
+    parser.add_argument(
+        "-V",
+        "--version",
+        action="version",
+        version=f"%(prog)s {VERSION}",
+    )
+    sub = parser.add_subparsers(
+        dest="command",
+        required=True,
+        metavar="{validate,retrieve,context,blast,impact,check_sync,reconcile,list_gaps,history,run,checklist,criteria,record-evidence,promote,accept,init,uninstall,mcp,view,usage}",
+    )
 
     p_val = sub.add_parser("validate", help="Structural YAML / links / changelog")
     add_root_args(p_val)
@@ -846,9 +871,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="SpecPlane clone to copy from (default: parent of tools/specplane)",
     )
     p_init.add_argument(
+        "--vendor-cli",
+        action="store_true",
+        help="Vendor tools/specplane CLI and viewer into the repo (optional; for CI without pip/uv)",
+    )
+    p_init.add_argument(
+        "--example",
+        choices=("tiny-saas",),
+        default=None,
+        help="Seed a runnable example project (tiny-saas) so you can explore a populated graph immediately",
+    )
+    p_init.add_argument(
         "--kit-only",
         action="store_true",
-        help="Skip copying tools/specplane CLI files",
+        help=argparse.SUPPRESS,
     )
     p_init.add_argument(
         "--force",
@@ -918,11 +954,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_view.set_defaults(func=cmd_view)
 
-    def add_usage_command(name: str, help_text: str) -> None:
-        parser = sub.add_parser(name, help=help_text)
-        actions = parser.add_subparsers(dest="usage_command", required=True)
+    def add_usage_command(name: str, help_text: str | None) -> None:
+        kwargs: dict[str, object] = {}
+        if help_text is not None:
+            kwargs["help"] = help_text
+        parser = sub.add_parser(name, **kwargs)
+        parser.set_defaults(func=cmd_usage, usage_command="status")
+        actions = parser.add_subparsers(dest="usage_command", required=False)
         for action, action_help in (
-            ("status", "Whether the local log is on"),
+            ("status", "Whether the local log is on (default)"),
             ("show", "Print the local events. They stay on this machine."),
             ("enable", "Turn the local log on"),
             ("disable", "Turn the local log off"),
@@ -936,36 +976,27 @@ def build_parser() -> argparse.ArgumentParser:
         "usage",
         "Local command events. On by default. Nothing is uploaded.",
     )
-    add_usage_command(
-        "telemetry",
-        "Alias of usage. Local command events. Nothing is uploaded.",
-    )
+    add_usage_command("telemetry", None)
 
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    if __package__:
-        from .telemetry import record_command
-    else:
-        from telemetry import record_command  # type: ignore[no-redef]
-
     started = time.perf_counter()
-    command = "usage"
+    command: str | None = None
     blast_target: str | None = None
     code = 1
     try:
         parser = build_parser()
         args = parser.parse_args(argv)
-        command = str(args.command or "usage")
+        command = str(args.command)
         if command == "blast":
             raw_target = str(getattr(args, "spec_id", "") or "").strip()
             if raw_target:
                 blast_target = raw_target
         if command in {"usage", "telemetry"}:
-            subcommand = str(getattr(args, "usage_command", "") or "")
-            if subcommand:
-                command = f"usage_{subcommand}"
+            subcommand = str(getattr(args, "usage_command", "") or "status")
+            command = f"usage_{subcommand}"
         code = int(args.func(args))
         return code
     except SystemExit as exc:
@@ -981,12 +1012,13 @@ def main(argv: list[str] | None = None) -> int:
         code = 1
         raise
     finally:
-        invoked_via = (
-            "mcp"
-            if command == "mcp" and os.environ.get("SPECPLANE_CALLER", "").strip() == ""
-            else None
-        )
-        record_command(command, code, started, target_id=blast_target, invoked_via=invoked_via)
+        if command is not None:
+            invoked_via = (
+                "mcp"
+                if command == "mcp" and os.environ.get("SPECPLANE_CALLER", "").strip() == ""
+                else None
+            )
+            record_command(command, code, started, target_id=blast_target, invoked_via=invoked_via)
 
 
 if __name__ == "__main__":

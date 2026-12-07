@@ -44,16 +44,18 @@ Local usage logging stays on this machine in `~/.specplane/events` with zero upl
 
 ## Use it in your project
 
-Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a8` (see [`CHANGELOG.md`](./CHANGELOG.md) and [specplane.dev](https://specplane.dev)). There is no `npx` package. Isolated install is recommended:
+Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a9` (see [`CHANGELOG.md`](./CHANGELOG.md) and [specplane.dev](https://specplane.dev)). There is no `npx` package. Isolated install is recommended:
 
 ```bash
-uv tool install specplane==0.1.0a8
-# or run without a global install: uvx specplane==0.1.0a8 init
-# or: pip install "specplane==0.1.0a8" (pip install specplane)
+uv tool install specplane==0.1.0a9
+# or run without a global install: uvx specplane==0.1.0a9 init
+# or: pip install "specplane==0.1.0a9" (pip install specplane)
 specplane init
+# optional: specplane init --example tiny-saas   (try a populated graph in 30s)
+#           specplane init --vendor-cli          (vendor tools/specplane/ for offline/CI repos)
 ```
 
-From **your** app repo (not onto SpecPlane itself). `specplane init` copies the kit and creates empty `specs/` folders. It does not copy this repo’s kernel `specs/`. If the repo already has an `AGENTS.md`, init appends a block and leaves the rest of the file in place. Other skills stay.
+From **your** app repo (not onto SpecPlane itself). `specplane init` copies the slim kit (`specplane/`, skills, rules, `AGENTS.md`, `CLAUDE.md`, `specplane.config.json`) without vendoring `tools/specplane/` or `core_prompt/archived/`, and creates empty `specs/` folders. It does not copy this repo’s kernel `specs/`. If the repo already has an `AGENTS.md` or `CLAUDE.md`, `init` appends cleanly and `specplane uninstall` strips its own additions and `.specplane/` while leaving `specs/` in place. Other skills stay.
 
 To pin a commit instead of the published release: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@<sha> specplane init`. The same shape with `@main` also works. Then ask for a capability: what the product should do, before any architecture. Schema **v9.2.1** (backward-compatible with v9.2.0 and v9.1.0). More: [`docs/use-in-your-project.md`](./docs/use-in-your-project.md).
 
@@ -156,7 +158,7 @@ This example already has an open billing change:
 
 Skills already call the kernel. MCP is optional. Ten tools: retrieve, context, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence. Validate, reconcile, promote, accept, and checklist stay CLI-only.
 
-After installing `specplane` (e.g., `uv tool install specplane==0.1.0a8` or `pip install -e .` from this checkout), `specplane mcp` starts the stdio MCP server. Prefer **per-project** configuration with an explicit `--spec-root` pointing to your project’s `specs/` directory so clients do not depend on an ambiguous working directory.
+After installing `specplane` (e.g., `uv tool install specplane==0.1.0a9` or `pip install -e .` from this checkout), `specplane mcp` starts the stdio MCP server. Prefer **per-project** configuration with an explicit `--spec-root` pointing to your project’s `specs/` directory so clients do not depend on an ambiguous working directory.
 
 **Cursor** (per-project `.cursor/mcp.json`):
 
@@ -179,7 +181,7 @@ claude mcp add specplane -- specplane mcp --spec-root /abs/path/to/your-project/
 
 **Claude Desktop** (`claude_desktop_config.json`) — use the same `mcpServers.specplane` entry above with an explicit `--spec-root /abs/path/to/your-project/specs` for the project you are working in.
 
-From a checkout where `specplane` is not on PATH, `python3 tools/specplane/mcp_stdio.py` is the same server. In a product repo after `specplane init`, that script is `tools/specplane/mcp_stdio.py`. It adds its own directory to `sys.path`; PyYAML still has to be importable by that `python3`.
+From a checkout where `specplane` is not on PATH, `python3 tools/specplane/mcp_stdio.py` is the same server. If you vendored the CLI into a product repo (`specplane init --vendor-cli`), that script is `tools/specplane/mcp_stdio.py`. It adds its own directory to `sys.path`; PyYAML still has to be importable by that `python3`.
 
 ## Not this
 
