@@ -1,0 +1,112 @@
+change_id: "field_seam_hardening"
+kind: "evolve"
+criteria:
+  - id: criterion.blast_foundation_invariants_terminal
+    promise: capability.specplane_blast
+    outcome: "blast surfaces foundation_invariants (direct, inherited via extends, and matching waivers) in JSON and format_blast while keeping foundations terminal (not walking used_by)."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_blast_foundation_invariants_terminal
+  - id: criterion.impact_governance_invariants
+    promise: component.cli_blast
+    outcome: "impact project_governance emits concern='invariant' for foundations declaring invariants and keeps foundations without invariants in unclassified_foundations."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_impact_governance_invariants
+  - id: criterion.blast_impact_entity_seams
+    promise: capability.specplane_blast
+    outcome: "blast and impact surface cross-capability entity_seams (entities, uses_entities, disposal.delete_cascade) without polluting affects.capabilities."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_blast_impact_entity_seams
+  - id: criterion.success_must_not_sensors
+    promise: capability.specplane_change_folders
+    outcome: "success.yaml supports must_not: sensors through validate, check_sync, and run, and rejects sensors declaring both must and must_not."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_success_must_not_sensors
+  - id: criterion.runtime_assumptions_rule_37
+    promise: capability.specplane_validate
+    outcome: "validate enforces Rule 37 for container_architecture.runtime_assumptions (schema-version-aware), and blast surfaces them for container and contained components."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_runtime_assumptions_rule_37
+  - id: criterion.boilerplates_and_skills_parity
+    promise: capability.specplane_init
+    outcome: "Updated foundation boilerplates validate cleanly and specplane-implement / specplane-review skills match across .agents, .cursor, and _specplane_kit."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_boilerplates_and_skills_parity
+sensors:
+  - id: sensor_blast_foundation_invariants_terminal
+    promise: capability.specplane_blast
+    criteria:
+      - criterion.blast_foundation_invariants_terminal
+    must_not: "blast traverse foundation used_by edges when surfacing foundation_invariants and waivers"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_field_seam_hardening.TestFieldSeamHardening.test_blast_surfaces_foundation_invariants_and_stays_terminal"
+  - id: sensor_impact_governance_invariants
+    promise: component.cli_blast
+    criteria:
+      - criterion.impact_governance_invariants
+    must: "impact project_governance emits declared invariant concerns for foundations with invariants and leaves empty foundations unclassified"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_field_seam_hardening.TestFieldSeamHardening.test_impact_governance_emits_foundation_invariants_and_keeps_empty_unclassified"
+  - id: sensor_blast_impact_entity_seams
+    promise: capability.specplane_blast
+    criteria:
+      - criterion.blast_impact_entity_seams
+    must: "blast and impact surface cross-capability entity_seams including delete_cascade without polluting affects.capabilities"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_field_seam_hardening.TestFieldSeamHardening.test_blast_and_impact_surface_cross_capability_entity_seams"
+  - id: sensor_success_must_not_sensors
+    promise: capability.specplane_change_folders
+    criteria:
+      - criterion.success_must_not_sensors
+    must: "success.yaml must_not sensors work end-to-end across validate, check_sync, and run, and reject conflicting must+must_not"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_field_seam_hardening.TestFieldSeamHardening.test_success_yaml_must_not_sensors_end_to_end"
+  - id: sensor_runtime_assumptions_rule_37
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.runtime_assumptions_rule_37
+    must: "validate enforces Rule 37 on container_architecture.runtime_assumptions and blast surfaces them on containers and contained components"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_field_seam_hardening.TestFieldSeamHardening.test_container_runtime_assumptions_rule_37_and_blast"
+  - id: sensor_boilerplates_and_skills_parity
+    promise: capability.specplane_init
+    criteria:
+      - criterion.boilerplates_and_skills_parity
+    must: "updated foundation boilerplates validate cleanly and specplane-implement / specplane-review match across .agents, .cursor, and _specplane_kit"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_field_seam_hardening.TestFieldSeamHardening.test_boilerplates_and_skills_parity"

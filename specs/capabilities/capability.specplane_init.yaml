@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "init"]
-  last_updated: "2026-12-07"
+  last_updated: "2026-12-16"
   status: "planned"
-  version: "1.13.9"
+  version: "1.13.10"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "field_seam_hardening"
+    summary: "Include the milestone specplane-review skill and updated specplane-implement/boilerplates/docs in init and consuming AGENTS.md guidance."
+    breaking: false
   - date: "2026-12-07"
     author: "release_0_1_0a9"
     summary: "Skip tools/specplane/ and specplane/core_prompt/archived/ by default on init, add --vendor-cli (keeping --kit-only hidden), add --example tiny-saas, disclose CLAUDE.md writes and local usage logging, add **/.specplane/project_id to .gitignore, and remove appended @AGENTS.md and .specplane/ on uninstall while keeping specs/."
@@ -130,6 +134,7 @@ responsibilities:
   - "Update all 8 skills in .agents/skills and .cursor/skills (byte-identical) to prefer the installed specplane binary with cli.py fallback and run orientation-first context/retrieve lookups on bugs, regressions, and open-change follow-ups; update consuming AGENTS.md, dialect, and public docs for per-project MCP --spec-root setup and all 10 MCP tools; add Official MCP Registry (server.json, PYPI.md mcp-name) and Glama (glama.json) metadata plus wheel-install CI smoke verification."
   - "Copy __init__.py and __main__.py alongside CLI modules in initkit/bundle_kit while resolving bundled kit assets from specplane/_specplane_kit in wheel installs."
   - "Skip tools/specplane/ and specplane/core_prompt/archived/ by default on init, add --vendor-cli (keeping --kit-only hidden), add --example tiny-saas, disclose CLAUDE.md writes and local usage logging, add **/.specplane/project_id to .gitignore, and remove appended @AGENTS.md and .specplane/ on uninstall while keeping specs/."
+  - "Include the milestone specplane-review skill and updated specplane-implement/boilerplates/docs in init and consuming AGENTS.md guidance."
 
 flows:
   - id: init_product_repo

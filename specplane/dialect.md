@@ -28,7 +28,7 @@ Code is realization (C4 level 4), not a fifth C.
 | **impact** | Agent | Project one affected subgraph across system, product, quality, governance, and ownership. |
 | **validate** | Agent | Check YAML shape, links, and changelog. |
 | **check_sync** | Agent | Check that this change names the ids that moved. A pass is declared coverage, not proof the product behaves. |
-| **run** | Agent | Invoke a check already bound on this change. English `must:` is not executed. |
+| **run** | Agent | Invoke a check already bound on this change. English `must:` / `must_not:` is not executed. |
 | **promote** | Agent, after you say ship it | Write that change into the live spec and archive the folder (`promote <slug>`). Until you say ship it, the live file is unchanged. |
 | **accept** | Agent, after you name inferred ids | Drop `inferred` on those ids (`accept --ids`). Not the change packet. |
 
@@ -63,7 +63,7 @@ A typo, a few pixels, a rename, or the same behavior: no change folder, no retri
 ## Too much
 
 - Filling every schema field
-- Journeys / lifecycles until the flow *is* the question
+- Journeys / lifecycles until the flow *is* the question (state transitions, async webhooks/jobs, and delete/cleanup paths are flow questions)
 - AI-native component types until you have an agent to specify
 - Treating `test_strategy` as a command SpecPlane will run
 - A second handbook named Best Practices

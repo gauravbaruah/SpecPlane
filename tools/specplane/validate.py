@@ -70,6 +70,7 @@ CONTAINER_TYPES = {
     "evaluations",
 }
 EXTERNAL_FAILURE_MODES = {"fail_open", "fail_closed", "degraded"}
+RUNTIME_ASSUMPTION_FAIL_MODES = frozenset({"fail_fast", "fail_closed", "degraded", "advisory"})
 RESOURCE_INIT_VALUES = {"lazy", "eager"}
 DIAGRAM_ROLES = {"user_interaction", "info_trust_boundary", "data_persistence"}
 EVALUATOR_MODES = {"offline", "online", "both"}
@@ -835,6 +836,43 @@ def validate_open_changes(
                                     )
                                 )
                             sensor_ids.add(sid)
+                        raw_must = sensor.get("must")
+                        raw_must_not = sensor.get("must_not")
+                        has_must = False
+                        has_must_not = False
+                        if "must" in sensor and raw_must is not None:
+                            if not isinstance(raw_must, str) or not raw_must.strip():
+                                report.findings.append(
+                                    Finding(
+                                        "error",
+                                        "change-schema",
+                                        success_path,
+                                        f"sensor '{sid or idx}' must be a non-empty string",
+                                    )
+                                )
+                            else:
+                                has_must = True
+                        if "must_not" in sensor and raw_must_not is not None:
+                            if not isinstance(raw_must_not, str) or not raw_must_not.strip():
+                                report.findings.append(
+                                    Finding(
+                                        "error",
+                                        "change-schema",
+                                        success_path,
+                                        f"sensor '{sid or idx}' must_not must be a non-empty string",
+                                    )
+                                )
+                            else:
+                                has_must_not = True
+                        if has_must and has_must_not:
+                            report.findings.append(
+                                Finding(
+                                    "error",
+                                    "change-schema",
+                                    success_path,
+                                    f"sensor '{sid or idx}' cannot declare both 'must' and 'must_not'",
+                                )
+                            )
                         promise = str(sensor.get("promise") or "").strip()
                         if promise and promise not in by_id and promise not in added_ids:
                             report.findings.append(
@@ -2474,6 +2512,104 @@ def check_ai_native_v921(
                     )
 
 
+def check_runtime_assumptions_v921(
+    doc: SpecDoc, by_id: dict[str, SpecDoc], report: Report, sev: str
+) -> None:
+    """Rule 37 (v9.2.1): container_architecture.runtime_assumptions[] shape and component refs."""
+    if doc.level != "container":
+        return
+    raw = dig(doc.data, "container_architecture", "runtime_assumptions")
+    if raw is None:
+        return
+    if not isinstance(raw, list):
+        report.findings.append(
+            Finding(
+                sev,
+                "37",
+                doc.path,
+                "container_architecture.runtime_assumptions must be a list",
+            )
+        )
+        return
+    for idx, item in enumerate(raw):
+        label = f"container_architecture.runtime_assumptions[{idx}]"
+        if isinstance(item, str):
+            if not item.strip():
+                report.findings.append(
+                    Finding(sev, "37", doc.path, f"{label} string cannot be empty")
+                )
+            continue
+        if not isinstance(item, dict):
+            report.findings.append(
+                Finding(
+                    sev,
+                    "37",
+                    doc.path,
+                    f"{label} must be a non-empty string or mapping",
+                )
+            )
+            continue
+        assumption = item.get("assumption")
+        if not isinstance(assumption, str) or not assumption.strip():
+            report.findings.append(
+                Finding(
+                    sev,
+                    "37",
+                    doc.path,
+                    f"{label} mapping requires a non-empty 'assumption' string",
+                )
+            )
+        if "name" in item and item["name"] is not None:
+            if not isinstance(item["name"], str) or not item["name"].strip():
+                report.findings.append(
+                    Finding(sev, "37", doc.path, f"{label}.name must be a non-empty string")
+                )
+        if "fail_mode" in item and item["fail_mode"] is not None and item["fail_mode"] != "":
+            fm = item["fail_mode"]
+            if not isinstance(fm, str) or fm.strip() not in RUNTIME_ASSUMPTION_FAIL_MODES:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "37",
+                        doc.path,
+                        f"{label}.fail_mode invalid value {fm!r} (expected one of: {', '.join(sorted(RUNTIME_ASSUMPTION_FAIL_MODES))})",
+                    )
+                )
+        if "affects_components" in item and item["affects_components"] is not None:
+            comps = item["affects_components"]
+            if not isinstance(comps, list):
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "37",
+                        doc.path,
+                        f"{label}.affects_components must be a list",
+                    )
+                )
+            else:
+                for cidx, cid in enumerate(comps):
+                    if not isinstance(cid, str) or not cid.strip():
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "37",
+                                doc.path,
+                                f"{label}.affects_components[{cidx}] must be a non-empty string",
+                            )
+                        )
+                        continue
+                    target = by_id.get(cid.strip())
+                    if target is None or target.level != "component":
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "37",
+                                doc.path,
+                                f"{label}.affects_components[{cidx}] references unknown component '{cid.strip()}'",
+                            )
+                        )
+
+
 def validate(spec_root: Path, *, strict: bool = False) -> Report:
     report = Report()
     schema_version = load_schema_version(spec_root)
@@ -2498,6 +2634,7 @@ def validate(spec_root: Path, *, strict: bool = False) -> Report:
         check_diagram_roles(doc, report, v92_sev)
         check_observability_v921(doc, report, v921_sev)
         check_ai_native_v921(doc, by_id, report, v921_sev)
+        check_runtime_assumptions_v921(doc, by_id, report, v921_sev)
 
     check_foundations_v92(docs, by_id, report, v92_sev)
     check_entities_v92(docs, report, v92_sev)

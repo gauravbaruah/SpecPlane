@@ -39,6 +39,7 @@ Always start from this table. Read **only** the listed sections unless a field y
 | System / container / component | `03`, [`06-system-container-component.md`](06-system-container-component.md), component example in `10` |
 | Agent, tool, workflow, evaluator | `06`, then [`07-ai-native.md`](07-ai-native.md) |
 | Validate, review, changelog, links | [`08-validation-rules.md`](08-validation-rules.md), [`11-guidance-and-checklists.md`](11-guidance-and-checklists.md) |
+| Milestone / pre-prod cross-slice seam review | skill `specplane-review`; then `04`, `05`, `06` |
 | Diagrams and `{{refs.*}}` | [`09-diagrams-and-refs.md`](09-diagrams-and-refs.md) |
 | Schema change to SpecPlane | the [full reference](../specplane_schema_prompt_v9.2.1.md) |
 

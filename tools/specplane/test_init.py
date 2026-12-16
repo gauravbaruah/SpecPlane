@@ -125,6 +125,7 @@ class InitKitTests(unittest.TestCase):
         self.assertIn("get_acceptance_criteria", agents)
         self.assertIn("record_evidence", agents)
         self.assertIn("specplane-qa", agents)
+        self.assertIn("specplane-review", agents)
         self.assertIn("specplane-infer", agents)
         self.assertIn("Brownfield", agents)
         self.assertIn("`accept --ids`", agents)
@@ -392,6 +393,9 @@ class InitJourneyTests(unittest.TestCase):
         cursor = (KIT / ".cursor/skills/specplane-implement/SKILL.md").read_text(encoding="utf-8")
         agents = (KIT / ".agents/skills/specplane-implement/SKILL.md").read_text(encoding="utf-8")
         self.assertEqual(cursor, agents)
+        cursor_rev = (KIT / ".cursor/skills/specplane-review/SKILL.md").read_text(encoding="utf-8")
+        agents_rev = (KIT / ".agents/skills/specplane-review/SKILL.md").read_text(encoding="utf-8")
+        self.assertEqual(cursor_rev, agents_rev)
         self.assertIn("`must:` lines are enough", cursor)
         journey = (KIT / "docs/golden-journey.md").read_text(encoding="utf-8")
         self.assertNotIn("Add tests that match", journey)
@@ -430,7 +434,7 @@ class InitJourneyTests(unittest.TestCase):
             "specplane-infer",
             "specplane-validate",
         }
-        allowed = expected_core | {"specplane-qa"}
+        allowed = expected_core | {"specplane-qa", "specplane-review"}
         found_sets = []
         for parent in (".cursor/skills", ".agents/skills"):
             names = {
@@ -446,6 +450,9 @@ class InitJourneyTests(unittest.TestCase):
         cursor = (KIT / ".cursor/skills/specplane-implement/SKILL.md").read_text(encoding="utf-8")
         agents = (KIT / ".agents/skills/specplane-implement/SKILL.md").read_text(encoding="utf-8")
         self.assertEqual(cursor, agents)
+        cursor_rev = (KIT / ".cursor/skills/specplane-review/SKILL.md").read_text(encoding="utf-8")
+        agents_rev = (KIT / ".agents/skills/specplane-review/SKILL.md").read_text(encoding="utf-8")
+        self.assertEqual(cursor_rev, agents_rev)
         for needle in (
             "two or three interpretations",
             "before any YAML",

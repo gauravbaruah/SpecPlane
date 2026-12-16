@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "blast"]
-  last_updated: "2026-12-07"
+  last_updated: "2026-12-16"
   status: "planned"
-  version: "1.4.2"
+  version: "1.4.3"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "field_seam_hardening"
+    summary: "Surface advisory foundation_invariants (including inherited extends invariants and matching waivers), cross-capability entity_seams (entities/uses_entities and disposal.delete_cascade), and container runtime_assumptions in blast and impact while keeping foundations terminal."
+    breaking: false
   - date: "2026-12-07"
     author: "release_0_1_0a9"
     summary: "Suggest closest matching spec IDs (or plain-English empty-repo guidance when 0 specs exist) when not found in blast and impact."
@@ -54,6 +58,7 @@ responsibilities:
   - "Project the subgraph as system, product, quality, governance, and ownership. Absence of a field stays not represented"
   - "Disambiguate MCP blast vs impact tool descriptions so agents use blast for check_sync ID coverage buckets and impact for multi-dimensional stakeholder projections."
   - "Suggest closest matching spec IDs (or plain-English empty-repo guidance when 0 specs exist) when not found in blast and impact."
+  - "Surface advisory foundation_invariants (including inherited extends invariants and matching waivers), cross-capability entity_seams (entities/uses_entities and disposal.delete_cascade), and container runtime_assumptions in blast and impact while keeping foundations terminal."
 
 flows:
   - "blast a named id"

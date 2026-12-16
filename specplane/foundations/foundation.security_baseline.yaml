@@ -21,6 +21,15 @@ used_by:
   containers: []
   components: []
 
+# Optional (v9.2.0+): Enforceable cross-cutting invariants surfaced by blast/impact
+invariants: []
+  # - id: "inv_tenant_isolation"
+  #   rule: "All multi-tenant reads, writes, and deletion tombstones must filter and scope by authenticated tenant_id"
+  #   enforcement: "ci"
+  # - id: "inv_fail_fast_required_env"
+  #   rule: "Production boot must fail fast if required secrets, origin URLs, or storage buckets are missing"
+  #   enforcement: "runtime"
+
 authentication:
   pattern: ""           # e.g., "JWT in httpOnly cookies; refresh token rotation"
   session_duration: ""  # e.g., "Access token: 15min; Refresh token: 30 days"

@@ -119,6 +119,8 @@ business_value:
 
 # Cross-cutting constraints owned by this capability
 # These inform which components must handle what — without prescribing how
+# For high-risk domains (billing, tenancy/auth, deletion, webhooks/async workers), pair flows
+# with negative invariants (`must_not:` sensors in change `success.yaml` or `invariants` on a shared foundation).
 constraints:
   legal: []       # e.g., "GDPR consent required before account creation"
   security: []    # e.g., "PKCE required for OAuth flows"
