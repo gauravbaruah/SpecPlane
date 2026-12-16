@@ -1,0 +1,16 @@
+change_id: "wave2_promote_fidelity"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_change_folders
+    summary: "Support optional structured patch operations (set_status, set, append) on delta MODIFIED entries with atomic dry-run preview, idempotent consistency verification, rollback on validation failure, and preflight structural-drift warnings."
+  - id: capability.specplane_list_gaps
+    summary: "Surface non-blocking graduation advisories (planned capabilities with unmapped realization paths or promoted changes) and capability hotspot advisories (>30 changelog rows or >8 realizing components) in list_gaps."
+  - id: capability.specplane_change_ledger
+    summary: "Preserve optional deferred, recovery, and has_attempted metadata on change_ledger and build_timeline rows."
+  - id: component.cli_promote
+    summary: "Implement _apply_delta_patch, packet_inconsistencies patch checks, _promote_structural_drift_warnings, and rollback safety in promote_change inside kernel.py."
+  - id: component.cli_list_gaps
+    summary: "Compute planned_with_unmapped_realization and capability_hotspots advisories in list_gaps() and format_list_gaps(), plus surface organic packet metadata in change_ledger() and build_timeline()."
+REMOVED: []
+RENAMED: []

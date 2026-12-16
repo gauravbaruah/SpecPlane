@@ -6,11 +6,15 @@ meta:
   tags: ["kernel", "changes", "in-flight"]
   last_updated: "2026-12-16"
   status: "planned"
-  version: "1.3.6"
+  version: "1.3.7"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "wave2_promote_fidelity"
+    summary: "Support optional structured patch operations (set_status, set, append) on delta MODIFIED entries with atomic dry-run preview, idempotent consistency verification, rollback on validation failure, and preflight structural-drift warnings."
+    breaking: false
   - date: "2026-12-16"
     author: "wave1_adr_timeline"
     summary: "Stamp promoted_at and promoted_commit on proposal.yaml during promote, warn when decision.md status remains open or proposed, and copy decision_ids into generated changelog entries."
@@ -76,6 +80,7 @@ responsibilities:
   - "Support promote --dry-run diff preview with open-change semantic overlap and stale evidence.json detection, explicit replace and retire delta operations, and deferred/no_spec_impact merge governance policies."
   - "Support first-class negative invariants (must_not) alongside must on success.yaml sensors, treating them symmetrically in check_sync, context, criteria, and run without inventing tests."
   - "Stamp promoted_at and promoted_commit on proposal.yaml during promote, warn when decision.md status remains open or proposed, and copy decision_ids into generated changelog entries."
+  - "Support optional structured patch operations (set_status, set, append) on delta MODIFIED entries with atomic dry-run preview, idempotent consistency verification, rollback on validation failure, and preflight structural-drift warnings."
 
 flows:
   - "Open specs/changes/<id>/ for a signal (bug, eval fail, this kernel slice)"

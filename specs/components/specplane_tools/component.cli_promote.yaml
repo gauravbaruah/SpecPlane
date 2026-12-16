@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "promote"]
   last_updated: "2026-12-16"
   status: "draft"
-  version: "1.0.9"
+  version: "1.0.10"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "wave2_promote_fidelity"
+    summary: "Implement _apply_delta_patch, packet_inconsistencies patch checks, _promote_structural_drift_warnings, and rollback safety in promote_change inside kernel.py."
+    breaking: false
   - date: "2026-12-16"
     author: "wave1_adr_timeline"
     summary: "Update _mark_promoted(), _prepend_changelog(), and promote_change() in kernel.py to stamp promoted_at/promoted_commit, propagate decision_ids, and emit non-blocking warnings for open decisions."

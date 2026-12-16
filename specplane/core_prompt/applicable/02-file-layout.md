@@ -49,7 +49,7 @@ specs/
         └── decision.md                       # only if a human must choose
 ```
 
-`validate` skips path parts named `changes`. Live capabilities stay small; in-flight narrative lives on the change object. After the human says ship it, `specplane promote <slug>` applies the delta into live YAML and archives under `specs/changes/_archive/`.
+`validate` skips path parts named `changes`. Live capabilities stay small; in-flight narrative lives on the change object. After the human says ship it, `specplane promote <slug>` applies the delta into live YAML (including optional structured `MODIFIED[].patch:` ops: `set_status`, `set`, `append`) and archives under `specs/changes/_archive/`. Use `specplane list_gaps` after baseline sprints to catch capabilities still marked `planned` with unmapped `realization.paths` or overgrown capability hotspots (>30 changelog rows or >8 realizing components).
 
 ### **Complete Example Structure**
 
