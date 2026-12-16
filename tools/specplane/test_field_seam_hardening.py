@@ -608,14 +608,19 @@ class TestFieldSeamHardening(unittest.TestCase):
             report = validate(specs, strict=True)
             self.assertEqual(report.errors, [], [f.format() for f in report.errors])
 
+            if str(KIT) not in sys.path:
+                sys.path.insert(0, str(KIT))
+            from packaging.bundle_kit import populate_bundle
+
+            bundle_root = populate_bundle(KIT, Path(tmp) / "_specplane_kit")
             for skill in ("specplane-implement", "specplane-review"):
                 agents_md = (KIT / ".agents" / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
                 cursor_md = (KIT / ".cursor" / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
                 bundle_agents = (
-                    KIT / "tools" / "specplane" / "_specplane_kit" / ".agents" / "skills" / skill / "SKILL.md"
+                    bundle_root / ".agents" / "skills" / skill / "SKILL.md"
                 ).read_text(encoding="utf-8")
                 bundle_cursor = (
-                    KIT / "tools" / "specplane" / "_specplane_kit" / ".cursor" / "skills" / skill / "SKILL.md"
+                    bundle_root / ".cursor" / "skills" / skill / "SKILL.md"
                 ).read_text(encoding="utf-8")
                 self.assertEqual(agents_md, cursor_md)
                 self.assertEqual(agents_md, bundle_agents)

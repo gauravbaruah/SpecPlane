@@ -8,11 +8,16 @@ promise_ids:
   - capability.specplane_change_folders
   - capability.specplane_validate
   - capability.specplane_init
+  - component.cli_accept
   - component.cli_blast
+  - component.cli_check_sync
+  - component.cli_list_gaps
+  - component.cli_retrieve
   - component.cli_run
   - component.cli_validate
   - component.cli_init
   - component.cli_promote
+  - foundation.error_handling
 why: >
   Address seam, lifecycle, and deployment-topology gaps surfaced during full-stack
   field runs: surface terminal foundation invariants/waivers and cross-capability

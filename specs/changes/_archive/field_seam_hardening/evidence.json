@@ -5,12 +5,12 @@
     "local_run"
   ],
   "change_id": "field_seam_hardening",
-  "latest_run_id": "20261216T150811Z_726b34e7",
-  "timestamp": "2026-12-16T15:08:11Z",
-  "spec_revision": "sha256:9bbe161464c5801365d6087423a56a566684ac3a0e8b3513cf0d9aded78e499f",
-  "commit_sha": "eebcd5b63cacdc0ad15dca3b9e3f5d4c3d5c3407",
-  "local_run_spec_revision": "sha256:9bbe161464c5801365d6087423a56a566684ac3a0e8b3513cf0d9aded78e499f",
-  "local_run_commit_sha": "eebcd5b63cacdc0ad15dca3b9e3f5d4c3d5c3407",
+  "latest_run_id": "20261216T183421Z_d29c5934",
+  "timestamp": "2026-12-16T18:34:21Z",
+  "spec_revision": "sha256:cf292686a3d9017edf66bc8ef7da2fbd24d74c5fade5d5f33d0dafad8301cd25",
+  "commit_sha": "ceac5fce7341579715bee1dfe217d44d1615e5b1",
+  "local_run_spec_revision": "sha256:cf292686a3d9017edf66bc8ef7da2fbd24d74c5fade5d5f33d0dafad8301cd25",
+  "local_run_commit_sha": "ceac5fce7341579715bee1dfe217d44d1615e5b1",
   "ok": true,
   "lifecycle": {
     "bit": "live",
@@ -50,7 +50,23 @@
         "activation_explicit": false,
         "merged_dark": false
       },
+      "component.cli_accept": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
       "component.cli_blast": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_check_sync": {
         "bit": "live",
         "acceptance": "accepted",
         "acceptance_explicit": false,
@@ -66,7 +82,23 @@
         "activation_explicit": false,
         "merged_dark": false
       },
+      "component.cli_list_gaps": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
       "component.cli_promote": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_retrieve": {
         "bit": "live",
         "acceptance": "accepted",
         "acceptance_explicit": false,
@@ -83,6 +115,14 @@
         "merged_dark": false
       },
       "component.cli_validate": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "foundation.error_handling": {
         "bit": "live",
         "acceptance": "accepted",
         "acceptance_explicit": false,
@@ -109,7 +149,7 @@
         "tools.specplane.test_field_seam_hardening.TestFieldSeamHardening.test_blast_surfaces_foundation_invariants_and_stays_terminal"
       ],
       "skips": 0,
-      "duration_ms": 47,
+      "duration_ms": 48,
       "failure_detail": ""
     },
     {
@@ -126,7 +166,7 @@
         "tools.specplane.test_field_seam_hardening.TestFieldSeamHardening.test_impact_governance_emits_foundation_invariants_and_keeps_empty_unclassified"
       ],
       "skips": 0,
-      "duration_ms": 39,
+      "duration_ms": 40,
       "failure_detail": ""
     },
     {
@@ -194,7 +234,7 @@
         "tools.specplane.test_field_seam_hardening.TestFieldSeamHardening.test_boilerplates_and_skills_parity"
       ],
       "skips": 0,
-      "duration_ms": 46,
+      "duration_ms": 70,
       "failure_detail": ""
     }
   ]
