@@ -30,7 +30,7 @@ Code is realization (C4 level 4), not a fifth C.
 | **validate** | Agent | Check YAML shape, links, and changelog. |
 | **check_sync** | Agent | Check that this change names the ids that moved. A pass is declared coverage, not proof the product behaves. |
 | **run** | Agent | Invoke a check already bound on this change. English `must:` / `must_not:` is not executed. |
-| **promote** | Agent, after you say ship it | Write that change into the live spec and archive the folder (`promote <slug>`). Until you say ship it, the live file is unchanged. |
+| **promote** | Agent, after you say ship it | Write that change into the live spec (including optional `MODIFIED[].patch:` ops for `status`, dot-paths, and list appends) and archive the folder (`promote <slug>`). Until you say ship it, the live file is unchanged. |
 | **timeline** | Agent or human | Read-time chronological timeline joining changes, direct changelogs, and `specs/decisions/` ADRs (`history --timeline` or `timeline`). |
 | **accept** | Agent, after you name inferred ids | Drop `inferred` on those ids (`accept --ids`). Not the change packet. |
 

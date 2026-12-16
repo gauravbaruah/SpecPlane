@@ -1,0 +1,76 @@
+change_id: "wave2_promote_fidelity"
+kind: "evolve"
+criteria:
+  - id: criterion.delta_patch_atomic_and_idempotent
+    promise: capability.specplane_change_folders
+    outcome: "MODIFIED entries with patch (set_status, set, append) apply atomically during promote, preview cleanly in --dry-run, remain idempotent on re-promote, verify in packet_inconsistencies, and rollback cleanly on validation failure."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_delta_patch_atomic_and_idempotent
+  - id: criterion.structural_drift_preflight_warnings
+    promise: capability.specplane_change_folders
+    outcome: "promote and promote --dry-run emit non-blocking warnings when MODIFIED prose claims structural additions while live fields remain empty and no patch is supplied."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_structural_drift_preflight_warnings
+  - id: criterion.list_gaps_graduation_and_hotspots
+    promise: capability.specplane_list_gaps
+    outcome: "list_gaps and format_list_gaps surface planned_with_unmapped_realization and capability_hotspots advisories only when present."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_list_gaps_graduation_and_hotspots
+  - id: criterion.organic_packet_metadata_preserved
+    promise: capability.specplane_change_ledger
+    outcome: "change_ledger and build_timeline preserve deferred, recovery, and has_attempted metadata from change packets."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_organic_packet_metadata_preserved
+sensors:
+  - id: sensor_delta_patch_atomic_and_idempotent
+    promise: capability.specplane_change_folders
+    criteria:
+      - criterion.delta_patch_atomic_and_idempotent
+    must: "MODIFIED[].patch applies set_status, set, and idempotent append with dry-run diff, consistency check, and validation rollback"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave2_promote_fidelity.TestWave2PromoteFidelity.test_patch_apply_dry_run_idempotent_and_rollback"
+  - id: sensor_structural_drift_preflight_warnings
+    promise: capability.specplane_change_folders
+    criteria:
+      - criterion.structural_drift_preflight_warnings
+    must: "promote emits non-blocking structural drift warnings when prose claims external_systems, realization.paths, entities, or active status without patch"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave2_promote_fidelity.TestWave2PromoteFidelity.test_structural_drift_warnings"
+  - id: sensor_list_gaps_graduation_and_hotspots
+    promise: capability.specplane_list_gaps
+    criteria:
+      - criterion.list_gaps_graduation_and_hotspots
+    must: "list_gaps surfaces planned_with_unmapped_realization and capability_hotspots advisories cleanly"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave2_promote_fidelity.TestWave2PromoteFidelity.test_list_gaps_graduation_and_hotspots"
+  - id: sensor_organic_packet_metadata_preserved
+    promise: capability.specplane_change_ledger
+    criteria:
+      - criterion.organic_packet_metadata_preserved
+    must: "change_ledger and build_timeline preserve deferred, recovery, and has_attempted metadata"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave2_promote_fidelity.TestWave2PromoteFidelity.test_organic_packet_metadata_in_ledger_and_timeline"

@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "list_gaps"]
   last_updated: "2026-12-16"
   status: "draft"
-  version: "1.1.8"
+  version: "1.1.9"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "wave2_promote_fidelity"
+    summary: "Compute planned_with_unmapped_realization and capability_hotspots advisories in list_gaps() and format_list_gaps(), plus surface organic packet metadata in change_ledger() and build_timeline()."
+    breaking: false
   - date: "2026-12-16"
     author: "wave1_adr_timeline"
     summary: "Expose --timeline and filter flags on history plus the top-level timeline CLI subcommand in cli.py backed by build_timeline() and format_timeline()."

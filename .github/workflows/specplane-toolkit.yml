@@ -69,6 +69,7 @@ jobs:
       - run: python3 tools/specplane/test_cluster_b2_ai_native.py
       - run: python3 tools/specplane/test_field_seam_hardening.py
       - run: python3 tools/specplane/test_wave1_adr_timeline.py
+      - run: python3 tools/specplane/test_wave2_promote_fidelity.py
       - run: python3 tools/specplane/test_packaging.py
       - run: python3 tools/specplane/test_first_run_smoke.py
       - run: python3 tools/specplane/validate.py --spec-root tools/specplane/testdata/valid/specs

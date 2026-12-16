@@ -162,6 +162,13 @@ specs/
 # Optional durable ADR / Decision Index (Markdown with YAML front matter):
 # specs/decisions/
 # └── decision.<slug>.md    # id, date, status, domain, summary, affected_spec_ids, supersedes, superseded_by
+#
+# In-flight changes (specs/changes/<slug>/delta.yaml) MODIFIED entries also accept optional structured `patch:` ops
+# applied atomically on `specplane promote` (alongside version bump & changelog):
+#   patch:
+#     set_status: active
+#     set: { "meta.owner": "platform" }
+#     append: { "system_context.external_systems": [...], "implementation.realization.paths": [...] }
 ```
 
 ### **Agentic Backend Layout**

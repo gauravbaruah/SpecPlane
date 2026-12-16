@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import difflib
 import hashlib
 import json
@@ -846,62 +847,82 @@ def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
         promoted_commit = str(
             change.data.get("promoted_commit") or evidence_meta.get("commit_sha") or ""
         ).strip()
-        rows.append(
-            {
-                "change_id": change.change_id,
-                "kind": change.kind,
-                "lifecycle": lifecycle,
-                "opened": opened,
-                "opened_inferred": opened_inferred,
-                "opened_source": opened_source,
-                "promoted_at": promoted_at,
-                "closed_at": closed_at,
-                "shipped_at": shipped_at,
-                "promoted_commit": promoted_commit,
-                "promise_ids": sorted(set(change.promise_ids)),
-                "touched_ids": touched,
-                "added_ids": sorted(
-                    {
-                        str(item.get("id") or "").strip()
-                        for item in (change.data.get("ADDED") or [])
-                        if isinstance(item, dict) and looks_like_spec_id(str(item.get("id") or "").strip())
-                    }
-                ),
-                "modified_ids": sorted(
-                    {
-                        str(item.get("id") or "").strip()
-                        for item in (change.data.get("MODIFIED") or [])
-                        if isinstance(item, dict) and looks_like_spec_id(str(item.get("id") or "").strip())
-                    }
-                ),
-                "removed_ids": sorted(
-                    {
-                        str(item.get("id") or "").strip()
-                        for item in (change.data.get("REMOVED") or [])
-                        if isinstance(item, dict) and looks_like_spec_id(str(item.get("id") or "").strip())
-                    }
-                ),
-                "summary": summary,
-                "decision_ref": _change_ref(change, "decision.md"),
-                "decision_status": decision_meta.get("status") or "",
-                "decision_summary": decision_meta.get("summary") or "",
-                "decision_ids": list(decision_meta.get("decision_ids") or []),
-                "decision_change_id": decision_meta.get("change_id") or "",
-                "decision_affected_ids": decision_meta.get("affected_spec_ids") or [],
-                "decision_supersedes": decision_meta.get("supersedes") or [],
-                "decision_superseded_by": decision_meta.get("superseded_by") or "",
-                "decision_warnings": decision_meta.get("warnings") or [],
-                "evidence_ref": _change_ref(change, "success.yaml"),
-                "evidence_manifest_ref": _change_ref(change, "evidence.json"),
-                "evidence_bit": evidence_meta.get("bit") or "",
-                "evidence_acceptance": evidence_meta.get("acceptance") or "",
-                "evidence_activation": evidence_meta.get("activation") or "",
-                "evidence_merged_dark": bool(evidence_meta.get("merged_dark")),
-                "evidence_sources": list(evidence_meta.get("sources") or []),
-                "proposal_ref": _change_ref(change, "proposal.yaml"),
-                "delta_ref": _change_ref(change, "delta.yaml"),
+        row_payload: dict[str, Any] = {
+            "change_id": change.change_id,
+            "kind": change.kind,
+            "lifecycle": lifecycle,
+            "opened": opened,
+            "opened_inferred": opened_inferred,
+            "opened_source": opened_source,
+            "promoted_at": promoted_at,
+            "closed_at": closed_at,
+            "shipped_at": shipped_at,
+            "promoted_commit": promoted_commit,
+            "promise_ids": sorted(set(change.promise_ids)),
+            "touched_ids": touched,
+            "added_ids": sorted(
+                {
+                    str(item.get("id") or "").strip()
+                    for item in (change.data.get("ADDED") or [])
+                    if isinstance(item, dict) and looks_like_spec_id(str(item.get("id") or "").strip())
+                }
+            ),
+            "modified_ids": sorted(
+                {
+                    str(item.get("id") or "").strip()
+                    for item in (change.data.get("MODIFIED") or [])
+                    if isinstance(item, dict) and looks_like_spec_id(str(item.get("id") or "").strip())
+                }
+            ),
+            "removed_ids": sorted(
+                {
+                    str(item.get("id") or "").strip()
+                    for item in (change.data.get("REMOVED") or [])
+                    if isinstance(item, dict) and looks_like_spec_id(str(item.get("id") or "").strip())
+                }
+            ),
+            "summary": summary,
+            "decision_ref": _change_ref(change, "decision.md"),
+            "decision_status": decision_meta.get("status") or "",
+            "decision_summary": decision_meta.get("summary") or "",
+            "decision_ids": list(decision_meta.get("decision_ids") or []),
+            "decision_change_id": decision_meta.get("change_id") or "",
+            "decision_affected_ids": decision_meta.get("affected_spec_ids") or [],
+            "decision_supersedes": decision_meta.get("supersedes") or [],
+            "decision_superseded_by": decision_meta.get("superseded_by") or "",
+            "decision_warnings": decision_meta.get("warnings") or [],
+            "evidence_ref": _change_ref(change, "success.yaml"),
+            "evidence_manifest_ref": _change_ref(change, "evidence.json"),
+            "evidence_bit": evidence_meta.get("bit") or "",
+            "evidence_acceptance": evidence_meta.get("acceptance") or "",
+            "evidence_activation": evidence_meta.get("activation") or "",
+            "evidence_merged_dark": bool(evidence_meta.get("merged_dark")),
+            "evidence_sources": list(evidence_meta.get("sources") or []),
+            "proposal_ref": _change_ref(change, "proposal.yaml"),
+            "delta_ref": _change_ref(change, "delta.yaml"),
+        }
+        raw_deferred = change.data.get("deferred")
+        if isinstance(raw_deferred, dict):
+            def_meta = {
+                k: str(raw_deferred.get(k) or "").strip()
+                for k in ("reason", "owner", "trigger", "due")
+                if str(raw_deferred.get(k) or "").strip()
             }
-        )
+            if def_meta:
+                row_payload["deferred"] = def_meta
+        raw_recovery = change.data.get("recovery")
+        if isinstance(raw_recovery, dict):
+            rec_meta: dict[str, Any] = {}
+            for k in ("label", "source_pull_request", "source_commit"):
+                val = raw_recovery.get(k)
+                if val is not None and str(val).strip():
+                    rec_meta[k] = val if isinstance(val, int) else str(val).strip()
+            if rec_meta:
+                row_payload["recovery"] = rec_meta
+        raw_attempted = change.data.get("attempted")
+        if isinstance(raw_attempted, (list, dict)) and len(raw_attempted) > 0:
+            row_payload["has_attempted"] = True
+        rows.append(row_payload)
     rows.sort(
         key=lambda row: (
             str(row.get("opened") or ""),
@@ -2433,6 +2454,48 @@ def list_gaps(kernel: Kernel, *, repo: Path | None = None) -> dict[str, Any]:
                     "current_commit_sha": str(staleness.get("current_commit_sha") or ""),
                 }
             )
+    promoted_touched: set[str] = set()
+    for ch in kernel.archived:
+        if _change_lifecycle(ch) in {"promoted", "applied"}:
+            promoted_touched.update(_change_touched_ids(ch))
+
+    realizing_by_cap: dict[str, set[str]] = {}
+    for doc in kernel.docs:
+        if doc.level == "capability":
+            realized = doc.data.get("realized_by") if isinstance(doc.data.get("realized_by"), dict) else {}
+            for cid in as_str_list(realized.get("components")):
+                realizing_by_cap.setdefault(doc.spec_id, set()).add(cid)
+        elif doc.level == "component":
+            for cap_id in as_str_list(doc.data.get("implements")):
+                realizing_by_cap.setdefault(cap_id, set()).add(doc.spec_id)
+
+    planned_with_unmapped_realization: list[str] = []
+    capability_hotspots: list[dict[str, Any]] = []
+    for doc in sorted(kernel.docs, key=lambda d: d.spec_id):
+        if doc.level != "capability" or bit_of(doc) != "live":
+            continue
+        meta_status = str(doc.meta.get("status") or "").strip().lower()
+        comp_ids = sorted(realizing_by_cap.get(doc.spec_id) or set())
+        if meta_status == "planned":
+            has_unmapped = any(
+                (comp_doc := kernel.by_id.get(cid)) is not None
+                and not as_str_list(dig(comp_doc.data, "implementation", "realization", "paths"))
+                for cid in comp_ids
+            )
+            if has_unmapped or doc.spec_id in promoted_touched:
+                planned_with_unmapped_realization.append(doc.spec_id)
+        raw_cl = doc.data.get("changelog")
+        cl_rows = len(raw_cl) if isinstance(raw_cl, list) else 0
+        if cl_rows > 30 or len(comp_ids) > 8:
+            capability_hotspots.append(
+                {
+                    "id": doc.spec_id,
+                    "changelog_rows": cl_rows,
+                    "realizing_components": len(comp_ids),
+                    "advisory": "consider decomposing capability",
+                }
+            )
+
     sensor_breakdown = _sensor_breakdown_for_open_changes(kernel)
     payload: dict[str, Any] = {
         "phase1_no_join": phase1_no_join,
@@ -2451,6 +2514,10 @@ def list_gaps(kernel: Kernel, *, repo: Path | None = None) -> dict[str, Any]:
         payload["inactive_live"] = inactive_live
     if stale_evidence:
         payload["stale_evidence"] = stale_evidence
+    if planned_with_unmapped_realization:
+        payload["planned_with_unmapped_realization"] = planned_with_unmapped_realization
+    if capability_hotspots:
+        payload["capability_hotspots"] = capability_hotspots
     return payload
 
 
@@ -2471,12 +2538,24 @@ def format_list_gaps(payload: dict[str, Any]) -> str:
             lines.append("  (none)")
         for item in values:
             lines.append(f"  - {item}")
-    for key in ("pending_acceptance", "inactive_live"):
+    for key in ("pending_acceptance", "inactive_live", "planned_with_unmapped_realization"):
         values = payload.get(key) or []
         if values:
             lines.append(f"{key}:")
             for item in values:
                 lines.append(f"  - {item}")
+    hotspots = payload.get("capability_hotspots") or []
+    if hotspots:
+        lines.append("capability_hotspots:")
+        for row in hotspots:
+            if isinstance(row, dict):
+                lines.append(
+                    f"  - {row.get('id') or ''}: changelog_rows={int(row.get('changelog_rows') or 0)}, "
+                    f"realizing_components={int(row.get('realizing_components') or 0)} "
+                    f"({row.get('advisory') or 'consider decomposing capability'})"
+                )
+            else:
+                lines.append(f"  - {row}")
     stale_rows = payload.get("stale_evidence") or []
     if stale_rows:
         lines.append("stale_evidence:")
@@ -2649,29 +2728,34 @@ def build_timeline(
             for s in d.supersedes:
                 if s not in supersedes:
                     supersedes.append(s)
-        entries.append(
-            {
-                "source": "change",
-                "id": cid,
-                "date": str(row.get("shipped_at") or row.get("opened") or ""),
-                "opened": str(row.get("opened") or ""),
-                "shipped_at": str(row.get("shipped_at") or ""),
-                "kind": str(row.get("kind") or ""),
-                "lifecycle": str(row.get("lifecycle") or ""),
-                "summary": str(row.get("summary") or ""),
-                "touched_ids": list(row.get("touched_ids") or []),
-                "breaking": bool(breaking_by_change.get(cid)),
-                "decision_ids": dec_ids,
-                "decision_status": str(row.get("decision_status") or ""),
-                "decision_summary": str(row.get("decision_summary") or "")
-                or (linked_adrs[0].summary if linked_adrs else ""),
-                "supersedes": supersedes,
-                "superseded_by": str(row.get("decision_superseded_by") or ""),
-                "commit": str(row.get("promoted_commit") or ""),
-                "pr": "",
-                "ref": str(row.get("proposal_ref") or row.get("delta_ref") or ""),
-            }
-        )
+        tl_entry: dict[str, Any] = {
+            "source": "change",
+            "id": cid,
+            "date": str(row.get("shipped_at") or row.get("opened") or ""),
+            "opened": str(row.get("opened") or ""),
+            "shipped_at": str(row.get("shipped_at") or ""),
+            "kind": str(row.get("kind") or ""),
+            "lifecycle": str(row.get("lifecycle") or ""),
+            "summary": str(row.get("summary") or ""),
+            "touched_ids": list(row.get("touched_ids") or []),
+            "breaking": bool(breaking_by_change.get(cid)),
+            "decision_ids": dec_ids,
+            "decision_status": str(row.get("decision_status") or ""),
+            "decision_summary": str(row.get("decision_summary") or "")
+            or (linked_adrs[0].summary if linked_adrs else ""),
+            "supersedes": supersedes,
+            "superseded_by": str(row.get("decision_superseded_by") or ""),
+            "commit": str(row.get("promoted_commit") or ""),
+            "pr": "",
+            "ref": str(row.get("proposal_ref") or row.get("delta_ref") or ""),
+        }
+        if row.get("deferred"):
+            tl_entry["deferred"] = dict(row["deferred"])
+        if row.get("recovery"):
+            tl_entry["recovery"] = dict(row["recovery"])
+        if row.get("has_attempted"):
+            tl_entry["has_attempted"] = True
+        entries.append(tl_entry)
 
     # Source 2: Direct live changelog entries (deduplicated against known change packets)
     if include_direct_changelogs:
@@ -3309,6 +3393,279 @@ def _iter_delta_ops(change: Change) -> list[dict[str, Any]]:
     return ops
 
 
+def _get_dot_path(data: dict[str, Any], dot_path: str) -> tuple[bool, Any]:
+    parts = [part.strip() for part in str(dot_path or "").split(".") if part.strip()]
+    if not parts:
+        return False, None
+    cur: Any = data
+    for part in parts:
+        if not isinstance(cur, dict) or part not in cur:
+            return False, None
+        cur = cur[part]
+    return True, cur
+
+
+def _item_in_list(existing: list[Any], item: Any) -> bool:
+    for row in existing:
+        if row == item:
+            return True
+        if isinstance(item, dict) and isinstance(row, dict):
+            if "id" in item and item.get("id") is not None and row.get("id") == item.get("id"):
+                return True
+            if (
+                "id" not in item
+                and "name" in item
+                and item.get("name") is not None
+                and row.get("name") == item.get("name")
+            ):
+                return True
+    return False
+
+
+def _validate_delta_patch(patch: Any, target_id: str) -> list[str]:
+    if not isinstance(patch, dict):
+        return [f"invalid delta patch on {target_id}: expected mapping"]
+    problems: list[str] = []
+    allowed = {"set_status", "set", "append"}
+    for key in patch:
+        if str(key) not in allowed:
+            problems.append(f"unsupported patch op '{key}' on {target_id}")
+    if "set_status" in patch:
+        val = str(patch.get("set_status") or "").strip()
+        if not val:
+            problems.append(f"patch.set_status must be non-empty on {target_id}")
+    if "set" in patch:
+        raw_set = patch.get("set")
+        if not isinstance(raw_set, dict):
+            problems.append(f"patch.set must be a mapping on {target_id}")
+        else:
+            for k in raw_set:
+                if not str(k).strip():
+                    problems.append(f"patch.set contains empty path on {target_id}")
+    if "append" in patch:
+        raw_append = patch.get("append")
+        if not isinstance(raw_append, dict):
+            problems.append(f"patch.append must be a mapping on {target_id}")
+        else:
+            for k, items in raw_append.items():
+                if not str(k).strip():
+                    problems.append(f"patch.append contains empty path on {target_id}")
+                elif not isinstance(items, list):
+                    problems.append(f"patch.append '{k}' must be a list on {target_id}")
+    return problems
+
+
+def _patch_needs_apply(loaded: dict[str, Any], patch: dict[str, Any]) -> bool:
+    if "set_status" in patch:
+        want = str(patch.get("set_status") or "").strip()
+        cur = str(dig(loaded, "meta", "status") or "").strip()
+        if want and cur != want:
+            return True
+    raw_set = patch.get("set")
+    if isinstance(raw_set, dict):
+        for dot_path, val in raw_set.items():
+            found, cur = _get_dot_path(loaded, str(dot_path))
+            if not found or cur != val:
+                return True
+    raw_append = patch.get("append")
+    if isinstance(raw_append, dict):
+        for dot_path, items in raw_append.items():
+            if not isinstance(items, list):
+                continue
+            found, cur = _get_dot_path(loaded, str(dot_path))
+            if not found or not isinstance(cur, list):
+                if items:
+                    return True
+                continue
+            for item in items:
+                if not _item_in_list(cur, item):
+                    return True
+    return False
+
+
+def _apply_delta_patch(data: dict[str, Any], patch: dict[str, Any], target_id: str) -> list[str]:
+    problems: list[str] = []
+    if "set_status" in patch:
+        want = str(patch.get("set_status") or "").strip()
+        meta = data.get("meta")
+        if meta is None:
+            meta = {}
+            data["meta"] = meta
+        if not isinstance(meta, dict):
+            problems.append(f"patch.set_status failed on {target_id}: meta is not a mapping")
+        else:
+            meta["status"] = want
+    raw_set = patch.get("set")
+    if isinstance(raw_set, dict):
+        for dot_path, val in raw_set.items():
+            parts = [part.strip() for part in str(dot_path).split(".") if part.strip()]
+            cur: Any = data
+            for part in parts[:-1]:
+                if part not in cur or cur[part] is None:
+                    cur[part] = {}
+                if not isinstance(cur[part], dict):
+                    problems.append(
+                        f"patch.set '{dot_path}' failed on {target_id}: '{part}' is not a mapping"
+                    )
+                    cur = None
+                    break
+                cur = cur[part]
+            if cur is not None:
+                cur[parts[-1]] = copy.deepcopy(val)
+    raw_append = patch.get("append")
+    if isinstance(raw_append, dict):
+        for dot_path, items in raw_append.items():
+            if not isinstance(items, list):
+                continue
+            parts = [part.strip() for part in str(dot_path).split(".") if part.strip()]
+            cur = data
+            for part in parts[:-1]:
+                if part not in cur or cur[part] is None:
+                    cur[part] = {}
+                if not isinstance(cur[part], dict):
+                    problems.append(
+                        f"patch.append '{dot_path}' failed on {target_id}: '{part}' is not a mapping"
+                    )
+                    cur = None
+                    break
+                cur = cur[part]
+            if cur is None:
+                continue
+            leaf_key = parts[-1]
+            existing = cur.get(leaf_key)
+            if existing is None:
+                existing = []
+                cur[leaf_key] = existing
+            if not isinstance(existing, list):
+                problems.append(
+                    f"patch.append '{dot_path}' failed on {target_id}: target is not a list"
+                )
+                continue
+            for item in items:
+                copied = copy.deepcopy(item)
+                if not _item_in_list(existing, copied):
+                    existing.append(copied)
+    return problems
+
+
+def _verify_patch_applied(loaded: dict[str, Any], patch: dict[str, Any], target_id: str) -> list[str]:
+    problems: list[str] = []
+    if "set_status" in patch:
+        want = str(patch.get("set_status") or "").strip()
+        cur = str(dig(loaded, "meta", "status") or "").strip()
+        if want and cur != want:
+            problems.append(f"live meta.status '{cur}' != '{want}': {target_id}")
+    raw_set = patch.get("set")
+    if isinstance(raw_set, dict):
+        for dot_path, val in raw_set.items():
+            found, cur = _get_dot_path(loaded, str(dot_path))
+            if not found or cur != val:
+                problems.append(f"live field '{dot_path}' does not match delta patch: {target_id}")
+    raw_append = patch.get("append")
+    if isinstance(raw_append, dict):
+        for dot_path, items in raw_append.items():
+            if not isinstance(items, list):
+                continue
+            found, cur = _get_dot_path(loaded, str(dot_path))
+            if not found or not isinstance(cur, list):
+                if items:
+                    problems.append(f"live list '{dot_path}' missing delta patch items: {target_id}")
+                continue
+            for item in items:
+                if not _item_in_list(cur, item):
+                    problems.append(
+                        f"live list '{dot_path}' missing patched item on {target_id}"
+                    )
+    return problems
+
+
+def _patch_touches(patch: dict[str, Any], dot_path: str) -> bool:
+    if dot_path == "meta.status" and patch.get("set_status"):
+        return True
+    for section in ("set", "append"):
+        mapping = patch.get(section)
+        if not isinstance(mapping, dict):
+            continue
+        for k in mapping:
+            ks = str(k).strip()
+            if ks == dot_path or ks.startswith(dot_path + ".") or dot_path.startswith(ks + "."):
+                return True
+    return False
+
+
+def _promote_structural_drift_warnings(kernel: Kernel, change: Change) -> list[str]:
+    """Warn (non-blocking) when MODIFIED prose claims structural changes left empty without patch:."""
+    warnings: list[str] = []
+    for entry in _iter_delta_ops(change):
+        if entry["op"] != "modify":
+            continue
+        row = entry["row"]
+        spec_id = str(row.get("id") or "").strip()
+        if not spec_id:
+            continue
+        target_id = _rename_target(change, spec_id)
+        doc = kernel.by_id.get(target_id)
+        if doc is None:
+            continue
+        summary = str(row.get("summary") or "").strip()
+        if not summary:
+            continue
+        patch = row.get("patch") if isinstance(row.get("patch"), dict) else {}
+        if (
+            re.search(
+                r"\bexternal_systems\b|\b(?:declare|populate|add|wire)\w*\s+(?:[^.;]*\b)?external\s+systems?\b",
+                summary,
+                re.IGNORECASE,
+            )
+            and not _patch_touches(patch, "system_context.external_systems")
+        ):
+            ext = dig(doc.data, "system_context", "external_systems")
+            if not isinstance(ext, list) or not ext:
+                warnings.append(
+                    f"{target_id}: summary claims external_systems but system_context.external_systems is empty (consider delta patch:)"
+                )
+        if (
+            re.search(
+                r"\brealization\.paths\b|\b(?:declare|populate|add|map)\w*\s+(?:[^.;]*\b)?realization\s+paths?\b",
+                summary,
+                re.IGNORECASE,
+            )
+            and not _patch_touches(patch, "implementation.realization.paths")
+        ):
+            rpaths = as_str_list(dig(doc.data, "implementation", "realization", "paths"))
+            if not rpaths:
+                warnings.append(
+                    f"{target_id}: summary claims realization.paths but implementation.realization.paths is empty (consider delta patch:)"
+                )
+        if (
+            re.search(
+                r"\bentities:|\b(?:declare|populate|add|define)\w*\s+(?:[^.;]*\b)?entities\b",
+                summary,
+                re.IGNORECASE,
+            )
+            and not _patch_touches(patch, "entities")
+        ):
+            ents = doc.data.get("entities")
+            if not isinstance(ents, list) or not ents:
+                warnings.append(
+                    f"{target_id}: summary claims entities but entities is empty (consider delta patch:)"
+                )
+        if (
+            re.search(
+                r"\bstatus\s*:\s*active\b|\bgraduate(?:s|d)?\s+to\s+active\b|\b(?:mark|set)s?\s+(?:status\s+)?(?:as\s+|to\s+)?active\b",
+                summary,
+                re.IGNORECASE,
+            )
+            and not _patch_touches(patch, "meta.status")
+        ):
+            cur_status = str(doc.meta.get("status") or "").strip().lower()
+            if cur_status in {"planned", "draft"}:
+                warnings.append(
+                    f"{target_id}: summary claims active graduation while meta.status is '{cur_status}' (consider delta patch.set_status)"
+                )
+    return warnings
+
+
 def _plan_modified(
     kernel: Kernel,
     change: Change,
@@ -3446,7 +3803,17 @@ def _plan_modified(
         need_changelog = not _changelog_has(loaded, slug, expected)
         resp = loaded.get("responsibilities")
         need_resp = bool(summary) and isinstance(resp, list) and summary not in resp
-        if not need_changelog and not need_resp:
+        has_patch = "patch" in row and row.get("patch") is not None
+        need_patch = False
+        patch: dict[str, Any] = {}
+        if has_patch:
+            patch_problems = _validate_delta_patch(row.get("patch"), target_id)
+            if patch_problems:
+                problems.extend(patch_problems)
+                continue
+            patch = dict(row["patch"])
+            need_patch = _patch_needs_apply(loaded, patch)
+        if not need_changelog and not need_resp and not need_patch:
             continue
         if need_changelog:
             bumped, _ = _ensure_bumped(doc.path, text, target_id)
@@ -3457,6 +3824,20 @@ def _plan_modified(
             )
         if need_resp:
             text = _append_responsibility(text, summary)
+        if need_patch:
+            has_nested_ops = bool(patch.get("set") or patch.get("append"))
+            if not has_nested_ops and "set_status" in patch:
+                text = _set_meta_scalar(text, "status", str(patch["set_status"]).strip())
+            else:
+                parsed_doc = yaml.safe_load(text)
+                if not isinstance(parsed_doc, dict):
+                    problems.append(f"not a mapping after edits: {target_id}")
+                    continue
+                patch_err = _apply_delta_patch(parsed_doc, patch, target_id)
+                if patch_err:
+                    problems.extend(patch_err)
+                    continue
+                text = yaml.safe_dump(parsed_doc, sort_keys=False, allow_unicode=True)
         _set_text(doc.path, text)
 
     pending = [(path, working[path]) for path in order]
@@ -3540,6 +3921,13 @@ def packet_inconsistencies(kernel: Kernel, change: Change, slug: str) -> list[st
         resp = loaded.get("responsibilities")
         if summary and isinstance(resp, list) and summary not in resp:
             problems.append(f"live responsibilities missing summary: {target_id}")
+        patch = row.get("patch")
+        if patch is not None:
+            patch_problems = _validate_delta_patch(patch, target_id)
+            if patch_problems:
+                problems.extend(patch_problems)
+            elif isinstance(patch, dict):
+                problems.extend(_verify_patch_applied(loaded, patch, target_id))
     return problems
 
 
@@ -3800,6 +4188,7 @@ def promote_change(
         promote_warnings.append(
             f"decision.md status is '{decision_meta['status']}' (expected 'decided' before promote)"
         )
+    promote_warnings.extend(_promote_structural_drift_warnings(kernel, change))
     plan_problems, pending = _plan_modified(
         kernel, change, name, stamp, decision_ids=decision_ids
     )
@@ -3847,6 +4236,22 @@ def promote_change(
             "lifecycle": pre_lifecycle,
             "problems": problems,
         }
+    has_patch = any(
+        isinstance(entry["row"].get("patch"), dict) and bool(entry["row"].get("patch"))
+        for entry in _iter_delta_ops(change)
+    )
+    snapshots: list[tuple[Path, str | None]] = (
+        [
+            (path, path.read_text(encoding="utf-8") if path.exists() else None)
+            for path, _ in pending
+        ]
+        if has_patch
+        else []
+    )
+    if has_patch and proposal_text:
+        snapshots.append(
+            (proposal, proposal.read_text(encoding="utf-8") if proposal.exists() else None)
+        )
     for path, text in pending:
         path.write_text(text, encoding="utf-8")
     if proposal_text:
@@ -3855,6 +4260,28 @@ def promote_change(
     archive_root.mkdir(parents=True, exist_ok=True)
     shutil.move(str(change.path), str(dest))
     problems = _validate_problems(kernel.spec_root)
+    if problems and has_patch:
+        if dest.exists() and not change.path.exists():
+            shutil.move(str(dest), str(change.path))
+        for path, orig_text in snapshots:
+            if orig_text is None:
+                if path.exists():
+                    path.unlink()
+            else:
+                path.write_text(orig_text, encoding="utf-8")
+        return {
+            "ok": False,
+            "state": CHANGE_OPEN,
+            "slug": name,
+            "noop": False,
+            "dry_run": False,
+            "diffs": [],
+            "conflicts": [],
+            "warnings": promote_warnings,
+            "stale_evidence": staleness,
+            "lifecycle": pre_lifecycle,
+            "problems": problems,
+        }
     reloaded = load_kernel(kernel.spec_root)
     _, archived_change = resolve_change(reloaded, name)
     post_change = archived_change or change
@@ -3868,6 +4295,7 @@ def promote_change(
             "dry_run": False,
             "diffs": [],
             "conflicts": [],
+            "warnings": promote_warnings,
             "stale_evidence": staleness,
             "lifecycle": post_lifecycle,
             "problems": problems,
