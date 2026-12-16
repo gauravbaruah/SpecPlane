@@ -1,0 +1,175 @@
+{
+  "schema": "specplane-evidence/v1",
+  "source": "local_run",
+  "sources_present": [
+    "local_run"
+  ],
+  "change_id": "wave1_adr_timeline",
+  "latest_run_id": "20261216T171737Z_7e9d49e2",
+  "timestamp": "2026-12-16T17:17:37Z",
+  "spec_revision": "sha256:20190a4576035ec97c6963d10f0e051fbe1f91ea621248803a36b2e905b91640",
+  "commit_sha": "ceac5fce7341579715bee1dfe217d44d1615e5b1",
+  "local_run_spec_revision": "sha256:20190a4576035ec97c6963d10f0e051fbe1f91ea621248803a36b2e905b91640",
+  "local_run_commit_sha": "ceac5fce7341579715bee1dfe217d44d1615e5b1",
+  "ok": true,
+  "lifecycle": {
+    "bit": "live",
+    "acceptance": "accepted",
+    "activation": "on",
+    "merged_dark": false,
+    "specs": {
+      "capability.specplane_blast": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "capability.specplane_change_folders": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "capability.specplane_change_ledger": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "capability.specplane_init": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "capability.specplane_validate": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_blast": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_init": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_list_gaps": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_promote": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_validate": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      }
+    }
+  },
+  "stale": false,
+  "stale_reasons": [],
+  "sensors": [
+    {
+      "sensor_id": "sensor_adr_rule_38_validation",
+      "criterion_id": "criterion.adr_rule_38_validation",
+      "criteria": [
+        "criterion.adr_rule_38_validation"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave1_adr_timeline.TestWave1AdrTimeline.test_adr_validation_rule_38_and_bidirectional_supersession"
+      ],
+      "skips": 0,
+      "duration_ms": 51,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_blast_impact_linked_decisions",
+      "criterion_id": "criterion.blast_impact_linked_decisions",
+      "criteria": [
+        "criterion.blast_impact_linked_decisions"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave1_adr_timeline.TestWave1AdrTimeline.test_blast_and_impact_surface_linked_decisions"
+      ],
+      "skips": 0,
+      "duration_ms": 50,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_git_dates_and_promote_stamping",
+      "criterion_id": "criterion.git_dates_and_promote_stamping",
+      "criteria": [
+        "criterion.git_dates_and_promote_stamping"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave1_adr_timeline.TestWave1AdrTimeline.test_git_aware_opened_date_and_promote_stamps_promoted_at_and_decision_ids"
+      ],
+      "skips": 0,
+      "duration_ms": 127,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_timeline_aggregator_and_filters",
+      "criterion_id": "criterion.timeline_aggregator_and_filters",
+      "criteria": [
+        "criterion.timeline_aggregator_and_filters"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave1_adr_timeline.TestWave1AdrTimeline.test_timeline_aggregates_packets_direct_changelogs_and_adrs_with_filters"
+      ],
+      "skips": 0,
+      "duration_ms": 57,
+      "failure_detail": ""
+    }
+  ]
+}

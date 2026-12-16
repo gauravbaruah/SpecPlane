@@ -20,6 +20,7 @@ if __package__:
         Kernel,
         _collect_entity_seams,
         _collect_foundation_invariants,
+        _collect_related_decisions,
         bit_of,
     )
     from .validate import as_str_list, dig
@@ -29,6 +30,7 @@ else:
         Kernel,
         _collect_entity_seams,
         _collect_foundation_invariants,
+        _collect_related_decisions,
         bit_of,
     )
     from validate import as_str_list, dig  # type: ignore[no-redef]
@@ -753,10 +755,13 @@ def project_governance(kernel: Kernel, affected: list[dict[str, Any]]) -> dict[s
     gaps: list[dict[str, str]] = []
     if not concerns:
         gaps.append({"subject": "", "statement": _GOVERNANCE_GAP})
+    affected_ids = {str(node["id"]) for node in affected}
+    decisions = _collect_related_decisions(kernel, affected_ids)
     return {
         "question": QUESTIONS["governance"],
         "concerns": concerns,
         "unclassified_foundations": unclassified,
+        "decisions": decisions,
         "gaps": gaps,
     }
 

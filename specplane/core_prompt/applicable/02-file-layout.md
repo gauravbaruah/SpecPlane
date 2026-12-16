@@ -38,6 +38,9 @@ specs/
 │   └── <another_container>/
 │       └── ...
 │
+├── decisions/                                # Optional durable ADR index (Markdown + YAML front matter)
+│   └── decision.<slug>.md
+│
 └── changes/                                  # In-flight write path (not 5C)
     └── <change_id>/
         ├── proposal.yaml

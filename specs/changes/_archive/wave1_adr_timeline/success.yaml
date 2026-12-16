@@ -1,0 +1,76 @@
+change_id: "wave1_adr_timeline"
+kind: "evolve"
+criteria:
+  - id: criterion.adr_rule_38_validation
+    promise: capability.specplane_validate
+    outcome: "validate enforces Rule 38 on specs/decisions/decision.<id>.md (front matter, id/filename parity, affected_spec_ids, and bidirectional supersedes/superseded_by) with v9.2.1 severity."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_adr_rule_38_validation
+  - id: criterion.blast_impact_linked_decisions
+    promise: capability.specplane_blast
+    outcome: "blast and impact surface linked ADRs from specs/decisions/ without altering affects buckets or foundation terminality."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_blast_impact_linked_decisions
+  - id: criterion.git_dates_and_promote_stamping
+    promise: capability.specplane_change_folders
+    outcome: "change_ledger resolves git-aware dates before mtime, and promote stamps promoted_at/promoted_commit, copies decision_ids to changelog[], and warns when decision.md is still open."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_git_dates_and_promote_stamping
+  - id: criterion.timeline_aggregator_and_filters
+    promise: capability.specplane_change_ledger
+    outcome: "build_timeline and CLI timeline/history --timeline aggregate packets, direct changelogs, and ADRs with deduplication, shipped_at sorting, filters, and md/json/mermaid output."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_timeline_aggregator_and_filters
+sensors:
+  - id: sensor_adr_rule_38_validation
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.adr_rule_38_validation
+    must: "validate enforces Rule 38 on specs/decisions/ ADRs and bidirectional supersession"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave1_adr_timeline.TestWave1AdrTimeline.test_adr_validation_rule_38_and_bidirectional_supersession"
+  - id: sensor_blast_impact_linked_decisions
+    promise: capability.specplane_blast
+    criteria:
+      - criterion.blast_impact_linked_decisions
+    must: "blast and impact surface linked ADRs without mutating affects or foundation terminality"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave1_adr_timeline.TestWave1AdrTimeline.test_blast_and_impact_surface_linked_decisions"
+  - id: sensor_git_dates_and_promote_stamping
+    promise: capability.specplane_change_folders
+    criteria:
+      - criterion.git_dates_and_promote_stamping
+    must: "change_ledger resolves git-aware opened dates and promote stamps promoted_at, promoted_commit, and decision_ids"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave1_adr_timeline.TestWave1AdrTimeline.test_git_aware_opened_date_and_promote_stamps_promoted_at_and_decision_ids"
+  - id: sensor_timeline_aggregator_and_filters
+    promise: capability.specplane_change_ledger
+    criteria:
+      - criterion.timeline_aggregator_and_filters
+    must: "timeline deduplicates promoted packets vs generated changelogs and supports filters and md/json/mermaid formatting"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave1_adr_timeline.TestWave1AdrTimeline.test_timeline_aggregates_packets_direct_changelogs_and_adrs_with_filters"

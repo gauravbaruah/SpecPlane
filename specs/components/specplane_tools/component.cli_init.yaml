@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "init"]
   last_updated: "2026-12-16"
   status: "draft"
-  version: "1.9.9"
+  version: "1.9.10"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "wave1_adr_timeline"
+    summary: "Include decisions in SPEC_DIR_NAMES inside initkit.py."
+    breaking: false
   - date: "2026-12-16"
     author: "field_seam_hardening"
     summary: "List specplane-review in CONSUMING_AGENTS inside initkit.py and bundle updated kit/skills in _specplane_kit."

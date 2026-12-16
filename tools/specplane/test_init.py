@@ -101,7 +101,7 @@ class InitKitTests(unittest.TestCase):
         self.assertFalse(
             (self.dest / "specs" / "capabilities" / "capability.specplane_retrieve.yaml").exists()
         )
-        for name in ("capabilities", "foundations", "containers", "components", "changes"):
+        for name in ("capabilities", "foundations", "containers", "components", "changes", "decisions"):
             self.assertTrue((self.dest / "specs" / name).is_dir())
         yaml_caps = list((self.dest / "specs" / "capabilities").glob("*.yaml"))
         self.assertEqual(yaml_caps, [])

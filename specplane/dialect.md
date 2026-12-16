@@ -13,6 +13,7 @@ This page is the index: the nouns, the verbs, and how they join. You speak produ
 | **Foundation** | Shared rule (design, errors, security) | Copy a boilerplate from `specplane/foundations/` when you actually need it. Do not staff every foundation on day 1. |
 | **System / container / component** | Where it runs (C4) | After Phase 1, when a slice has a home. Keep `implements` ↔ `realized_by` in the same change. |
 | **Change** | The in-flight promise | A folder `specs/changes/<slug>/` with kind `learn`, `fix`, or `evolve`. The live file stays the current promise until you promote. |
+| **Decision (ADR)** | Optional durable record | Markdown `specs/decisions/decision.<id>.md` with YAML front matter (`status`, `summary`, `affected_spec_ids`, `supersedes` ↔ `superseded_by`). |
 | **Bind** | Claim → a check you already own | `run.unittest` or `run.argv` on that change. SpecPlane is not the test runner. Do not invent a test so SpecPlane has something to run. |
 
 Code is realization (C4 level 4), not a fifth C.
@@ -30,6 +31,7 @@ Code is realization (C4 level 4), not a fifth C.
 | **check_sync** | Agent | Check that this change names the ids that moved. A pass is declared coverage, not proof the product behaves. |
 | **run** | Agent | Invoke a check already bound on this change. English `must:` / `must_not:` is not executed. |
 | **promote** | Agent, after you say ship it | Write that change into the live spec and archive the folder (`promote <slug>`). Until you say ship it, the live file is unchanged. |
+| **timeline** | Agent or human | Read-time chronological timeline joining changes, direct changelogs, and `specs/decisions/` ADRs (`history --timeline` or `timeline`). |
 | **accept** | Agent, after you name inferred ids | Drop `inferred` on those ids (`accept --ids`). Not the change packet. |
 
 A SpecPlane change is complete when its canonical specifications have been updated, its change packet has been archived, and the resulting repository state passes validation. Completion occurs before merge; merge publishes that completed state.

@@ -6,11 +6,15 @@ meta:
   tags: ["kernel", "cli", "init"]
   last_updated: "2026-12-16"
   status: "planned"
-  version: "1.13.10"
+  version: "1.13.11"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "wave1_adr_timeline"
+    summary: "Create empty specs/decisions/ directory during specplane init alongside capabilities, foundations, containers, components, and changes."
+    breaking: false
   - date: "2026-12-16"
     author: "field_seam_hardening"
     summary: "Include the milestone specplane-review skill and updated specplane-implement/boilerplates/docs in init and consuming AGENTS.md guidance."
@@ -135,6 +139,7 @@ responsibilities:
   - "Copy __init__.py and __main__.py alongside CLI modules in initkit/bundle_kit while resolving bundled kit assets from specplane/_specplane_kit in wheel installs."
   - "Skip tools/specplane/ and specplane/core_prompt/archived/ by default on init, add --vendor-cli (keeping --kit-only hidden), add --example tiny-saas, disclose CLAUDE.md writes and local usage logging, add **/.specplane/project_id to .gitignore, and remove appended @AGENTS.md and .specplane/ on uninstall while keeping specs/."
   - "Include the milestone specplane-review skill and updated specplane-implement/boilerplates/docs in init and consuming AGENTS.md guidance."
+  - "Create empty specs/decisions/ directory during specplane init alongside capabilities, foundations, containers, components, and changes."
 
 flows:
   - id: init_product_repo

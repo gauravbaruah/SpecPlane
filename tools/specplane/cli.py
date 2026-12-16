@@ -23,6 +23,7 @@ if __package__:
         blast,
         build_acceptance_criteria,
         build_context,
+        build_timeline,
         change_ledger,
         check_sync,
         default_changed_ids,
@@ -39,6 +40,7 @@ if __package__:
         format_reconcile,
         format_retrieve,
         format_run,
+        format_timeline,
         git_changed_files,
         list_gaps,
         load_kernel,
@@ -67,6 +69,7 @@ else:
         blast,
         build_acceptance_criteria,
         build_context,
+        build_timeline,
         change_ledger,
         check_sync,
         default_changed_ids,
@@ -83,6 +86,7 @@ else:
         format_reconcile,
         format_retrieve,
         format_run,
+        format_timeline,
         git_changed_files,
         list_gaps,
         load_kernel,
@@ -260,14 +264,52 @@ def cmd_list_gaps(args: argparse.Namespace) -> int:
     return 0
 
 
+def _split_csv(raw: str) -> set[str]:
+    return {item.strip().lower() for item in (raw or "").split(",") if item.strip()}
+
+
+def _run_timeline_payload(kernel: object, args: argparse.Namespace) -> dict:
+    return build_timeline(
+        kernel,  # type: ignore[arg-type]
+        spec_id=getattr(args, "spec_id", "") or "",
+        kinds=_split_csv(getattr(args, "kind", "") or ""),
+        lifecycles=_split_csv(getattr(args, "lifecycle", "") or ""),
+        since=getattr(args, "since", "") or "",
+        until=getattr(args, "until", "") or "",
+        decisions_only=bool(getattr(args, "decisions_only", False)),
+        breaking_only=bool(getattr(args, "breaking_only", False)),
+        decision_id=getattr(args, "decision", "") or "",
+    )
+
+
 def cmd_history(args: argparse.Namespace) -> int:
     spec_root = resolve_spec_root(args.spec_root, args.config_dir)
     if not spec_root.is_dir():
         sys.stderr.write(f"spec root does not exist: {spec_root} (pass --spec-root)\n")
         return 1
     kernel = load_kernel(spec_root)
+    if getattr(args, "timeline", False):
+        payload = _run_timeline_payload(kernel, args)
+        fmt = getattr(args, "format", "") or "md"
+        print(format_timeline(payload, fmt=fmt), end="")
+        return 0
     payload = change_ledger(kernel, args.spec_id or None)
-    print(format_history(payload), end="")
+    if getattr(args, "format", "") == "json":
+        print(json.dumps(payload, indent=2) + "\n", end="")
+    else:
+        print(format_history(payload), end="")
+    return 0
+
+
+def cmd_timeline(args: argparse.Namespace) -> int:
+    spec_root = resolve_spec_root(args.spec_root, args.config_dir)
+    if not spec_root.is_dir():
+        sys.stderr.write(f"spec root does not exist: {spec_root} (pass --spec-root)\n")
+        return 1
+    kernel = load_kernel(spec_root)
+    payload = _run_timeline_payload(kernel, args)
+    fmt = getattr(args, "format", "") or "md"
+    print(format_timeline(payload, fmt=fmt), end="")
     return 0
 
 
@@ -670,17 +712,52 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_gaps.set_defaults(func=cmd_list_gaps)
 
+    def _add_timeline_filter_args(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument(
+            "--spec-id",
+            default="",
+            help="Filter rows/entries that touched this spec id",
+        )
+        parser.add_argument("--kind", default="", help="Comma-separated kinds (evolve,fix,learn,direct,decision)")
+        parser.add_argument("--lifecycle", default="", help="Comma-separated lifecycle states")
+        parser.add_argument("--since", default="", help="Include entries on/after YYYY-MM-DD")
+        parser.add_argument("--until", default="", help="Include entries on/before YYYY-MM-DD")
+        parser.add_argument("--decisions-only", action="store_true", help="Only entries with decisions")
+        parser.add_argument("--breaking-only", action="store_true", help="Only breaking changelog entries")
+        parser.add_argument("--decision", default="", help="Filter by decision id (e.g. decision.hosted_pairing)")
+
     p_history = sub.add_parser(
         "history",
         help="Generated change ledger from open and archived packets",
     )
     add_root_args(p_history)
+    _add_timeline_filter_args(p_history)
     p_history.add_argument(
-        "--spec-id",
+        "--timeline",
+        action="store_true",
+        help="Render unified chronological timeline (changes + direct changelogs + specs/decisions)",
+    )
+    p_history.add_argument(
+        "--format",
+        choices=("yaml", "md", "json", "mermaid"),
         default="",
-        help="Filter rows to changes that touched this spec id",
+        help="Output format (default: yaml for ledger, md for --timeline)",
     )
     p_history.set_defaults(func=cmd_history)
+
+    p_timeline = sub.add_parser(
+        "timeline",
+        help="Read-time chronological timeline across changes, direct changelogs, and ADRs",
+    )
+    add_root_args(p_timeline)
+    _add_timeline_filter_args(p_timeline)
+    p_timeline.add_argument(
+        "--format",
+        choices=("md", "json", "mermaid"),
+        default="md",
+        help="Output format (default: md)",
+    )
+    p_timeline.set_defaults(func=cmd_timeline)
 
     p_run = sub.add_parser(
         "run",

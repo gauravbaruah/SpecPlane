@@ -102,12 +102,31 @@ class Change:
 
 
 @dataclass
+class Decision:
+    decision_id: str
+    date: str
+    status: str
+    domain: str
+    summary: str
+    affected_spec_ids: list[str]
+    supersedes: list[str]
+    superseded_by: list[str]
+    change_id: str
+    revisit_when: str
+    path: Path
+    body: str = ""
+    data: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
 class Kernel:
     spec_root: Path
     docs: list[SpecDoc]
     by_id: dict[str, SpecDoc]
     changes: list[Change]
     archived: list[Change] = field(default_factory=list)
+    decisions: list[Decision] = field(default_factory=list)
+    decisions_by_id: dict[str, Decision] = field(default_factory=dict)
 
 
 def _read_change_folder(folder: Path) -> Change:
@@ -158,15 +177,91 @@ def load_archived_changes(spec_root: Path) -> list[Change]:
     return out
 
 
+def _parse_front_matter_text(text: str) -> tuple[dict[str, Any] | None, str, str]:
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None, text, "decision metadata missing front matter"
+    end = -1
+    for idx in range(1, len(lines)):
+        if lines[idx].strip() == "---":
+            end = idx
+            break
+    if end < 0:
+        return None, text, "decision front matter is not closed"
+    raw = "\n".join(lines[1:end]).strip()
+    body = "\n".join(lines[end + 1 :])
+    if not raw:
+        return None, body, "decision front matter is empty"
+    try:
+        loaded = yaml.safe_load(raw)
+    except yaml.YAMLError as exc:
+        return None, body, f"decision front matter parse error: {exc}"
+    if not isinstance(loaded, dict):
+        return None, body, "decision front matter must be a mapping"
+    return loaded, body, ""
+
+
+def _date_str(value: Any) -> str:
+    if value is None:
+        return ""
+    if hasattr(value, "isoformat"):
+        return str(value.isoformat())[:10]
+    text = str(value).strip()
+    if len(text) >= 10 and text[4:5] == "-" and text[7:8] == "-":
+        return text[:10]
+    return text
+
+
+def load_decisions(spec_root: Path) -> list[Decision]:
+    root = spec_root / "decisions"
+    if not root.is_dir():
+        return []
+    out: list[Decision] = []
+    for path in sorted(p for p in root.glob("*.md") if p.name.lower() != "readme.md"):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        fm, body, err = _parse_front_matter_text(text)
+        if err or fm is None:
+            continue
+        did = str(fm.get("id") or path.stem).strip()
+        if not did:
+            continue
+        superseded_by = _as_clean_list(fm.get("superseded_by"))
+        out.append(
+            Decision(
+                decision_id=did,
+                date=_date_str(fm.get("date")),
+                status=str(fm.get("status") or "").strip().lower() or "proposed",
+                domain=str(fm.get("domain") or "").strip(),
+                summary=str(fm.get("summary") or "").strip(),
+                affected_spec_ids=_as_clean_list(fm.get("affected_spec_ids")),
+                supersedes=_as_clean_list(fm.get("supersedes")),
+                superseded_by=superseded_by,
+                change_id=str(fm.get("change_id") or "").strip(),
+                revisit_when=str(fm.get("revisit_when") or "").strip(),
+                path=path,
+                body=body.strip(),
+                data=fm,
+            )
+        )
+    return out
+
+
 def load_kernel(spec_root: Path) -> Kernel:
     spec_root = spec_root.resolve()
     docs, _findings = load_specs(spec_root)
+    decisions = load_decisions(spec_root)
+    decisions_by_id = {d.decision_id: d for d in decisions}
     return Kernel(
         spec_root=spec_root,
         docs=docs,
         by_id=index_by_id(docs),
         changes=load_changes(spec_root),
         archived=load_archived_changes(spec_root),
+        decisions=decisions,
+        decisions_by_id=decisions_by_id,
     )
 
 
@@ -348,6 +443,8 @@ def _read_evidence_summary(change: Change) -> dict[str, Any]:
     return {
         "exists": True,
         "latest_run_id": str(loaded.get("latest_run_id") or "").strip(),
+        "promoted_at": _date_str(loaded.get("promoted_at")),
+        "commit_sha": str(loaded.get("commit_sha") or "").strip(),
         "bit": str(lifecycle.get("bit") or "").strip(),
         "acceptance": str(lifecycle.get("acceptance") or "").strip(),
         "activation": str(lifecycle.get("activation") or "").strip(),
@@ -557,14 +654,83 @@ def _change_lifecycle(change: Change) -> str:
     return "unknown"
 
 
-def _change_opened_info(change: Change) -> tuple[str, bool]:
-    value = str(change.data.get("opened") or "").strip()
-    if value:
-        return value, False
+def _git_file_added_date(path: Path) -> str:
+    target = path if path.is_file() else path.parent
+    if not target.exists():
+        return ""
+    cwd = target.parent if target.is_file() else target
     try:
-        return date.fromtimestamp(change.path.stat().st_mtime).isoformat(), True
+        proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(cwd),
+                "log",
+                "--diff-filter=A",
+                "--follow",
+                "--format=%cs",
+                "-n",
+                "1",
+                "--",
+                path.name if path.is_file() else ".",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if proc.returncode != 0:
+        return ""
+    out = proc.stdout.strip().splitlines()
+    if not out:
+        return ""
+    candidate = out[-1].strip()
+    if len(candidate) == 10 and candidate[4:5] == "-" and candidate[7:8] == "-":
+        return candidate
+    return ""
+
+
+def _changelog_dates_by_author(kernel: Kernel) -> dict[str, str]:
+    dates: dict[str, str] = {}
+    for doc in kernel.docs:
+        entries = doc.data.get("changelog")
+        if not isinstance(entries, list):
+            continue
+        for row in entries:
+            if not isinstance(row, dict):
+                continue
+            author = str(row.get("author") or "").strip()
+            d_str = _date_str(row.get("date"))
+            if not author or not d_str:
+                continue
+            prev = dates.get(author)
+            if not prev or d_str > prev:
+                dates[author] = d_str
+    return dates
+
+
+def _change_opened_info(
+    change: Change,
+    *,
+    changelog_dates: dict[str, str] | None = None,
+) -> tuple[str, bool, str]:
+    value = _date_str(change.data.get("opened"))
+    if value:
+        return value, False, "explicit"
+    if changelog_dates:
+        cl_date = changelog_dates.get(change.change_id) or changelog_dates.get(change.path.name)
+        if cl_date:
+            return cl_date, True, "changelog_inferred"
+    proposal = change.path / "proposal.yaml"
+    git_date = _git_file_added_date(proposal if proposal.is_file() else change.path)
+    if git_date:
+        return git_date, True, "git_inferred"
+    try:
+        return date.fromtimestamp(change.path.stat().st_mtime).isoformat(), True, "mtime_inferred"
     except OSError:
-        return "", False
+        return "", False, "unknown"
 
 
 def _change_opened(change: Change) -> str:
@@ -584,6 +750,20 @@ def _change_ref(change: Change, name: str) -> str:
     return _relative_spec_path(spec_root, target)
 
 
+def _first_md_summary(body: str) -> str:
+    for line in body.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("#"):
+            text = stripped.lstrip("#").strip()
+            if text:
+                return text[:200]
+            continue
+        return stripped[:200]
+    return ""
+
+
 def _read_decision_meta(change: Change) -> dict[str, Any]:
     path = change.path / "decision.md"
     if not path.is_file():
@@ -591,76 +771,45 @@ def _read_decision_meta(change: Change) -> dict[str, Any]:
             "exists": False,
             "status": "",
             "change_id": "",
+            "summary": "",
+            "decision_ids": [],
             "affected_spec_ids": [],
             "supersedes": [],
             "superseded_by": "",
             "warnings": [],
         }
     text = path.read_text(encoding="utf-8")
-    lines = text.splitlines()
-    if not lines or lines[0].strip() != "---":
+    loaded, body, err = _parse_front_matter_text(text)
+    if err or loaded is None:
         return {
             "exists": True,
             "status": "unknown",
             "change_id": "",
+            "summary": _first_md_summary(body),
+            "decision_ids": [],
             "affected_spec_ids": [],
             "supersedes": [],
             "superseded_by": "",
-            "warnings": ["decision metadata missing front matter"],
-        }
-    end = -1
-    for idx in range(1, len(lines)):
-        if lines[idx].strip() == "---":
-            end = idx
-            break
-    if end < 0:
-        return {
-            "exists": True,
-            "status": "unknown",
-            "change_id": "",
-            "affected_spec_ids": [],
-            "supersedes": [],
-            "superseded_by": "",
-            "warnings": ["decision front matter is not closed"],
-        }
-    raw = "\n".join(lines[1:end]).strip()
-    if not raw:
-        return {
-            "exists": True,
-            "status": "unknown",
-            "change_id": "",
-            "affected_spec_ids": [],
-            "supersedes": [],
-            "superseded_by": "",
-            "warnings": ["decision front matter is empty"],
-        }
-    try:
-        loaded = yaml.safe_load(raw)
-    except yaml.YAMLError as exc:
-        return {
-            "exists": True,
-            "status": "unknown",
-            "change_id": "",
-            "affected_spec_ids": [],
-            "supersedes": [],
-            "superseded_by": "",
-            "warnings": [f"decision front matter parse error: {exc}"],
-        }
-    if not isinstance(loaded, dict):
-        return {
-            "exists": True,
-            "status": "unknown",
-            "change_id": "",
-            "affected_spec_ids": [],
-            "supersedes": [],
-            "superseded_by": "",
-            "warnings": ["decision front matter must be a mapping"],
+            "warnings": [err or "decision front matter invalid"],
         }
     status = str(loaded.get("status") or "").strip().lower() or "unknown"
+    summary = str(loaded.get("summary") or "").strip() or _first_md_summary(body)
+    decision_ids: list[str] = []
+    seen_ids: set[str] = set()
+    for raw_id in (
+        *_as_clean_list(loaded.get("decision_ids")),
+        *_as_clean_list(loaded.get("decisions")),
+        *([str(loaded.get("id")).strip()] if isinstance(loaded.get("id"), str) and str(loaded.get("id")).strip() else []),
+    ):
+        if raw_id not in seen_ids:
+            seen_ids.add(raw_id)
+            decision_ids.append(raw_id)
     return {
         "exists": True,
         "status": status,
         "change_id": str(loaded.get("change_id") or "").strip(),
+        "summary": summary,
+        "decision_ids": decision_ids,
         "affected_spec_ids": _as_clean_list(loaded.get("affected_spec_ids")),
         "supersedes": _as_clean_list(loaded.get("supersedes")),
         "superseded_by": str(loaded.get("superseded_by") or "").strip(),
@@ -670,6 +819,7 @@ def _read_decision_meta(change: Change) -> dict[str, Any]:
 
 def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
     wanted = (spec_id or "").strip()
+    changelog_dates = _changelog_dates_by_author(kernel)
     rows: list[dict[str, Any]] = []
     for change in [*kernel.changes, *kernel.archived]:
         touched = _change_touched_ids(change)
@@ -678,15 +828,36 @@ def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
         summary = " ".join(str(change.data.get("why") or "").split())
         decision_meta = _read_decision_meta(change)
         evidence_meta = _read_evidence_summary(change)
-        opened, opened_inferred = _change_opened_info(change)
+        opened, opened_inferred, opened_source = _change_opened_info(
+            change, changelog_dates=changelog_dates
+        )
+        lifecycle = _change_lifecycle(change)
+        promoted_at = _date_str(change.data.get("promoted_at")) or str(
+            evidence_meta.get("promoted_at") or ""
+        ).strip()
+        if not promoted_at and lifecycle in {"promoted", "applied"}:
+            promoted_at = str(
+                changelog_dates.get(change.change_id)
+                or changelog_dates.get(change.path.name)
+                or ""
+            ).strip()
+        closed_at = _date_str(change.data.get("closed_at"))
+        shipped_at = promoted_at or closed_at
+        promoted_commit = str(
+            change.data.get("promoted_commit") or evidence_meta.get("commit_sha") or ""
+        ).strip()
         rows.append(
             {
                 "change_id": change.change_id,
                 "kind": change.kind,
-                "lifecycle": _change_lifecycle(change),
+                "lifecycle": lifecycle,
                 "opened": opened,
                 "opened_inferred": opened_inferred,
-                "opened_source": "mtime_inferred" if opened_inferred else "explicit",
+                "opened_source": opened_source,
+                "promoted_at": promoted_at,
+                "closed_at": closed_at,
+                "shipped_at": shipped_at,
+                "promoted_commit": promoted_commit,
                 "promise_ids": sorted(set(change.promise_ids)),
                 "touched_ids": touched,
                 "added_ids": sorted(
@@ -713,6 +884,8 @@ def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
                 "summary": summary,
                 "decision_ref": _change_ref(change, "decision.md"),
                 "decision_status": decision_meta.get("status") or "",
+                "decision_summary": decision_meta.get("summary") or "",
+                "decision_ids": list(decision_meta.get("decision_ids") or []),
                 "decision_change_id": decision_meta.get("change_id") or "",
                 "decision_affected_ids": decision_meta.get("affected_spec_ids") or [],
                 "decision_supersedes": decision_meta.get("supersedes") or [],
@@ -955,6 +1128,34 @@ def _collect_runtime_assumptions(
     return results
 
 
+def _collect_related_decisions(
+    kernel: Kernel,
+    spec_ids: set[str],
+) -> list[dict[str, Any]]:
+    """Collect specs/decisions/ ADRs whose affected_spec_ids intersect spec_ids."""
+    if not kernel.decisions or not spec_ids:
+        return []
+    out: list[dict[str, Any]] = []
+    for d in kernel.decisions:
+        if not (set(d.affected_spec_ids) & spec_ids):
+            continue
+        out.append(
+            {
+                "id": d.decision_id,
+                "date": d.date,
+                "status": d.status,
+                "domain": d.domain,
+                "summary": d.summary,
+                "affected_spec_ids": list(d.affected_spec_ids),
+                "supersedes": list(d.supersedes),
+                "superseded_by": list(d.superseded_by),
+                "change_id": d.change_id,
+                "ref": _relative_spec_path(kernel.spec_root, d.path),
+            }
+        )
+    return out
+
+
 def blast(kernel: Kernel, spec_id: str) -> dict[str, Any] | None:
     start = kernel.by_id.get(spec_id)
     if not start:
@@ -1054,6 +1255,7 @@ def blast(kernel: Kernel, spec_id: str) -> dict[str, Any] | None:
         "runtime_assumptions": _collect_runtime_assumptions(
             kernel, spec_id, shown_components
         ),
+        "decisions": _collect_related_decisions(kernel, named),
         "open_changes": sorted(set(open_hits)),
         "empty": empty,
         "decision_required": False,
@@ -2316,11 +2518,21 @@ def format_history(payload: dict[str, Any]) -> str:
         if row.get("kind"):
             lines.append(f"    kind: {row.get('kind')}")
         if row.get("opened"):
+            src = str(row.get("opened_source") or "explicit")
             if row.get("opened_inferred"):
-                lines.append(f"    opened: {row.get('opened')} (inferred from mtime)")
-                lines.append("    opened_source: mtime_inferred")
+                label = "inferred from mtime" if src == "mtime_inferred" else src
+                lines.append(f"    opened: {row.get('opened')} ({label})")
+                lines.append(f"    opened_source: {src}")
             else:
                 lines.append(f"    opened: {row.get('opened')}")
+        if row.get("promoted_at"):
+            lines.append(f"    promoted_at: {row.get('promoted_at')}")
+        if row.get("closed_at"):
+            lines.append(f"    closed_at: {row.get('closed_at')}")
+        if row.get("shipped_at"):
+            lines.append(f"    shipped_at: {row.get('shipped_at')}")
+        if row.get("promoted_commit"):
+            lines.append(f"    promoted_commit: {row.get('promoted_commit')}")
         summary = str(row.get("summary") or "").strip()
         if summary:
             lines.append(f"    summary: {summary}")
@@ -2347,6 +2559,14 @@ def format_history(payload: dict[str, Any]) -> str:
         decision_status = str(row.get("decision_status") or "").strip()
         if decision_status:
             lines.append(f"    decision_status: {decision_status}")
+        decision_summary = str(row.get("decision_summary") or "").strip()
+        if decision_summary:
+            lines.append(f"    decision_summary: {decision_summary}")
+        decision_ids = row.get("decision_ids") or []
+        if decision_ids:
+            lines.append("    decision_ids:")
+            for item in decision_ids:
+                lines.append(f"      - {item}")
         decision_change_id = str(row.get("decision_change_id") or "").strip()
         if decision_change_id:
             lines.append(f"    decision_change_id: {decision_change_id}")
@@ -2367,6 +2587,288 @@ def format_history(payload: dict[str, Any]) -> str:
             lines.append("    decision_warnings:")
             for item in decision_warnings:
                 lines.append(f"      - {item}")
+    return "\n".join(lines) + "\n"
+
+
+def build_timeline(
+    kernel: Kernel,
+    *,
+    spec_id: str = "",
+    kinds: set[str] | None = None,
+    lifecycles: set[str] | None = None,
+    since: str = "",
+    until: str = "",
+    decisions_only: bool = False,
+    breaking_only: bool = False,
+    decision_id: str = "",
+    include_direct_changelogs: bool = True,
+) -> dict[str, Any]:
+    """Read-time timeline joining change packets, direct live changelogs, and specs/decisions/ ADRs."""
+    wanted_spec = (spec_id or "").strip()
+    wanted_dec = (decision_id or "").strip()
+    since_s = _date_str(since)
+    until_s = _date_str(until)
+    norm_kinds = {k.strip().lower() for k in (kinds or set()) if k.strip()}
+    norm_lifecycles = {lc.strip().lower() for lc in (lifecycles or set()) if lc.strip()}
+
+    entries: list[dict[str, Any]] = []
+    known_change_ids: set[str] = set()
+    for change in [*kernel.changes, *kernel.archived]:
+        known_change_ids.add(change.change_id)
+        known_change_ids.add(change.path.name)
+
+    adrs_by_change: dict[str, list[Decision]] = {}
+    for d in kernel.decisions:
+        if d.change_id:
+            adrs_by_change.setdefault(d.change_id, []).append(d)
+
+    breaking_by_change: dict[str, bool] = {}
+    for doc in kernel.docs:
+        cl = doc.data.get("changelog")
+        if isinstance(cl, list):
+            for item in cl:
+                if isinstance(item, dict) and item.get("breaking") is True:
+                    author = str(item.get("author") or "").strip()
+                    if author:
+                        breaking_by_change[author] = True
+
+    # Source 1: Change packets
+    ledger = change_ledger(kernel, wanted_spec or None)
+    covered_adrs: set[str] = set()
+    for row in ledger.get("rows") or []:
+        cid = str(row.get("change_id") or "")
+        linked_adrs = adrs_by_change.get(cid, [])
+        for d in linked_adrs:
+            covered_adrs.add(d.decision_id)
+        dec_ids = list(row.get("decision_ids") or [])
+        for d in linked_adrs:
+            if d.decision_id not in dec_ids:
+                dec_ids.append(d.decision_id)
+        supersedes = list(row.get("decision_supersedes") or [])
+        for d in linked_adrs:
+            for s in d.supersedes:
+                if s not in supersedes:
+                    supersedes.append(s)
+        entries.append(
+            {
+                "source": "change",
+                "id": cid,
+                "date": str(row.get("shipped_at") or row.get("opened") or ""),
+                "opened": str(row.get("opened") or ""),
+                "shipped_at": str(row.get("shipped_at") or ""),
+                "kind": str(row.get("kind") or ""),
+                "lifecycle": str(row.get("lifecycle") or ""),
+                "summary": str(row.get("summary") or ""),
+                "touched_ids": list(row.get("touched_ids") or []),
+                "breaking": bool(breaking_by_change.get(cid)),
+                "decision_ids": dec_ids,
+                "decision_status": str(row.get("decision_status") or ""),
+                "decision_summary": str(row.get("decision_summary") or "")
+                or (linked_adrs[0].summary if linked_adrs else ""),
+                "supersedes": supersedes,
+                "superseded_by": str(row.get("decision_superseded_by") or ""),
+                "commit": str(row.get("promoted_commit") or ""),
+                "pr": "",
+                "ref": str(row.get("proposal_ref") or row.get("delta_ref") or ""),
+            }
+        )
+
+    # Source 2: Direct live changelog entries (deduplicated against known change packets)
+    if include_direct_changelogs:
+        grouped: dict[tuple[str, str, str], dict[str, Any]] = {}
+        for doc in sorted(kernel.docs, key=lambda d: d.spec_id):
+            if wanted_spec and doc.spec_id != wanted_spec:
+                continue
+            cl = doc.data.get("changelog")
+            if not isinstance(cl, list):
+                continue
+            for item in cl:
+                if not isinstance(item, dict):
+                    continue
+                author = str(item.get("author") or "").strip()
+                if author in known_change_ids:
+                    continue
+                d_str = _date_str(item.get("date"))
+                summ = " ".join(str(item.get("summary") or "").split())
+                key = (d_str, author, summ)
+                bucket = grouped.get(key)
+                if bucket is None:
+                    bucket = {
+                        "source": "changelog",
+                        "id": f"changelog:{d_str or 'undated'}:{author or doc.spec_id}",
+                        "date": d_str,
+                        "opened": d_str,
+                        "shipped_at": d_str,
+                        "kind": "direct",
+                        "lifecycle": "live",
+                        "summary": summ,
+                        "touched_ids": [],
+                        "breaking": False,
+                        "decision_ids": [],
+                        "decision_status": "",
+                        "decision_summary": "",
+                        "supersedes": [],
+                        "superseded_by": "",
+                        "commit": str(item.get("commit") or "").strip(),
+                        "pr": str(item.get("pr") or "").strip(),
+                        "author": author,
+                        "ref": _relative_spec_path(kernel.spec_root, doc.path),
+                    }
+                    grouped[key] = bucket
+                if doc.spec_id not in bucket["touched_ids"]:
+                    bucket["touched_ids"].append(doc.spec_id)
+                if item.get("breaking") is True:
+                    bucket["breaking"] = True
+                for did in _as_clean_list(item.get("decision_ids")):
+                    if did not in bucket["decision_ids"]:
+                        bucket["decision_ids"].append(did)
+        for entry in grouped.values():
+            entry["touched_ids"].sort()
+            entries.append(entry)
+
+    # Source 3: Standalone ADR records (not already folded into a change packet)
+    for d in kernel.decisions:
+        if d.decision_id in covered_adrs and not (decisions_only or wanted_dec):
+            continue
+        if wanted_spec and wanted_spec not in d.affected_spec_ids:
+            continue
+        entries.append(
+            {
+                "source": "decision",
+                "id": d.decision_id,
+                "date": d.date,
+                "opened": d.date,
+                "shipped_at": d.date,
+                "kind": "decision",
+                "lifecycle": d.status,
+                "domain": d.domain,
+                "summary": d.summary,
+                "touched_ids": list(d.affected_spec_ids),
+                "breaking": False,
+                "decision_ids": [d.decision_id],
+                "decision_status": d.status,
+                "decision_summary": d.summary,
+                "supersedes": list(d.supersedes),
+                "superseded_by": ", ".join(d.superseded_by),
+                "commit": "",
+                "pr": "",
+                "ref": _relative_spec_path(kernel.spec_root, d.path),
+            }
+        )
+
+    filtered: list[dict[str, Any]] = []
+    for entry in entries:
+        e_kind = str(entry.get("kind") or "").lower()
+        e_lc = str(entry.get("lifecycle") or "").lower()
+        e_date = str(entry.get("date") or "")
+        if norm_kinds and e_kind not in norm_kinds:
+            continue
+        if norm_lifecycles and e_lc not in norm_lifecycles:
+            continue
+        if since_s and (not e_date or e_date < since_s):
+            continue
+        if until_s and (not e_date or e_date > until_s):
+            continue
+        if breaking_only and not entry.get("breaking"):
+            continue
+        if decisions_only and not (
+            entry.get("decision_ids")
+            or entry.get("decision_status")
+            or entry.get("decision_summary")
+        ):
+            continue
+        if wanted_dec:
+            hay = set(entry.get("decision_ids") or []) | {str(entry.get("id") or "")}
+            if wanted_dec not in hay:
+                continue
+        filtered.append(entry)
+
+    filtered.sort(
+        key=lambda row: (str(row.get("date") or ""), str(row.get("id") or "")),
+        reverse=True,
+    )
+    return {
+        "spec_id": wanted_spec,
+        "decision_id": wanted_dec,
+        "count": len(filtered),
+        "entries": filtered,
+    }
+
+
+def _tl_node_id(raw: str, index: int) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_]", "_", raw)
+    return f"tl_{index}_{cleaned[:32]}"
+
+
+def format_timeline(payload: dict[str, Any], *, fmt: str = "md") -> str:
+    mode = (fmt or "md").strip().lower()
+    if mode == "json":
+        return json.dumps(payload, indent=2) + "\n"
+    entries = payload.get("entries") or []
+    if mode == "mermaid":
+        lines = ["flowchart TD"]
+        if not entries:
+            lines.append('  empty["No timeline entries"]')
+            return "\n".join(lines) + "\n"
+        prev_nid = ""
+        for idx, entry in enumerate(entries):
+            nid = _tl_node_id(str(entry.get("id") or "entry"), idx)
+            d_label = entry.get("date") or "undated"
+            tag = f"{entry.get('lifecycle') or entry.get('source')}"
+            summary = str(entry.get("summary") or entry.get("id") or "").replace('"', "'")[:72]
+            lines.append(f'  {nid}["{d_label} | {entry.get("id")} ({tag})\\n{summary}"]')
+            if prev_nid:
+                lines.append(f"  {prev_nid} --> {nid}")
+            prev_nid = nid
+        return "\n".join(lines) + "\n"
+
+    lines = ["# SpecPlane Timeline"]
+    if payload.get("spec_id"):
+        lines.append(f"Filtered spec: `{payload['spec_id']}`")
+    if payload.get("decision_id"):
+        lines.append(f"Filtered decision: `{payload['decision_id']}`")
+    if not entries:
+        lines.append("\n_(no matching entries)_")
+        return "\n".join(lines) + "\n"
+
+    current_date = None
+    for entry in entries:
+        d_str = str(entry.get("date") or "") or "Undated"
+        if d_str != current_date:
+            current_date = d_str
+            lines.append(f"\n### {current_date}")
+        badge_parts = [str(entry.get("source") or "change")]
+        if entry.get("kind"):
+            badge_parts.append(str(entry["kind"]))
+        if entry.get("lifecycle"):
+            badge_parts.append(str(entry["lifecycle"]))
+        if entry.get("breaking"):
+            badge_parts.append("BREAKING")
+        badge = " | ".join(badge_parts)
+        lines.append(f"- **{entry.get('id')}** `[{badge}]` — {entry.get('summary') or '(no summary)'}")
+        touched = entry.get("touched_ids") or []
+        if touched:
+            lines.append(f"  - touches: {', '.join(f'`{t}`' for t in touched)}")
+        dec_ids = entry.get("decision_ids") or []
+        dec_sum = str(entry.get("decision_summary") or "").strip()
+        if dec_ids or dec_sum:
+            dec_part = ", ".join(f"`{d}`" for d in dec_ids) if dec_ids else "decision"
+            suffix = f": {dec_sum}" if dec_sum and dec_sum != entry.get("summary") else ""
+            lines.append(f"  - decisions ({dec_part}){suffix}")
+        if entry.get("supersedes"):
+            lines.append(f"  - supersedes: {', '.join(f'`{s}`' for s in entry['supersedes'])}")
+        if entry.get("superseded_by"):
+            lines.append(f"  - superseded_by: `{entry['superseded_by']}`")
+        if entry.get("commit") or entry.get("pr"):
+            prov = " ".join(
+                p
+                for p in (
+                    f"pr={entry['pr']}" if entry.get("pr") else "",
+                    f"commit={entry['commit'][:10]}" if entry.get("commit") else "",
+                )
+                if p
+            )
+            lines.append(f"  - provenance: {prov}")
     return "\n".join(lines) + "\n"
 
 
@@ -2566,52 +3068,91 @@ def _set_meta_scalar(text: str, key: str, new_value: str) -> str:
     return "".join(lines)
 
 
-def _changelog_item(today: str, slug: str, summary: str) -> str:
-    return (
-        f"  - date: {_yaml_double(today)}\n"
-        f"    author: {_yaml_double(slug)}\n"
-        f"    summary: {_yaml_double(summary)}\n"
-        "    breaking: false\n"
-    )
+def _changelog_item(
+    today: str,
+    slug: str,
+    summary: str,
+    *,
+    decision_ids: list[str] | None = None,
+    indent: str = "  ",
+) -> str:
+    inner = indent + "  "
+    lines = [
+        f"{indent}- date: {_yaml_double(today)}\n",
+        f"{inner}author: {_yaml_double(slug)}\n",
+        f"{inner}summary: {_yaml_double(summary)}\n",
+        f"{inner}breaking: false\n",
+    ]
+    clean_ids = [str(d).strip() for d in (decision_ids or []) if str(d).strip()]
+    if clean_ids:
+        rendered = ", ".join(_yaml_double(d) for d in clean_ids)
+        lines.append(f"{inner}decision_ids: [{rendered}]\n")
+    return "".join(lines)
 
 
-def _prepend_changelog(text: str, today: str, slug: str, summary: str) -> str:
-    item = _changelog_item(today, slug, summary)
+def _prepend_changelog(
+    text: str,
+    today: str,
+    slug: str,
+    summary: str,
+    *,
+    decision_ids: list[str] | None = None,
+) -> str:
     lines = text.splitlines(keepends=True)
     for index, line in enumerate(lines):
         body = line.strip()
         if body == "changelog: []":
+            item = _changelog_item(today, slug, summary, decision_ids=decision_ids, indent="  ")
             newline = "\n" if line.endswith("\n") else ""
             lines[index] = f"changelog:{newline}{item}"
             return "".join(lines)
         if body == "changelog:":
+            indent = "  "
+            cursor = index + 1
+            while cursor < len(lines):
+                raw = lines[cursor]
+                stripped = raw.strip()
+                if stripped == "" or stripped.startswith("#"):
+                    cursor += 1
+                    continue
+                if stripped.startswith("- ") or stripped == "-":
+                    indent = raw[: len(raw) - len(raw.lstrip(" "))]
+                break
+            item = _changelog_item(today, slug, summary, decision_ids=decision_ids, indent=indent)
             lines.insert(index + 1, item)
             return "".join(lines)
     suffix = "" if text.endswith("\n") or not text else "\n"
+    item = _changelog_item(today, slug, summary, decision_ids=decision_ids, indent="  ")
     return text + suffix + "changelog:\n" + item
 
 
 def _append_responsibility(text: str, summary: str) -> str:
-    item = f"  - {_yaml_double(summary)}\n"
     lines = text.splitlines(keepends=True)
     for index, line in enumerate(lines):
         body = line.strip()
         if body == "responsibilities: []":
+            item = f"  - {_yaml_double(summary)}\n"
             newline = "\n" if line.endswith("\n") else ""
             lines[index] = f"responsibilities:{newline}{item}"
             return "".join(lines)
         if body != "responsibilities:":
             continue
+        indent = "  "
+        found_first = False
         insert = index + 1
         while insert < len(lines):
             raw = lines[insert]
             stripped = raw.strip()
-            if stripped == "" or raw.startswith((" ", "\t", "#")):
+            if stripped == "" or raw.startswith((" ", "\t", "#")) or raw.startswith("- ") or stripped == "-":
+                if not found_first and (stripped.startswith("- ") or stripped == "-"):
+                    indent = raw[: len(raw) - len(raw.lstrip(" "))]
+                    found_first = True
                 insert += 1
                 continue
             break
         while insert > index + 1 and lines[insert - 1].strip() == "":
             insert -= 1
+        item = f"{indent}- {_yaml_double(summary)}\n"
         lines.insert(insert, item)
         return "".join(lines)
     return text
@@ -2677,16 +3218,51 @@ def _replace_responsibility(text: str, match_text: str, replacement: str) -> tup
     return text, False
 
 
-def _mark_promoted(text: str) -> str:
-    if re.search(r"(?m)^status:", text):
-        return re.sub(r'(?m)^status:.*$', 'status: "promoted"', text, count=1)
+def _set_top_scalar(text: str, key: str, value: str, *, after_keys: tuple[str, ...] = ()) -> str:
+    if not value:
+        return text
+    pattern = re.compile(rf"(?m)^{re.escape(key)}:.*$")
+    replacement = f"{key}: {_yaml_double(value)}"
+    if pattern.search(text):
+        return pattern.sub(replacement, text, count=1)
     lines = text.splitlines(keepends=True)
-    row = 'status: "promoted"\n'
-    for index, line in enumerate(lines):
-        if line.startswith("kind:"):
-            lines.insert(index + 1, row)
-            return "".join(lines)
+    row = replacement + "\n"
+    for anchor in after_keys:
+        for index, line in enumerate(lines):
+            if line.startswith(f"{anchor}:"):
+                lines.insert(index + 1, row)
+                return "".join(lines)
     return row + text
+
+
+def _mark_promoted(
+    text: str,
+    *,
+    promoted_at: str = "",
+    promoted_commit: str = "",
+) -> str:
+    if re.search(r"(?m)^status:", text):
+        out = re.sub(r'(?m)^status:.*$', 'status: "promoted"', text, count=1)
+    else:
+        lines = text.splitlines(keepends=True)
+        row = 'status: "promoted"\n'
+        inserted = False
+        for index, line in enumerate(lines):
+            if line.startswith("kind:"):
+                lines.insert(index + 1, row)
+                inserted = True
+                break
+        out = "".join(lines) if inserted else row + text
+    if promoted_at:
+        out = _set_top_scalar(out, "promoted_at", promoted_at, after_keys=("status", "kind"))
+    if promoted_commit:
+        out = _set_top_scalar(
+            out,
+            "promoted_commit",
+            promoted_commit,
+            after_keys=("promoted_at", "status", "kind"),
+        )
+    return out
 
 
 def _promoted_summary(summary: str) -> str:
@@ -2734,7 +3310,12 @@ def _iter_delta_ops(change: Change) -> list[dict[str, Any]]:
 
 
 def _plan_modified(
-    kernel: Kernel, change: Change, slug: str, today: str
+    kernel: Kernel,
+    change: Change,
+    slug: str,
+    today: str,
+    *,
+    decision_ids: list[str] | None = None,
 ) -> tuple[list[str], list[tuple[Path, str]]]:
     """Planned live-file edits. Does not write. Leaves unrelated lines alone."""
     problems: list[str] = []
@@ -2813,7 +3394,9 @@ def _plan_modified(
                 bumped, _ = _ensure_bumped(doc.path, text, target_id)
                 if bumped is None:
                     continue
-                text = _prepend_changelog(bumped, today, slug, expected)
+                text = _prepend_changelog(
+                    bumped, today, slug, expected, decision_ids=decision_ids
+                )
             _set_text(doc.path, text)
             continue
 
@@ -2841,7 +3424,9 @@ def _plan_modified(
                 continue
             text = bumped
             if need_changelog:
-                text = _prepend_changelog(text, today, slug, expected)
+                text = _prepend_changelog(
+                    text, today, slug, expected, decision_ids=decision_ids
+                )
             if successor:
                 text = _set_meta_scalar(text, "status", "deprecated")
                 text = _set_meta_scalar(text, "deprecated_in", new_ver)
@@ -2867,7 +3452,9 @@ def _plan_modified(
             bumped, _ = _ensure_bumped(doc.path, text, target_id)
             if bumped is None:
                 continue
-            text = _prepend_changelog(bumped, today, slug, expected)
+            text = _prepend_changelog(
+                bumped, today, slug, expected, decision_ids=decision_ids
+            )
         if need_resp:
             text = _append_responsibility(text, summary)
         _set_text(doc.path, text)
@@ -3206,7 +3793,16 @@ def promote_change(
         }
     problems = _promote_preflight(kernel, change)
     stamp = today or date.today().isoformat()
-    plan_problems, pending = _plan_modified(kernel, change, name, stamp)
+    decision_meta = _read_decision_meta(change)
+    decision_ids = list(decision_meta.get("decision_ids") or [])
+    promote_warnings: list[str] = []
+    if decision_meta.get("exists") and decision_meta.get("status") in {"open", "proposed"}:
+        promote_warnings.append(
+            f"decision.md status is '{decision_meta['status']}' (expected 'decided' before promote)"
+        )
+    plan_problems, pending = _plan_modified(
+        kernel, change, name, stamp, decision_ids=decision_ids
+    )
     problems.extend(plan_problems)
     conflicts = _detect_promote_conflicts(kernel, change, name)
     repo_root = (repo or kernel.spec_root.parent).resolve()
@@ -3214,10 +3810,15 @@ def promote_change(
     if staleness.get("exists") and staleness.get("stale"):
         reasons = ", ".join(staleness.get("stale_reasons") or ["stale"])
         problems.append(f"stale evidence.json: {reasons}")
+    commit_sha = _git_revision(repo_root)
     proposal = change.path / "proposal.yaml"
     proposal_text = ""
     if proposal.is_file():
-        proposal_text = _mark_promoted(proposal.read_text(encoding="utf-8"))
+        proposal_text = _mark_promoted(
+            proposal.read_text(encoding="utf-8"),
+            promoted_at=stamp,
+            promoted_commit=commit_sha,
+        )
     pre_lifecycle = _change_lifecycle_snapshot(kernel, change)
     if dry_run:
         diffs = _build_unified_diffs(kernel.spec_root, pending, proposal, proposal_text)
@@ -3228,6 +3829,7 @@ def promote_change(
             "dry_run": True,
             "diffs": diffs,
             "conflicts": conflicts,
+            "warnings": promote_warnings,
             "stale_evidence": staleness,
             "lifecycle": pre_lifecycle,
             "problems": problems,
@@ -3240,6 +3842,7 @@ def promote_change(
             "dry_run": False,
             "diffs": [],
             "conflicts": conflicts,
+            "warnings": promote_warnings,
             "stale_evidence": staleness,
             "lifecycle": pre_lifecycle,
             "problems": problems,
@@ -3315,6 +3918,7 @@ def promote_change(
         "dry_run": False,
         "diffs": [],
         "conflicts": [],
+        "warnings": promote_warnings,
         "stale_evidence": staleness,
         "lifecycle": post_lifecycle,
         "evidence_manifest_path": evidence_manifest_path,
@@ -3343,6 +3947,11 @@ def format_promote(payload: dict[str, Any]) -> str:
     if isinstance(staleness, dict) and staleness.get("exists") and staleness.get("stale"):
         reasons = ", ".join(staleness.get("stale_reasons") or ["stale"])
         lines.append(f"stale_evidence: {reasons}")
+    warnings = payload.get("warnings") or []
+    if warnings:
+        lines.append("warnings:")
+        for item in warnings:
+            lines.append(f"  - {item}")
     conflicts = payload.get("conflicts") or []
     if conflicts:
         lines.append("conflicts:")
@@ -3888,6 +4497,13 @@ def format_blast(payload: dict[str, Any]) -> str:
             suffix = f" [{fail_mode}]" if fail_mode else ""
             lines.append(
                 f"  - [{item.get('container') or ''}] {prefix}{item.get('assumption') or ''}{suffix}"
+            )
+    decisions = payload.get("decisions") or []
+    if decisions:
+        lines.append("decisions:")
+        for dec in decisions:
+            lines.append(
+                f"  - [{dec.get('status') or ''}] {dec.get('id') or ''}: {dec.get('summary') or ''}"
             )
     if payload.get("empty"):
         lines.append("empty: true")

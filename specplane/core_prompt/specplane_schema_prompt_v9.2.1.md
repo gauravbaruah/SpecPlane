@@ -158,6 +158,10 @@ specs/
     └── agentic_backend/
         ├── component.analysis_workflow.yaml
         └── component.tool.fetch_series.yaml
+
+# Optional durable ADR / Decision Index (Markdown with YAML front matter):
+# specs/decisions/
+# └── decision.<slug>.md    # id, date, status, domain, summary, affected_spec_ids, supersedes, superseded_by
 ```
 
 ### **Agentic Backend Layout**
@@ -259,6 +263,10 @@ changelog:
     author: ""
     summary: ""       # e.g., "Added Token refresh flow; tightened PKCE constraint"
     breaking: false   # true if this change alters public contracts, responsibilities, or interfaces
+    # Optional traceability fields (populated by promote or direct edits):
+    # decision_ids: ["decision.hosted_pairing"]
+    # pr: "#89"
+    # commit: "ceac5fc"
 ```
 
 **Per-level differences:**
@@ -1369,6 +1377,7 @@ Omitting any optional v9.2.1 field is **always valid** (progressive disclosure, 
 35. **`harness` `ai_config` contract** — When `meta.type: "harness"` declares optional fields: `permissions` must be a list and `hooks` must be a list.
 36. **`loop` `ai_config` contract** — When `meta.type: "loop"` declares optional fields: `max_turns` must be a positive integer (`> 0`, not boolean); `termination_criteria` must be a non-empty list; and `feedback_flywheel` must be a mapping whose `pii_scrubbed` field (when present) is a boolean.
 37. **`container_architecture.runtime_assumptions[]`** — Optional list on container specs. Each item must be a non-empty string or a mapping with a non-empty `assumption` string; when present, `name` must be a non-empty string, `fail_mode` must be in `{"fail_fast", "fail_closed", "degraded", "advisory"}`, and `affects_components[]` items must reference existing `level: "component"` spec IDs.
+38. **ADR / Decision Index (`specs/decisions/decision.<id>.md`)** — Optional Markdown files with YAML front matter. Each file must declare an `id` starting with `"decision."` matching its filename stem, `status` in `{"proposed", "decided", "superseded", "deferred"}`, non-empty `summary`, optional `YYYY-MM-DD` `date`, and `affected_spec_ids[]` referencing existing spec IDs. `supersedes` and `superseded_by` links must be bidirectional and every superseded target must have `status: "superseded"`.
 
 ---
 

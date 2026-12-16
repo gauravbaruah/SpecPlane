@@ -46,6 +46,10 @@ changelog:
     author: ""
     summary: ""       # e.g., "Added Token refresh flow; tightened PKCE constraint"
     breaking: false   # true if this change alters public contracts, responsibilities, or interfaces
+    # Optional traceability fields (populated by promote or direct edits):
+    # decision_ids: ["decision.hosted_pairing"]
+    # pr: "#89"
+    # commit: "ceac5fc"
 ```
 
 **Per-level differences:**
