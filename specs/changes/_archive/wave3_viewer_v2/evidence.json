@@ -5,12 +5,12 @@
     "local_run"
   ],
   "change_id": "wave3_viewer_v2",
-  "latest_run_id": "20261216T180945Z_1b433541",
-  "timestamp": "2026-12-16T18:09:45Z",
-  "spec_revision": "sha256:748a10cc0d9f677d04729f101e5db41009947d15b983c55f1c60fdfe74cc2f84",
-  "commit_sha": "551446cefeed35c74a40738657630916fe4b31be",
-  "local_run_spec_revision": "sha256:748a10cc0d9f677d04729f101e5db41009947d15b983c55f1c60fdfe74cc2f84",
-  "local_run_commit_sha": "551446cefeed35c74a40738657630916fe4b31be",
+  "latest_run_id": "20261216T192036Z_3dc1170a",
+  "timestamp": "2026-12-16T19:20:36Z",
+  "spec_revision": "sha256:d7cf04358aaa41221ea0cd76b9ea49ee71a1a847544de7504eeea4bdcdc3f7b6",
+  "commit_sha": "f040147a46a16d5b5fae0c6c10c28b602f9904e7",
+  "local_run_spec_revision": "sha256:d7cf04358aaa41221ea0cd76b9ea49ee71a1a847544de7504eeea4bdcdc3f7b6",
+  "local_run_commit_sha": "f040147a46a16d5b5fae0c6c10c28b602f9904e7",
   "ok": true,
   "lifecycle": {
     "bit": "live",
@@ -19,6 +19,86 @@
     "merged_dark": false,
     "specs": {
       "capability.specplane_viewer": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_accept": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_blast": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_check_sync": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_init": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_list_gaps": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_promote": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_reconcile": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_retrieve": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_run": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_validate": {
         "bit": "live",
         "acceptance": "accepted",
         "acceptance_explicit": false,
@@ -53,7 +133,7 @@
         "tools.specplane.test_wave3_viewer_v2.TestWave3ViewerV2.test_payload_includes_non_open_changes_decisions_and_timeline"
       ],
       "skips": 0,
-      "duration_ms": 68,
+      "duration_ms": 93,
       "failure_detail": ""
     },
     {
@@ -70,7 +150,7 @@
         "tools.specplane.test_wave3_viewer_v2.TestWave3ViewerV2.test_auto_projected_lifecycle_flow_and_er_diagram"
       ],
       "skips": 0,
-      "duration_ms": 65,
+      "duration_ms": 66,
       "failure_detail": ""
     },
     {
@@ -87,7 +167,7 @@
         "tools.specplane.test_wave3_viewer_v2.TestWave3ViewerV2.test_static_export_and_ui_deep_link_embed"
       ],
       "skips": 0,
-      "duration_ms": 84,
+      "duration_ms": 93,
       "failure_detail": ""
     }
   ]
