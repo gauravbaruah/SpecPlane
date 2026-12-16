@@ -1,0 +1,33 @@
+id: "field_seam_hardening"
+kind: "evolve"
+status: "promoted"
+opened: "2026-12-16"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_blast
+  - capability.specplane_change_folders
+  - capability.specplane_validate
+  - capability.specplane_init
+  - component.cli_accept
+  - component.cli_blast
+  - component.cli_check_sync
+  - component.cli_list_gaps
+  - component.cli_retrieve
+  - component.cli_run
+  - component.cli_validate
+  - component.cli_init
+  - component.cli_promote
+  - foundation.error_handling
+why: >
+  Address seam, lifecycle, and deployment-topology gaps surfaced during full-stack
+  field runs: surface terminal foundation invariants/waivers and cross-capability
+  entities/uses_entities seams plus container runtime_assumptions in blast and impact;
+  support first-class negative invariants (must_not:) in success.yaml; validate
+  optional container_architecture.runtime_assumptions (Rule 37); add the 3-question
+  Lifecycle Seam Trigger and must_not prompt to specplane-implement; seed invariants
+  examples in foundation boilerplates; and ship the milestone specplane-review skill.
+non_goals:
+  - "Foundations stay terminal in blast (used_by is never traversed)."
+  - "No 6th C added; runtime_assumptions lives on container_architecture."
+  - "No source-code parsing or static analysis in the SpecPlane kernel."
+  - "No breaking changes to existing v9.1.0, v9.2.0, or v9.2.1 specs."

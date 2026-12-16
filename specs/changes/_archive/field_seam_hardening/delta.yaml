@@ -1,0 +1,24 @@
+change_id: "field_seam_hardening"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_blast
+    summary: Surface advisory foundation_invariants (including inherited extends invariants and matching waivers), cross-capability entity_seams (entities/uses_entities and disposal.delete_cascade), and container runtime_assumptions in blast and impact while keeping foundations terminal.
+  - id: capability.specplane_change_folders
+    summary: "Support first-class negative invariants (must_not) alongside must on success.yaml sensors, treating them symmetrically in check_sync, context, criteria, and run without inventing tests."
+  - id: capability.specplane_validate
+    summary: "Validate optional container_architecture.runtime_assumptions[] (Rule 37, schema-version-aware) and enforce mutual exclusivity and string validity for must and must_not on success.yaml sensors."
+  - id: capability.specplane_init
+    summary: "Include the milestone specplane-review skill and updated specplane-implement/boilerplates/docs in init and consuming AGENTS.md guidance."
+  - id: component.cli_blast
+    summary: "Implement _collect_foundation_invariants, _collect_entity_seams, and _collect_runtime_assumptions in kernel.py, expose them in blast() and format_blast(), and project them in impact.py governance, product, and quality views."
+  - id: component.cli_run
+    summary: "Support must_not sensors via _sensor_claim() across success_sensors(), run_change(), format_run(), and criteria/context helpers."
+  - id: component.cli_validate
+    summary: "Implement check_runtime_assumptions_v921 (Rule 37) and validate must / must_not sensor rules in validate.py."
+  - id: component.cli_init
+    summary: "List specplane-review in CONSUMING_AGENTS inside initkit.py and bundle updated kit/skills in _specplane_kit."
+  - id: component.cli_promote
+    summary: "Support must_not sensors in change_has_success_sensor() and check_sync/promote evidence readiness checks in kernel.py."
+REMOVED: []
+RENAMED: []

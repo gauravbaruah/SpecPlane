@@ -12,6 +12,8 @@ import subprocess
 import sys
 import time
 import uuid
+from collections import deque
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -753,6 +755,206 @@ def _component_edges(doc: SpecDoc) -> tuple[list[str], list[str], list[str]]:
     return implements, uses, internal + reverse + contains
 
 
+def _collect_foundation_invariants(
+    kernel: Kernel,
+    foundation_ids: Iterable[str],
+    affected_components: set[str],
+) -> list[dict[str, Any]]:
+    """Collect declared invariants (and matching waivers) along each foundation's extends chain."""
+    results: list[dict[str, Any]] = []
+    for fid in sorted({str(item).strip() for item in foundation_ids if str(item).strip()}):
+        chain_docs: list[SpecDoc] = []
+        seen_chain: set[str] = set()
+        queue: deque[str] = deque([fid])
+        while queue:
+            curr_id = queue.popleft()
+            if curr_id in seen_chain:
+                continue
+            seen_chain.add(curr_id)
+            doc = kernel.by_id.get(curr_id)
+            if doc is None or doc.level != "foundation":
+                continue
+            chain_docs.append(doc)
+            for parent in as_str_list(doc.data.get("extends")):
+                if parent not in seen_chain:
+                    queue.append(parent)
+
+        waivers_by_inv: dict[str, list[dict[str, str]]] = {}
+        for cdoc in chain_docs:
+            raw_waivers = cdoc.data.get("waivers")
+            if not isinstance(raw_waivers, list):
+                continue
+            for w in raw_waivers:
+                if not isinstance(w, dict):
+                    continue
+                inv_id = str(w.get("invariant_id") or "").strip()
+                if not inv_id:
+                    continue
+                comp = str(w.get("component") or "").strip()
+                if comp and affected_components and comp not in affected_components:
+                    continue
+                entry: dict[str, str] = {}
+                if comp:
+                    entry["component"] = comp
+                for key in ("reason", "owner", "expires"):
+                    val = str(w.get(key) or "").strip()
+                    if val:
+                        entry[key] = val
+                waivers_by_inv.setdefault(inv_id, []).append(entry)
+
+        seen_inv_ids: set[str] = set()
+        for cdoc in chain_docs:
+            raw_invs = cdoc.data.get("invariants")
+            if not isinstance(raw_invs, list):
+                continue
+            for inv in raw_invs:
+                if not isinstance(inv, dict):
+                    continue
+                inv_id = str(inv.get("id") or "").strip()
+                rule = str(inv.get("rule") or "").strip()
+                if not inv_id or not rule or inv_id in seen_inv_ids:
+                    continue
+                seen_inv_ids.add(inv_id)
+                results.append(
+                    {
+                        "foundation": fid,
+                        "declared_on": cdoc.spec_id,
+                        "id": inv_id,
+                        "rule": rule,
+                        "enforcement": str(inv.get("enforcement") or "").strip(),
+                        "waivers": waivers_by_inv.get(inv_id, []),
+                    }
+                )
+    return results
+
+
+def _collect_entity_seams(
+    kernel: Kernel,
+    affected_capabilities: set[str],
+) -> list[dict[str, Any]]:
+    """Collect cross-capability entity ownership, uses_entities, and delete_cascade seams."""
+    if not affected_capabilities:
+        return []
+    owners: dict[str, dict[str, Any]] = {}
+    owned_order: dict[str, list[str]] = {}
+    consumers_by_entity: dict[str, set[str]] = {}
+
+    for doc in sorted(kernel.by_id.values(), key=lambda d: d.spec_id):
+        if doc.level != "capability":
+            continue
+        raw_entities = doc.data.get("entities")
+        if isinstance(raw_entities, list):
+            for ent in raw_entities:
+                if not isinstance(ent, dict):
+                    continue
+                eid = str(ent.get("id") or "").strip()
+                if not eid:
+                    continue
+                disposal = ent.get("disposal") if isinstance(ent.get("disposal"), dict) else {}
+                owners[eid] = {
+                    "owner": doc.spec_id,
+                    "terminal_states": as_str_list(ent.get("terminal_states")),
+                    "delete_cascade": as_str_list(disposal.get("delete_cascade")),
+                }
+                owned_order.setdefault(doc.spec_id, []).append(eid)
+        for eid in as_str_list(doc.data.get("uses_entities")):
+            consumers_by_entity.setdefault(eid, set()).add(doc.spec_id)
+
+    seams: list[dict[str, Any]] = []
+    for cap_id in sorted(affected_capabilities):
+        doc = kernel.by_id.get(cap_id)
+        if doc is None:
+            continue
+        for eid in owned_order.get(cap_id, []):
+            info = owners[eid]
+            consumers = sorted(c for c in consumers_by_entity.get(eid, set()) if c != cap_id)
+            cascade = list(info["delete_cascade"])
+            if consumers or cascade:
+                seams.append(
+                    {
+                        "entity": eid,
+                        "owner": cap_id,
+                        "role": "owner",
+                        "used_by_capabilities": consumers,
+                        "delete_cascade": cascade,
+                        "terminal_states": list(info["terminal_states"]),
+                    }
+                )
+        for eid in sorted(set(as_str_list(doc.data.get("uses_entities")))):
+            info = owners.get(eid) or {}
+            seams.append(
+                {
+                    "entity": eid,
+                    "owner": str(info.get("owner") or ""),
+                    "role": "consumer",
+                    "consumer": cap_id,
+                    "delete_cascade": list(info.get("delete_cascade") or []),
+                    "terminal_states": list(info.get("terminal_states") or []),
+                }
+            )
+    return seams
+
+
+def _collect_runtime_assumptions(
+    kernel: Kernel,
+    spec_id: str,
+    affected_components: set[str],
+) -> list[dict[str, Any]]:
+    """Collect container_architecture.runtime_assumptions[] relevant to the blasted target."""
+    start = kernel.by_id.get(spec_id)
+    start_is_container = start is not None and start.level == "container"
+    results: list[dict[str, Any]] = []
+    for doc in sorted(kernel.by_id.values(), key=lambda d: d.spec_id):
+        if doc.level != "container":
+            continue
+        raw = dig(doc.data, "container_architecture", "runtime_assumptions")
+        if not isinstance(raw, list) or not raw:
+            continue
+        is_start = doc.spec_id == spec_id and start_is_container
+        contained = set(as_str_list(dig(doc.data, "relationships", "contains")))
+        container_hits = bool(contained & affected_components)
+        for item in raw:
+            if isinstance(item, str):
+                text = item.strip()
+                if not text:
+                    continue
+                if not (is_start or container_hits):
+                    continue
+                results.append(
+                    {
+                        "container": doc.spec_id,
+                        "name": "",
+                        "assumption": text,
+                        "fail_mode": "",
+                        "affects_components": [],
+                    }
+                )
+            elif isinstance(item, dict):
+                assumption = str(item.get("assumption") or "").strip()
+                if not assumption:
+                    continue
+                item_comps = as_str_list(item.get("affects_components"))
+                item_hits = bool(set(item_comps) & affected_components)
+                if is_start:
+                    include = True
+                elif container_hits:
+                    include = (not item_comps) or item_hits
+                else:
+                    include = item_hits
+                if not include:
+                    continue
+                results.append(
+                    {
+                        "container": doc.spec_id,
+                        "name": str(item.get("name") or item.get("id") or "").strip(),
+                        "assumption": assumption,
+                        "fail_mode": str(item.get("fail_mode") or "").strip(),
+                        "affects_components": item_comps,
+                    }
+                )
+    return results
+
+
 def blast(kernel: Kernel, spec_id: str) -> dict[str, Any] | None:
     start = kernel.by_id.get(spec_id)
     if not start:
@@ -845,6 +1047,13 @@ def blast(kernel: Kernel, spec_id: str) -> dict[str, Any] | None:
             "components": sorted(shown_components),
             "foundations": sorted(foundations),
         },
+        "foundation_invariants": _collect_foundation_invariants(
+            kernel, foundations, shown_components
+        ),
+        "entity_seams": _collect_entity_seams(kernel, capabilities),
+        "runtime_assumptions": _collect_runtime_assumptions(
+            kernel, spec_id, shown_components
+        ),
         "open_changes": sorted(set(open_hits)),
         "empty": empty,
         "decision_required": False,
@@ -954,6 +1163,17 @@ def success_criteria(change: Change) -> list[dict[str, Any]]:
     return out
 
 
+def _sensor_claim(row: dict[str, Any]) -> tuple[str, str, str]:
+    """Return (display_claim, raw_must_not, polarity) for a success.yaml sensor row."""
+    must = str(row.get("must") or "").strip()
+    must_not = str(row.get("must_not") or "").strip()
+    if must:
+        return must, must_not, "positive"
+    if must_not:
+        return f"MUST NOT: {must_not}", must_not, "negative"
+    return "", "", "positive"
+
+
 def success_sensors(change: Change) -> list[dict[str, Any]]:
     loaded, _error = _read_success_doc(change)
     sensors = loaded.get("sensors") or []
@@ -963,8 +1183,8 @@ def success_sensors(change: Change) -> list[dict[str, Any]]:
     for row in sensors:
         if not isinstance(row, dict):
             continue
-        must = str(row.get("must") or "").strip()
-        if not must:
+        claim, must_not, polarity = _sensor_claim(row)
+        if not claim:
             continue
         method = str(row.get("method") or "").strip()
         raw_tt = row.get("test_type")
@@ -979,7 +1199,8 @@ def success_sensors(change: Change) -> list[dict[str, Any]]:
             or execution_mode.lower() == "manual"
         )
         item: dict[str, Any] = {
-            "must": must,
+            "must": claim,
+            "polarity": polarity,
             "promise": str(row.get("promise") or "").strip(),
             "evidence": ev_label,
             "criteria": _as_clean_list(row.get("criteria")),
@@ -995,6 +1216,8 @@ def success_sensors(change: Change) -> list[dict[str, Any]]:
             "bound": bound,
             "sensor_type": "manual" if is_manual else "automated",
         }
+        if must_not:
+            item["must_not"] = must_not
         sensor_id = str(row.get("id") or "").strip()
         if sensor_id:
             item["id"] = sensor_id
@@ -1888,7 +2111,7 @@ def change_has_success_sensor(change: Change) -> bool:
     sensors = loaded.get("sensors") or []
     if not isinstance(sensors, list):
         return False
-    return any(isinstance(row, dict) and str(row.get("must") or "").strip() for row in sensors)
+    return any(isinstance(row, dict) and bool(_sensor_claim(row)[0]) for row in sensors)
 
 
 def _latest_recorded_sensor_outcomes(kernel: Kernel, change: Change) -> dict[str, str]:
@@ -3621,6 +3844,51 @@ def format_blast(payload: dict[str, Any]) -> str:
             lines.append(f"  - {item}")
     else:
         lines.append("  (none)")
+    invariants = payload.get("foundation_invariants") or []
+    if invariants:
+        lines.append("foundation_invariants:")
+        for inv in invariants:
+            line = f"  - [{inv.get('foundation') or ''}] {inv.get('id') or ''}: {inv.get('rule') or ''}"
+            waivers = inv.get("waivers") or []
+            if waivers:
+                waiver_targets = ", ".join(
+                    w.get("component") or w.get("owner") or "waived" for w in waivers
+                )
+                line += f" (waived: {waiver_targets})"
+            lines.append(line)
+    entity_seams = payload.get("entity_seams") or []
+    if entity_seams:
+        lines.append("entity_seams:")
+        for seam in entity_seams:
+            role = seam.get("role")
+            if role == "owner":
+                parts: list[str] = []
+                if seam.get("used_by_capabilities"):
+                    parts.append(f"used_by=[{', '.join(seam['used_by_capabilities'])}]")
+                if seam.get("delete_cascade"):
+                    parts.append(f"delete_cascade=[{', '.join(seam['delete_cascade'])}]")
+                detail = ", ".join(parts)
+                lines.append(
+                    f"  - {seam.get('entity') or ''} (owned by {seam.get('owner') or ''}): {detail}"
+                )
+            else:
+                owner = seam.get("owner") or "unknown"
+                cascade = seam.get("delete_cascade") or []
+                suffix = f": delete_cascade=[{', '.join(cascade)}]" if cascade else ""
+                lines.append(
+                    f"  - {seam.get('entity') or ''} (used by {seam.get('consumer') or ''}, owned by {owner}){suffix}"
+                )
+    assumptions = payload.get("runtime_assumptions") or []
+    if assumptions:
+        lines.append("runtime_assumptions:")
+        for item in assumptions:
+            name = str(item.get("name") or "").strip()
+            prefix = f"{name}: " if name else ""
+            fail_mode = str(item.get("fail_mode") or "").strip()
+            suffix = f" [{fail_mode}]" if fail_mode else ""
+            lines.append(
+                f"  - [{item.get('container') or ''}] {prefix}{item.get('assumption') or ''}{suffix}"
+            )
     if payload.get("empty"):
         lines.append("empty: true")
     if payload.get("decision_required"):
@@ -4494,26 +4762,29 @@ def run_sensors(
             sensor_id = str(row.get("id") or "").strip()
             test_names = _extract_test_names(row, output)
             skips = _extract_skips(output)
-            sensor_rows.append(
-                {
-                    "id": sensor_id,
-                    "must": str(row.get("must") or "").strip(),
-                    "result": result,
-                    "outcome": outcome,
-                    "error_kind": error_kind,
-                    "detail": detail,
-                    "duration_ms": duration_ms,
-                    "timeout_s": sensor_timeout,
-                    "test_names": test_names,
-                    "skips": skips,
-                    "failure_detail": failure_detail,
-                    "evidence": evidence_label(row),
-                    "status": status_for_result(result),
-                    "criteria": criteria_list,
-                    "method": str(row.get("method") or "").strip(),
-                    "expected": str(row.get("expected") or "").strip(),
-                }
-            )
+            claim, must_not, polarity = _sensor_claim(row)
+            sensor_row: dict[str, Any] = {
+                "id": sensor_id,
+                "must": claim,
+                "polarity": polarity,
+                "result": result,
+                "outcome": outcome,
+                "error_kind": error_kind,
+                "detail": detail,
+                "duration_ms": duration_ms,
+                "timeout_s": sensor_timeout,
+                "test_names": test_names,
+                "skips": skips,
+                "failure_detail": failure_detail,
+                "evidence": evidence_label(row),
+                "status": status_for_result(result),
+                "criteria": criteria_list,
+                "method": str(row.get("method") or "").strip(),
+                "expected": str(row.get("expected") or "").strip(),
+            }
+            if must_not:
+                sensor_row["must_not"] = must_not
+            sensor_rows.append(sensor_row)
             evidence_rows.append(
                 _sensor_evidence_row(row, result, detail, repo=repo, revision=revision)
             )

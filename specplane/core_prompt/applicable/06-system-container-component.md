@@ -141,6 +141,14 @@ container_architecture:
     #   bounds: "min=2, max=20"
     #   failure_mode: "fail_closed"
     #   teardown: "drain active queries within 10s on SIGTERM"
+  # Optional (v9.2.1): Infrastructure and topology assumptions the container depends on
+  # (each item may be a non-empty string or a mapping with assumption and optional name/fail_mode/affects_components)
+  runtime_assumptions: []
+    # - "Ingress terminates behind 1 proxy hop (direct Cloud Run); rightmost X-Forwarded-For IP is client IP"
+    # - name: "fail_fast_env"
+    #   assumption: "Required production env vars (DATABASE_URL, MEDIA_BUCKET) must be present at boot"
+    #   fail_mode: "fail_fast"   # fail_fast | fail_closed | degraded | advisory
+    #   affects_components: ["component.config_loader"]
 
 relationships:
   contains: []

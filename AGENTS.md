@@ -33,6 +33,7 @@ Please leave the full master prompt out of a coding session.
 | Create or expand YAML (user asked to spec) | `specplane-author` | 03 + the matching type (04–07), example in 10 |
 | Enhance journeys / lifecycles / info flows | `specplane-flows` | 04 (and 06 if a component sliver); do not invent answers |
 | Review or check a spec | `specplane-validate` | 08, 11; `cli.py validate` / `check_sync` |
+| Cross-slice / pre-prod seam review | `specplane-review` | 04, 05, 06; `blast` / `impact` / `list_gaps` |
 | Map an existing repo (brownfield) | `specplane-infer` | 03, 04; stop and ask which ids to accept |
 | Verify acceptance criteria & record QA evidence | `specplane-qa` | `get_acceptance_criteria` → verify → `record_evidence` |
 

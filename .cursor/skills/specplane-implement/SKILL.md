@@ -114,13 +114,13 @@ Do not invent a graph by reading the whole tree. You may open files the CLI alre
 4. **Open a change** unless trivial, and unless that intent gate is still open. Create `specs/changes/<slug>/`:
    - `proposal.yaml` — `kind`, `promise_ids`, `why`
    - `delta.yaml` — ADDED / MODIFIED / REMOVED
-   - `success.yaml` — named sensors (`must:` lines are enough), plus acceptance `criteria` for behavior-changing work. Link criteria to checks (`checks:` and/or sensor `criteria:`). If this change already has a check, bind it (`run.unittest` or `run.argv`). Do not invent a test so SpecPlane has something to run. Do not parse `test_strategy`. Unbound `must:` is `not_run` on `run`, not a pass and not a certificate.
+   - `success.yaml` — named sensors (`must:` lines are enough; or `must_not:` for negative invariants), plus acceptance `criteria` for behavior-changing work. Link criteria to checks (`checks:` and/or sensor `criteria:`). Whenever a change touches **billing, tenancy/auth, deletion, or webhooks/async workers**, include 1–2 negative invariants (`must_not:`) in `success.yaml` (e.g., an older subscription cancellation MUST NOT overwrite a newer plan; a business-rule 403 MUST NOT wipe local auth/workspace state). If this change already has a check, bind it (`run.unittest` or `run.argv`). Do not invent a test so SpecPlane has something to run. Do not parse `test_strategy`. Unbound `must:` / `must_not:` is `not_run` on `run`, not a pass and not a certificate.
    - `proposal.yaml` may set `evidence_contract: exempt` with a reason for typo/cosmetic/no-behavior edits. Otherwise set `evidence_contract: required` for behavior-changing work.
    - `decision.md` — only if a human must choose
 
    On a miss, draft from the chosen interpretation and from ids the graph already has (`implements` / `realized_by` / `uses`, declared `realization.paths`). Do not invent a stack. On a hit, draft the delta on the existing promise. Do not add a parallel capability or component for the same job. Do **not** edit live `capability.*.yaml` / `foundation.*.yaml` until promote. New capabilities with no live id: Phase 1 live file **or** ADDED in this folder; prefer a change folder if this request is an evolve of something that exists. Do not mint a component from a class name.
 
-5. **Blast** the promise id and components you will touch. On a miss, also run `impact`. Tell the user “likely affected,” not hop-rule homework. Foundations are terminal.
+5. **Blast** the promise id and components you will touch. On a miss, also run `impact`. Tell the user “likely affected,” not hop-rule homework. Foundations are terminal — inspect any advisory `foundation_invariants`, `entity_seams`, and `runtime_assumptions` printed by `blast` before deciding.
 
 6. **Realization and Architecture Checkpoint, then wait.**
    - Miss: classify reuse, extend, compose, or build (build last). Even a new component lists connections, constraints, what blast named, and what not to duplicate.
@@ -132,6 +132,13 @@ Do not invent a graph by reading the whole tree. You may open files the CLI alre
      - **Wait for the human to choose** before writing code.
      - Record the chosen option **and** rejected options (with rationale) in `specs/changes/<slug>/decision.md`.
      - Propagate winning constraints, 3P boundary contracts (e.g., auth, rate limits, timeouts, retry, failure mode, webhook verification, idempotency, PII egress), and `implementation.resources` into the YAML delta.
+   - **Lifecycle Seam Trigger (stateful / shared-contract changes only):**
+     - Trigger **only** when an `evolve` or `fix` adds or alters a state transition, external webhook or async worker/job, DB delete/cascade, or shared HTTP/error/auth code. Skip on stateless, copy, or isolated UI edits.
+     - Check three questions before coding:
+       1. *Follow-up events:* What async event, webhook, retry, or out-of-order delivery fires *after* this step — and what happens if it arrives late, twice, or out of order?
+       2. *Cleanup (`free`):* Does this create a row, FK/CHECK constraint, queued job, or client state that an existing `delete` / `leave` / `cancel` flow must handle?
+       3. *Shared semantics:* Does this reuse an HTTP status, error code, or global hook given special meaning by a foundation or sibling capability?
+     - If any question reveals an unmodeled seam, bridge to `specplane-flows` for just that flow/entity (or record an `open_questions` item and add a `must_not:` sensor in `success.yaml`) before writing code.
    - Isolated UI nits are not interruptions; a global foundation/token used by many ids is. If no architecture checkpoint was triggered, record any consequential answer in `decision.md`. **Wait** before code.
 
 7. **Implement** from the projection: live promise + delta + blast + decisions. Match capabilities, errors, events, and `success.yaml`. If the work needs a check, add **the product’s** check and bind it (`run.unittest` or `run.argv`). If this change already has a check, bind it (`run.unittest` or `run.argv`). English `must:` is enough when there is no check yet. Do not invent a test so SpecPlane has something to run. Do not parse `test_strategy`. Keep bidirectional links if you touch `implements` / `uses` (on files in the change, or at promote).

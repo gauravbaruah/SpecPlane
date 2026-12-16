@@ -20,6 +20,15 @@ used_by:
   containers: []
   components: []
 
+# Optional (v9.2.0+): Enforceable cross-cutting invariants surfaced by blast/impact
+invariants: []
+  # - id: "inv_status_code_semantics"
+  #   rule: "Reserve HTTP 403 for auth/membership revocation if client intercepts 403 globally; use 409/422 for business-rule denials"
+  #   enforcement: "review"
+  # - id: "inv_no_internal_stack_traces"
+  #   rule: "API responses must never expose stack traces or raw database constraint messages"
+  #   enforcement: "ci"
+
 error_codes:
   format: ""        # e.g., "SCREAMING_SNAKE_CASE: INVALID_CREDENTIALS, RATE_LIMIT_EXCEEDED"
   categories:

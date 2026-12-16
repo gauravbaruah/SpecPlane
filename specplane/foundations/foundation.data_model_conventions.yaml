@@ -21,6 +21,15 @@ used_by:
   containers: []
   components: []
 
+# Optional (v9.2.0+): Enforceable cross-cutting invariants surfaced by blast/impact
+invariants: []
+  # - id: "inv_delete_cascade_check_compat"
+  #   rule: "Foreign keys with ON DELETE SET NULL must not target columns constrained by NOT NULL / CHECK rules during parent delete"
+  #   enforcement: "ci"
+  # - id: "inv_idempotent_event_dedup"
+  #   rule: "Webhook/event deduplication inserts must run inside the same transaction as side effects or only commit after processing succeeds"
+  #   enforcement: "review"
+
 field_naming:
   convention: ""    # e.g., "snake_case for all field names"
   booleans: ""      # e.g., "Prefix with is_, has_, can_, or should_"

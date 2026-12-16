@@ -642,6 +642,14 @@ container_architecture:
     #   bounds: "min=2, max=20"
     #   failure_mode: "fail_closed"
     #   teardown: "drain active queries within 10s on SIGTERM"
+  # Optional (v9.2.1): Infrastructure and topology assumptions the container depends on
+  # (each item may be a non-empty string or a mapping with assumption and optional name/fail_mode/affects_components)
+  runtime_assumptions: []
+    # - "Ingress terminates behind 1 proxy hop (direct Cloud Run); rightmost X-Forwarded-For IP is client IP"
+    # - name: "fail_fast_env"
+    #   assumption: "Required production env vars (DATABASE_URL, MEDIA_BUCKET) must be present at boot"
+    #   fail_mode: "fail_fast"   # fail_fast | fail_closed | degraded | advisory
+    #   affects_components: ["component.config_loader"]
 
 relationships:
   contains: []
@@ -1360,6 +1368,7 @@ Omitting any optional v9.2.1 field is **always valid** (progressive disclosure, 
 34. **`guardrail` `ai_config` contract** — When `meta.type: "guardrail"` declares optional fields: `scope` must be in `{"input", "output", "tool", "runtime"}`; `enforcement` must be in `{"block", "redact", "confirm", "fallback", "log"}`; `fail_mode` must be in `{"fail_closed", "fail_open"}`; and `targets[]` must be a list of non-empty strings referencing existing spec IDs.
 35. **`harness` `ai_config` contract** — When `meta.type: "harness"` declares optional fields: `permissions` must be a list and `hooks` must be a list.
 36. **`loop` `ai_config` contract** — When `meta.type: "loop"` declares optional fields: `max_turns` must be a positive integer (`> 0`, not boolean); `termination_criteria` must be a non-empty list; and `feedback_flywheel` must be a mapping whose `pii_scrubbed` field (when present) is a boolean.
+37. **`container_architecture.runtime_assumptions[]`** — Optional list on container specs. Each item must be a non-empty string or a mapping with a non-empty `assumption` string; when present, `name` must be a non-empty string, `fail_mode` must be in `{"fail_fast", "fail_closed", "degraded", "advisory"}`, and `affects_components[]` items must reference existing `level: "component"` spec IDs.
 
 ---
 

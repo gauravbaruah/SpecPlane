@@ -15,10 +15,22 @@ from typing import Any
 import yaml
 
 if __package__:
-    from .kernel import Change, Kernel, bit_of
+    from .kernel import (
+        Change,
+        Kernel,
+        _collect_entity_seams,
+        _collect_foundation_invariants,
+        bit_of,
+    )
     from .validate import as_str_list, dig
 else:
-    from kernel import Change, Kernel, bit_of  # type: ignore[no-redef]
+    from kernel import (  # type: ignore[no-redef]
+        Change,
+        Kernel,
+        _collect_entity_seams,
+        _collect_foundation_invariants,
+        bit_of,
+    )
     from validate import as_str_list, dig  # type: ignore[no-redef]
 
 
@@ -377,6 +389,39 @@ def project_product(kernel: Kernel, affected: list[dict[str, Any]]) -> dict[str,
                     ),
                 }
             )
+    affected_cap_ids = {
+        str(node["id"]) for node in affected if node["level"] == "capability"
+    }
+    for seam in _collect_entity_seams(kernel, affected_cap_ids):
+        if seam["role"] == "owner":
+            subject = seam["owner"]
+            source = "entities"
+            parts: list[str] = []
+            if seam["used_by_capabilities"]:
+                parts.append(f"used_by={', '.join(seam['used_by_capabilities'])}")
+            if seam["delete_cascade"]:
+                parts.append(f"delete_cascade={', '.join(seam['delete_cascade'])}")
+            detail = f"{seam['entity']} ({'; '.join(parts)})" if parts else seam["entity"]
+        else:
+            subject = seam["consumer"]
+            source = "uses_entities"
+            owner = seam["owner"] or "unknown"
+            detail = f"{seam['entity']} (owned by {owner})"
+        items.append(
+            {
+                "subject": subject,
+                "kind": "entity_seam",
+                "epistemic_state": "declared",
+                "source": source,
+                "entity": seam["entity"],
+                "owner": seam["owner"],
+                "role": seam["role"],
+                "used_by_capabilities": seam.get("used_by_capabilities", []),
+                "consumer": seam.get("consumer", ""),
+                "delete_cascade": seam["delete_cascade"],
+                "detail": detail,
+            }
+        )
     return {"question": QUESTIONS["product"], "items": items, "gaps": gaps}
 
 
@@ -388,10 +433,42 @@ def project_quality(kernel: Kernel, affected: list[dict[str, Any]]) -> dict[str,
     sensors: list[dict[str, Any]] = []
     contracts: list[dict[str, Any]] = []
     rollout: list[dict[str, Any]] = []
+    runtime_assumptions: list[dict[str, Any]] = []
     gaps: list[dict[str, str]] = []
 
     for node in affected:
         level = node["level"]
+        if level == "container":
+            cdoc = kernel.by_id.get(str(node["id"]))
+            if cdoc is not None:
+                raw_assumptions = dig(
+                    cdoc.data, "container_architecture", "runtime_assumptions"
+                )
+                if isinstance(raw_assumptions, list):
+                    for item in raw_assumptions:
+                        if isinstance(item, str) and item.strip():
+                            runtime_assumptions.append(
+                                {
+                                    "subject": cdoc.spec_id,
+                                    "name": "",
+                                    "assumption": item.strip(),
+                                    "fail_mode": "",
+                                    "epistemic_state": "declared",
+                                    "source": "container_architecture.runtime_assumptions",
+                                }
+                            )
+                        elif isinstance(item, dict) and str(item.get("assumption") or "").strip():
+                            runtime_assumptions.append(
+                                {
+                                    "subject": cdoc.spec_id,
+                                    "name": str(item.get("name") or item.get("id") or "").strip(),
+                                    "assumption": str(item.get("assumption") or "").strip(),
+                                    "fail_mode": str(item.get("fail_mode") or "").strip(),
+                                    "epistemic_state": "declared",
+                                    "source": "container_architecture.runtime_assumptions",
+                                }
+                            )
+            continue
         if level not in {"capability", "component"}:
             continue
         doc = kernel.by_id.get(str(node["id"]))
@@ -591,6 +668,7 @@ def project_quality(kernel: Kernel, affected: list[dict[str, Any]]) -> dict[str,
         "sensors": sensors,
         "contracts": contracts,
         "rollout": rollout,
+        "runtime_assumptions": runtime_assumptions,
         "gaps": gaps,
     }
 
@@ -598,10 +676,30 @@ def project_quality(kernel: Kernel, affected: list[dict[str, Any]]) -> dict[str,
 def project_governance(kernel: Kernel, affected: list[dict[str, Any]]) -> dict[str, Any]:
     concerns: list[dict[str, Any]] = []
     unclassified: list[dict[str, str]] = []
+    affected_components = {
+        str(node["id"]) for node in affected if node["level"] == "component"
+    }
     for node in affected:
         doc = kernel.by_id.get(str(node["id"]))
         if node["level"] == "foundation":
-            unclassified.append({"id": str(node["id"]), "statement": _FOUNDATION_GAP})
+            invs = (
+                _collect_foundation_invariants(kernel, [doc.spec_id], affected_components)
+                if doc is not None
+                else []
+            )
+            if invs and doc is not None:
+                concerns.append(
+                    {
+                        "subject": doc.spec_id,
+                        "concern": "invariant",
+                        "epistemic_state": "declared",
+                        "source": "foundation.invariants",
+                        "statements": [f"{inv['id']}: {inv['rule']}" for inv in invs],
+                        "invariants": invs,
+                    }
+                )
+            else:
+                unclassified.append({"id": str(node["id"]), "statement": _FOUNDATION_GAP})
             continue
         if doc is None or node["level"] not in {"capability", "component"}:
             continue

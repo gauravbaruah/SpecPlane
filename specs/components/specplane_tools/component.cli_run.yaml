@@ -6,13 +6,17 @@ meta:
   domain: "infrastructure"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "run"]
-  last_updated: "2026-12-07"
+  last_updated: "2026-12-16"
   status: "draft"
-  version: "1.5.9"
+  version: "1.5.10"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "field_seam_hardening"
+    summary: "Support must_not sensors via _sensor_claim() across success_sensors(), run_change(), format_run(), and criteria/context helpers."
+    breaking: false
   - date: "2026-12-07"
     author: "release_0_1_0a9"
     summary: "Share cli.py parser improvements (--version, prog=specplane, telemetry-safe parse exits)."
