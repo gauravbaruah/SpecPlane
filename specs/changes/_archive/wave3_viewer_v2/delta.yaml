@@ -1,0 +1,10 @@
+change_id: "wave3_viewer_v2"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_viewer
+    summary: "Surface non-open changes (deferred, superseded, failed), decision.md/specs/decisions ADR views, and a chronological Timeline tab; improve auto-projected lifecycle flows and ER diagrams; and support --export <dir> static bundle generation with ?focus=<id>&tab=<tab>&embed=1 deep links."
+  - id: component.cli_view
+    summary: "Extend view.py payload builder, ER/flow diagram projectors, export_site(), --export CLI flag in cli.py/view.py, and viewer/app.js + app.css UI for Timeline, Decisions, non-open changes, and ?focus/?tab/?embed=1 support."
+REMOVED: []
+RENAMED: []

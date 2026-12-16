@@ -32,6 +32,7 @@ Code is realization (C4 level 4), not a fifth C.
 | **run** | Agent | Invoke a check already bound on this change. English `must:` / `must_not:` is not executed. |
 | **promote** | Agent, after you say ship it | Write that change into the live spec (including optional `MODIFIED[].patch:` ops for `status`, dot-paths, and list appends) and archive the folder (`promote <slug>`). Until you say ship it, the live file is unchanged. |
 | **timeline** | Agent or human | Read-time chronological timeline joining changes, direct changelogs, and `specs/decisions/` ADRs (`history --timeline` or `timeline`). |
+| **view** | Human | Local interactive viewer on `127.0.0.1` (`view`), or export a self-contained static bundle (`view --export <dir>`) supporting `?focus=<id>&tab=<tab>&embed=1` deep links. |
 | **accept** | Agent, after you name inferred ids | Drop `inferred` on those ids (`accept --ids`). Not the change packet. |
 
 A SpecPlane change is complete when its canonical specifications have been updated, its change packet has been archived, and the resulting repository state passes validation. Completion occurs before merge; merge publishes that completed state.

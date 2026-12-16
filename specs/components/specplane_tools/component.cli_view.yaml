@@ -6,13 +6,17 @@ meta:
   domain: "infrastructure"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "viewer"]
-  last_updated: "2026-12-06"
+  last_updated: "2026-12-16"
   status: "draft"
-  version: "1.6.4"
+  version: "1.6.5"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "wave3_viewer_v2"
+    summary: "Extend view.py payload builder, ER/flow diagram projectors, export_site(), --export CLI flag in cli.py/view.py, and viewer/app.js + app.css UI for Timeline, Decisions, non-open changes, and ?focus/?tab/?embed=1 support."
+    breaking: false
   - date: "2026-12-06"
     author: "release_0_1_0a8"
     summary: "Use package-relative imports when installed under specplane/ while preserving standalone script execution and bundled viewer lookup."

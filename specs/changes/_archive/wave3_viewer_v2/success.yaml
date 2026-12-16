@@ -1,0 +1,58 @@
+change_id: "wave3_viewer_v2"
+kind: "evolve"
+criteria:
+  - id: criterion.viewer_non_open_decisions_and_timeline
+    promise: capability.specplane_viewer
+    outcome: "build_payload includes non-open changes in specs/changes/, decision metadata per change, top-level decisions ADRs, and build_timeline entries."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_viewer_non_open_decisions_and_timeline
+  - id: criterion.viewer_er_and_lifecycle_diagrams
+    promise: capability.specplane_viewer
+    outcome: "Auto-projected diagrams emit flowcharts for lifecycle/information-only flows and Mermaid erDiagram when data entities/relationships are declared without breaking DTO-only components."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_viewer_er_and_lifecycle_diagrams
+  - id: criterion.viewer_static_export_and_embed_ui
+    promise: component.cli_view
+    outcome: "specplane view --export <dir> writes a self-contained offline static bundle (with data.json, payload.js, vendored mermaid, fonts) without starting a server, and app.js/app.css support Timeline, Decisions, and ?focus/?tab/?embed=1."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_viewer_static_export_and_embed_ui
+sensors:
+  - id: sensor_viewer_non_open_decisions_and_timeline
+    promise: capability.specplane_viewer
+    criteria:
+      - criterion.viewer_non_open_decisions_and_timeline
+    must: "build_payload includes non-open changes (deferred/superseded/failed), change decision metadata, top-level decisions ADRs, and timeline"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave3_viewer_v2.TestWave3ViewerV2.test_payload_includes_non_open_changes_decisions_and_timeline"
+  - id: sensor_viewer_er_and_lifecycle_diagrams
+    promise: capability.specplane_viewer
+    criteria:
+      - criterion.viewer_er_and_lifecycle_diagrams
+    must: "Auto-projected diagrams emit flowcharts for lifecycle/information flows and erDiagram for declared entity fields/relationships"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave3_viewer_v2.TestWave3ViewerV2.test_auto_projected_lifecycle_flow_and_er_diagram"
+  - id: sensor_viewer_static_export_and_embed_ui
+    promise: component.cli_view
+    criteria:
+      - criterion.viewer_static_export_and_embed_ui
+    must: "specplane view --export <dir> generates offline bundle with data.json and UI supports #timeline, #decisions, and ?focus/?tab/?embed=1"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave3_viewer_v2.TestWave3ViewerV2.test_static_export_and_ui_deep_link_embed"

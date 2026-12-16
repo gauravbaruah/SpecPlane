@@ -1,0 +1,21 @@
+id: wave3_viewer_v2
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-16"
+promoted_commit: "551446cefeed35c74a40738657630916fe4b31be"
+opened: "2026-12-16"
+promise_ids:
+  - capability.specplane_viewer
+  - component.cli_accept
+  - component.cli_blast
+  - component.cli_check_sync
+  - component.cli_init
+  - component.cli_list_gaps
+  - component.cli_promote
+  - component.cli_reconcile
+  - component.cli_retrieve
+  - component.cli_run
+  - component.cli_validate
+  - component.cli_view
+why: "Surface non-open changes, decision records, and timeline in specplane view; improve lifecycle/ER auto-projected diagrams; and add offline static --export with deep-link and ?embed=1 query params."
+evidence_contract: required

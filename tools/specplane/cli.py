@@ -516,16 +516,21 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 
 def cmd_view(args: argparse.Namespace) -> int:
     if __package__:
-        from .view import build_payload_safe, current_project_id, serve, write_site
+        from .view import build_payload_safe, current_project_id, export_site, serve, write_site
     else:
-        from view import build_payload_safe, current_project_id, serve, write_site  # type: ignore[no-redef]
+        from view import build_payload_safe, current_project_id, export_site, serve, write_site  # type: ignore[no-redef]
 
     spec_root = resolve_spec_root(args.spec_root, args.config_dir)
     if not spec_root.is_dir():
         sys.stderr.write(f"spec root does not exist: {spec_root} (pass --spec-root)\n")
         return 1
-    out = args.out if args.out is not None else args.config_dir / ".specplane" / "view"
     project_id = current_project_id(args.config_dir.resolve())
+    export_dir = getattr(args, "export", None)
+    if export_dir is not None:
+        index_path = export_site(spec_root, export_dir, project_id)
+        print(str(index_path))
+        return 0
+    out = args.out if args.out is not None else args.config_dir / ".specplane" / "view"
     watch = bool(getattr(args, "watch", True))
     port = int(getattr(args, "port", 8765))
     payload, _errors = build_payload_safe(spec_root, project_id, watch=watch)
@@ -1022,6 +1027,12 @@ def build_parser() -> argparse.ArgumentParser:
         dest="watch",
         default=True,
         help="Watch specs/ and .specplane/evidence/ for live updates (default: on)",
+    )
+    p_view.add_argument(
+        "--export",
+        type=Path,
+        default=None,
+        help="Export a self-contained offline static viewer folder (with data.json) and exit",
     )
     p_view.add_argument(
         "--no-watch",
