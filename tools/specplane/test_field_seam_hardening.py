@@ -608,11 +608,15 @@ class TestFieldSeamHardening(unittest.TestCase):
             report = validate(specs, strict=True)
             self.assertEqual(report.errors, [], [f.format() for f in report.errors])
 
-            if str(KIT) not in sys.path:
-                sys.path.insert(0, str(KIT))
-            from packaging.bundle_kit import populate_bundle
+            import importlib.util
 
-            bundle_root = populate_bundle(KIT, Path(tmp) / "_specplane_kit")
+            spec = importlib.util.spec_from_file_location(
+                "specplane_bundle_kit", KIT / "packaging" / "bundle_kit.py"
+            )
+            assert spec is not None and spec.loader is not None
+            bundle_mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(bundle_mod)
+            bundle_root = bundle_mod.populate_bundle(KIT, Path(tmp) / "_specplane_kit")
             for skill in ("specplane-implement", "specplane-review"):
                 agents_md = (KIT / ".agents" / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
                 cursor_md = (KIT / ".cursor" / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
