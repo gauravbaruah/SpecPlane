@@ -8,7 +8,12 @@ promise_ids:
   - capability.specplane_change_folders
   - capability.specplane_list_gaps
   - capability.specplane_change_ledger
+  - component.cli_accept
+  - component.cli_blast
+  - component.cli_check_sync
   - component.cli_promote
   - component.cli_list_gaps
+  - component.cli_retrieve
+  - component.cli_run
 why: "Close promote-time structural drift, surface graduation and hotspot advisories in list_gaps, and preserve deferred/attempted/recovery packet metadata in ledger and timeline."
 evidence_contract: required
