@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli"]
   last_updated: "2026-12-16"
   status: "draft"
-  version: "1.4.11"
+  version: "1.4.12"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "wave1_adr_timeline"
+    summary: "Implement validate_decisions() (Rule 38) with _parse_md_front_matter() in validate.py wired into validate()."
+    breaking: false
   - date: "2026-12-16"
     author: "field_seam_hardening"
     summary: "Implement check_runtime_assumptions_v921 (Rule 37) and validate must / must_not sensor rules in validate.py."

@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli"]
   last_updated: "2026-12-16"
   status: "draft"
-  version: "1.5.6"
+  version: "1.5.7"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "wave1_adr_timeline"
+    summary: "Load specs/decisions/ in Kernel, expose related decisions in blast() and format_blast(), and attach linked decisions in impact.py project_governance()."
+    breaking: false
   - date: "2026-12-16"
     author: "field_seam_hardening"
     summary: "Implement _collect_foundation_invariants, _collect_entity_seams, and _collect_runtime_assumptions in kernel.py, expose them in blast() and format_blast(), and project them in impact.py governance, product, and quality views."

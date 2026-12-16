@@ -83,6 +83,8 @@ specplane run --spec-root specs --change <slug>
 specplane criteria --spec-root specs --change <slug> --json
 specplane checklist --spec-root specs --change <slug>
 specplane checklist --spec-root specs --change <slug> --sign-off <criterion_id> --reviewer <name>
+specplane history --spec-root specs --timeline --format md
+specplane timeline --spec-root specs --format md
 specplane promote --dry-run <slug> --spec-root specs
 specplane promote <slug> --spec-root specs
 ```
@@ -116,7 +118,7 @@ Do not invent a graph by reading the whole tree. You may open files the CLI alre
    - `delta.yaml` — ADDED / MODIFIED / REMOVED
    - `success.yaml` — named sensors (`must:` lines are enough; or `must_not:` for negative invariants), plus acceptance `criteria` for behavior-changing work. Link criteria to checks (`checks:` and/or sensor `criteria:`). Whenever a change touches **billing, tenancy/auth, deletion, or webhooks/async workers**, include 1–2 negative invariants (`must_not:`) in `success.yaml` (e.g., an older subscription cancellation MUST NOT overwrite a newer plan; a business-rule 403 MUST NOT wipe local auth/workspace state). If this change already has a check, bind it (`run.unittest` or `run.argv`). Do not invent a test so SpecPlane has something to run. Do not parse `test_strategy`. Unbound `must:` / `must_not:` is `not_run` on `run`, not a pass and not a certificate.
    - `proposal.yaml` may set `evidence_contract: exempt` with a reason for typo/cosmetic/no-behavior edits. Otherwise set `evidence_contract: required` for behavior-changing work.
-   - `decision.md` — only if a human must choose
+   - `decision.md` — only if a human must choose (include YAML front matter with `status`, `summary`, `decision_ids`, `affected_spec_ids`, and `supersedes` when replacing an earlier decision; promote durable cross-cutting decisions into `specs/decisions/decision.<id>.md`)
 
    On a miss, draft from the chosen interpretation and from ids the graph already has (`implements` / `realized_by` / `uses`, declared `realization.paths`). Do not invent a stack. On a hit, draft the delta on the existing promise. Do not add a parallel capability or component for the same job. Do **not** edit live `capability.*.yaml` / `foundation.*.yaml` until promote. New capabilities with no live id: Phase 1 live file **or** ADDED in this folder; prefer a change folder if this request is an evolve of something that exists. Do not mint a component from a class name.
 

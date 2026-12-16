@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "history", "retrieve", "ledger"]
-  last_updated: "2026-12-06"
+  last_updated: "2026-12-16"
   status: "planned"
-  version: "1.0.3"
+  version: "1.0.4"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "wave1_adr_timeline"
+    summary: "Replace mtime_inferred bias with changelog and git-aware opened date resolution, surface decision.md summary and decision_ids plus promoted_at/shipped_at, and add read-time timeline aggregation (history --timeline and specplane timeline) joining packets, direct changelogs, and ADRs."
+    breaking: false
   - date: "2026-12-06"
     author: "release_0_1_0a7"
     summary: "Keep full change-ledger and touched_ids fan-out on specplane history and --history all while bounded recent digests point callers to specplane history when older archived packets are omitted."
@@ -37,6 +41,7 @@ responsibilities:
   - "Preserve explicit terminal outcomes (promoted, failed, rejected, superseded, deferred) and mark mtime-inferred opened dates explicitly."
   - "Surface 3-dimension lifecycle state (bit, acceptance, activation) in history and audit outputs."
   - "Keep full change-ledger and touched_ids fan-out on specplane history and --history all while bounded recent digests point callers to specplane history when older archived packets are omitted."
+  - "Replace mtime_inferred bias with changelog and git-aware opened date resolution, surface decision.md summary and decision_ids plus promoted_at/shipped_at, and add read-time timeline aggregation (history --timeline and specplane timeline) joining packets, direct changelogs, and ADRs."
 
 flows:
   - "specplane history --spec-id <id> --spec-root specs"

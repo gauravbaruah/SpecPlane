@@ -1,0 +1,33 @@
+id: "wave1_adr_timeline"
+kind: "evolve"
+status: "promoted"
+promoted_at: "2026-12-16"
+promoted_commit: "ceac5fce7341579715bee1dfe217d44d1615e5b1"
+opened: "2026-12-16"
+evidence_contract: "required"
+promise_ids:
+  - capability.specplane_change_ledger
+  - capability.specplane_blast
+  - capability.specplane_validate
+  - capability.specplane_change_folders
+  - capability.specplane_init
+  - component.cli_accept
+  - component.cli_blast
+  - component.cli_check_sync
+  - component.cli_validate
+  - component.cli_promote
+  - component.cli_reconcile
+  - component.cli_retrieve
+  - component.cli_run
+  - component.cli_init
+  - component.cli_list_gaps
+why: >
+  Add first-class Markdown ADR records (specs/decisions/decision.<id>.md) with Rule 38
+  bidirectional supersedes/superseded_by validation and blast/impact surfacing; replace
+  mtime_inferred timeline drift with changelog and git-aware date resolution plus
+  promoted_at/promoted_commit stamping on promote; propagate decision_ids to changelog[];
+  and ship the read-time specplane history --timeline / specplane timeline aggregator.
+non_goals:
+  - "No monolithic timeline.yaml file that causes merge churn."
+  - "No 6th C YAML type; ADRs are lightweight Markdown files with YAML front matter."
+  - "No breaking changes to existing history YAML output when --timeline is omitted."

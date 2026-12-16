@@ -6,11 +6,15 @@ meta:
   tags: ["kernel", "cli", "blast"]
   last_updated: "2026-12-16"
   status: "planned"
-  version: "1.4.3"
+  version: "1.4.4"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "wave1_adr_timeline"
+    summary: "Surface linked ADR records from specs/decisions/ whose affected_spec_ids intersect blasted or impacted spec IDs without altering affects buckets or terminal foundations."
+    breaking: false
   - date: "2026-12-16"
     author: "field_seam_hardening"
     summary: "Surface advisory foundation_invariants (including inherited extends invariants and matching waivers), cross-capability entity_seams (entities/uses_entities and disposal.delete_cascade), and container runtime_assumptions in blast and impact while keeping foundations terminal."
@@ -59,6 +63,7 @@ responsibilities:
   - "Disambiguate MCP blast vs impact tool descriptions so agents use blast for check_sync ID coverage buckets and impact for multi-dimensional stakeholder projections."
   - "Suggest closest matching spec IDs (or plain-English empty-repo guidance when 0 specs exist) when not found in blast and impact."
   - "Surface advisory foundation_invariants (including inherited extends invariants and matching waivers), cross-capability entity_seams (entities/uses_entities and disposal.delete_cascade), and container runtime_assumptions in blast and impact while keeping foundations terminal."
+  - "Surface linked ADR records from specs/decisions/ whose affected_spec_ids intersect blasted or impacted spec IDs without altering affects buckets or terminal foundations."
 
 flows:
   - "blast a named id"

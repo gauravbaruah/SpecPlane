@@ -77,6 +77,8 @@ EVALUATOR_MODES = {"offline", "online", "both"}
 GUARDRAIL_SCOPES = {"input", "output", "tool", "runtime"}
 GUARDRAIL_ENFORCEMENTS = {"block", "redact", "confirm", "fallback", "log"}
 GUARDRAIL_FAIL_MODES = {"fail_closed", "fail_open"}
+DECISION_STATUSES = frozenset({"proposed", "decided", "superseded", "deferred"})
+ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SPEC_ID_LIKE_RE = re.compile(r"^(capability|foundation|system|container|component)\.\S+$")
 
 
@@ -2610,6 +2612,251 @@ def check_runtime_assumptions_v921(
                         )
 
 
+def _parse_md_front_matter(path: Path) -> tuple[dict[str, Any] | None, str, str]:
+    """Parse YAML front matter from a Markdown file, returning (front_matter, body, error)."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return None, "", f"cannot read markdown file: {exc}"
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None, text, "decision file is missing YAML front matter"
+    end = -1
+    for idx in range(1, len(lines)):
+        if lines[idx].strip() == "---":
+            end = idx
+            break
+    if end < 0:
+        return None, text, "decision YAML front matter is not closed"
+    raw = "\n".join(lines[1:end]).strip()
+    if not raw:
+        return None, "\n".join(lines[end + 1 :]), "decision YAML front matter is empty"
+    try:
+        loaded = yaml.safe_load(raw)
+    except yaml.YAMLError as exc:
+        return None, "\n".join(lines[end + 1 :]), f"decision YAML front matter parse error: {exc}"
+    if not isinstance(loaded, dict):
+        return None, "\n".join(lines[end + 1 :]), "decision YAML front matter must be a mapping"
+    return loaded, "\n".join(lines[end + 1 :]), ""
+
+
+def validate_decisions(
+    spec_root: Path, by_id: dict[str, SpecDoc], report: Report, sev: str
+) -> None:
+    """Rule 38 (v9.2.1): specs/decisions/decision.<id>.md front matter and bidirectional supersession."""
+    decisions_dir = spec_root / "decisions"
+    if not decisions_dir.is_dir():
+        return
+    decision_files = sorted(
+        p for p in decisions_dir.glob("*.md") if p.name.lower() != "readme.md"
+    )
+    records: dict[str, dict[str, Any]] = {}
+    for path in decision_files:
+        fm, _body, err = _parse_md_front_matter(path)
+        if err or fm is None:
+            report.findings.append(Finding(sev, "38", path, err or "invalid decision front matter"))
+            continue
+        raw_id = fm.get("id")
+        did = raw_id.strip() if isinstance(raw_id, str) else ""
+        if not did or not did.startswith("decision."):
+            report.findings.append(
+                Finding(
+                    sev,
+                    "38",
+                    path,
+                    "decision front matter requires an 'id' starting with 'decision.'",
+                )
+            )
+            did = ""
+        elif did != path.stem:
+            report.findings.append(
+                Finding(
+                    sev,
+                    "38",
+                    path,
+                    f"decision id '{did}' must match filename stem '{path.stem}'",
+                )
+            )
+        elif did in records:
+            report.findings.append(
+                Finding(sev, "38", path, f"duplicate decision id '{did}'")
+            )
+            did = ""
+
+        raw_status = fm.get("status")
+        status = raw_status.strip().lower() if isinstance(raw_status, str) else ""
+        if status not in DECISION_STATUSES:
+            report.findings.append(
+                Finding(
+                    sev,
+                    "38",
+                    path,
+                    f"invalid decision status {raw_status!r} (expected one of: {', '.join(sorted(DECISION_STATUSES))})",
+                )
+            )
+
+        summary = fm.get("summary")
+        if not isinstance(summary, str) or not summary.strip():
+            report.findings.append(
+                Finding(sev, "38", path, "decision requires a non-empty 'summary' string")
+            )
+
+        if "date" in fm and fm["date"] is not None and fm["date"] != "":
+            raw_date = fm["date"]
+            date_str = raw_date.isoformat()[:10] if hasattr(raw_date, "isoformat") else str(raw_date).strip()
+            if not ISO_DATE_RE.match(date_str):
+                report.findings.append(
+                    Finding(sev, "38", path, f"decision date must be YYYY-MM-DD (got {raw_date!r})")
+                )
+
+        if "affected_spec_ids" in fm and fm["affected_spec_ids"] is not None:
+            affected = fm["affected_spec_ids"]
+            if not isinstance(affected, list):
+                report.findings.append(
+                    Finding(sev, "38", path, "decision.affected_spec_ids must be a list")
+                )
+            else:
+                for idx, sid in enumerate(affected):
+                    if not isinstance(sid, str) or not sid.strip():
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "38",
+                                path,
+                                f"decision.affected_spec_ids[{idx}] must be a non-empty string",
+                            )
+                        )
+                    elif sid.strip() not in by_id:
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "38",
+                                path,
+                                f"decision.affected_spec_ids references unknown spec '{sid.strip()}'",
+                            )
+                        )
+
+        supersedes_list: list[str] = []
+        if "supersedes" in fm and fm["supersedes"] is not None:
+            raw_sup = fm["supersedes"]
+            if not isinstance(raw_sup, list):
+                report.findings.append(
+                    Finding(sev, "38", path, "decision.supersedes must be a list")
+                )
+            else:
+                for idx, ref in enumerate(raw_sup):
+                    if not isinstance(ref, str) or not ref.strip():
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "38",
+                                path,
+                                f"decision.supersedes[{idx}] must be a non-empty string",
+                            )
+                        )
+                    else:
+                        supersedes_list.append(ref.strip())
+
+        superseded_by_list: list[str] = []
+        if "superseded_by" in fm and fm["superseded_by"] is not None and fm["superseded_by"] != "":
+            raw_sb = fm["superseded_by"]
+            if isinstance(raw_sb, str):
+                if raw_sb.strip():
+                    superseded_by_list.append(raw_sb.strip())
+            elif isinstance(raw_sb, list):
+                for idx, ref in enumerate(raw_sb):
+                    if not isinstance(ref, str) or not ref.strip():
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "38",
+                                path,
+                                f"decision.superseded_by[{idx}] must be a non-empty string",
+                            )
+                        )
+                    else:
+                        superseded_by_list.append(ref.strip())
+            else:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "38",
+                        path,
+                        "decision.superseded_by must be a string or list of strings",
+                    )
+                )
+
+        if did:
+            records[did] = {
+                "path": path,
+                "status": status,
+                "supersedes": supersedes_list,
+                "superseded_by": superseded_by_list,
+            }
+
+    for did, rec in records.items():
+        path = rec["path"]
+        for target_id in rec["supersedes"]:
+            if target_id == did:
+                report.findings.append(
+                    Finding(sev, "38", path, f"decision '{did}' cannot supersede itself")
+                )
+            elif target_id not in records:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "38",
+                        path,
+                        f"decision '{did}' supersedes unknown decision '{target_id}'",
+                    )
+                )
+            else:
+                target = records[target_id]
+                if did not in target["superseded_by"]:
+                    report.findings.append(
+                        Finding(
+                            sev,
+                            "38",
+                            target["path"],
+                            f"decision '{target_id}' is superseded by '{did}' but lacks reciprocal superseded_by",
+                        )
+                    )
+                if target["status"] != "superseded":
+                    report.findings.append(
+                        Finding(
+                            sev,
+                            "38",
+                            target["path"],
+                            f"decision '{target_id}' is superseded by '{did}' so status must be 'superseded' (got '{target['status']}')",
+                        )
+                    )
+        for newer_id in rec["superseded_by"]:
+            if newer_id == did:
+                report.findings.append(
+                    Finding(sev, "38", path, f"decision '{did}' cannot be superseded_by itself")
+                )
+            elif newer_id not in records:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "38",
+                        path,
+                        f"decision '{did}' superseded_by references unknown decision '{newer_id}'",
+                    )
+                )
+            else:
+                newer = records[newer_id]
+                if did not in newer["supersedes"]:
+                    report.findings.append(
+                        Finding(
+                            sev,
+                            "38",
+                            newer["path"],
+                            f"decision '{newer_id}' is listed in '{did}' superseded_by but lacks reciprocal supersedes",
+                        )
+                    )
+
+
 def validate(spec_root: Path, *, strict: bool = False) -> Report:
     report = Report()
     schema_version = load_schema_version(spec_root)
@@ -2643,6 +2890,7 @@ def validate(spec_root: Path, *, strict: bool = False) -> Report:
     check_classification(docs, by_id, report)
     check_analytics(docs, by_id, report)
     validate_open_changes(spec_root, by_id, report)
+    validate_decisions(spec_root, by_id, report, v921_sev)
     return report
 
 

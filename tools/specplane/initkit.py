@@ -31,6 +31,7 @@ SPEC_DIR_NAMES = (
     "containers",
     "components",
     "changes",
+    "decisions",
 )
 
 AGENTS_MARK = "# SpecPlane (this product)"
