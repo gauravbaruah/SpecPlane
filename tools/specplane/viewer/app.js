@@ -48,6 +48,10 @@
   let historySortKey = "date";
   let historySortDir = "desc";
   let historyFilterText = "";
+  let timelineKindFilter = "all";
+  let timelineLifecycleFilter = "all";
+  let timelineDecisionsOnly = false;
+  let decisionStatusFilter = "all";
   let expanded = {};
   let openSections = {};
   const THEME_KEY = "specplane-view-theme";
@@ -203,15 +207,22 @@
   }
 
   function changeState(change) {
-    return change && change.state === "archived" ? "archived" : "in-flight";
+    if (!change) return "in-flight";
+    const st = String(change.state || "").toLowerCase();
+    if (st === "archived") return "archived";
+    if (st === "in-flight" || st === "") return "in-flight";
+    return "closed";
   }
 
   function changeStatus(change) {
-    const state = changeState(change);
+    const bucket = changeState(change);
+    const rawState = String((change && (change.status || change.state)) || bucket);
+    const toneClass = bucket === "archived" ? "archived" : bucket === "in-flight" ? "inflight" : "closed";
     return h("div", { class: "statusline" }, [
-      h("span", { class: "bit " + (state === "archived" ? "archived" : "inflight") }, [state]),
+      h("span", { class: "bit " + toneClass }, [rawState]),
       change.kind ? h("span", { class: "st" }, ["kind " + change.kind]) : null,
       change.opened ? h("span", { class: "st" }, ["opened " + change.opened]) : null,
+      change.shipped_at ? h("span", { class: "st" }, ["shipped " + change.shipped_at]) : null,
     ]);
   }
 
@@ -280,6 +291,8 @@
     const lenses = [
       ["live", "Live"],
       ["changes", "Changes"],
+      ["timeline", "Timeline"],
+      ["decisions", "Decisions"],
       ["gaps", "Gaps"],
       ["activity", "Activity"],
     ];
@@ -314,7 +327,7 @@
         theme,
       ]),
     ]);
-    return h("div", { class: "shell" }, [top, honesty(route), h("main", { class: "page" }, [parseErrorBanner(), starAsk(), body])]);
+    return h("div", { class: "shell" + (isEmbedMode(route) ? " embed-mode" : "") }, [top, honesty(route), h("main", { class: "page" }, [parseErrorBanner(), starAsk(), body])]);
   }
 
   let trail = [];
@@ -357,7 +370,7 @@
         h("div", { class: "pin" }, ["change · " + route.arg + " · " + changeState(changeById(route.arg))]),
       ]);
     }
-    if (route.kind === "live" || route.kind === "changes" || route.kind === "gaps" || route.kind === "activity") trail = [];
+    if (route.kind === "live" || route.kind === "changes" || route.kind === "timeline" || route.kind === "decisions" || route.kind === "gaps" || route.kind === "activity") trail = [];
     return null;
   }
 
@@ -512,13 +525,14 @@
   }
 
   function changesIndex(route) {
-    const state = route.query.get("state") === "archived" ? "archived" : "in-flight";
+    const rawState = route.query.get("state") || "in-flight";
+    const state = rawState === "archived" ? "archived" : rawState === "closed" ? "closed" : "in-flight";
     const q = findText.trim().toLowerCase();
-    const counts = { "in-flight": 0, archived: 0 };
+    const counts = { "in-flight": 0, closed: 0, archived: 0 };
     const statusOptions = {};
     (DATA.changes || []).forEach(function (c) {
       const st = changeState(c);
-      counts[st] += 1;
+      counts[st] = (counts[st] || 0) + 1;
       if (st === state) {
         const label = String(c.status || st).trim();
         if (label) statusOptions[label] = true;
@@ -543,17 +557,23 @@
         c.status || "",
         c.opened || "",
         (c.promise_ids || []).join(" "),
+        c.decision && c.decision.summary ? c.decision.summary : "",
+        c.deferred && c.deferred.reason ? c.deferred.reason : "",
       ].join(" ").toLowerCase();
       return hay.indexOf(q) >= 0;
     }).slice().sort(compareChanges);
 
-    const filters = h("div", { class: "seg" }, ["in-flight", "archived"].map(function (name) {
-      const label = name === "in-flight" ? "In-flight" : "Archived";
+    const bucketLabels = {
+      "in-flight": "In-flight",
+      closed: "Deferred / Closed",
+      archived: "Archived",
+    };
+    const filters = h("div", { class: "seg" }, ["in-flight", "closed", "archived"].map(function (name) {
       return h("button", {
         type: "button",
         class: state === name ? "on" : "",
         on: { click: function () { go("changes", { state: name }); } },
-      }, [label + " ", h("span", { class: "count" }, [String(counts[name])])]);
+      }, [bucketLabels[name] + " ", h("span", { class: "count" }, [String(counts[name] || 0)])]);
     }));
 
     const statusSelect = h("select", {
@@ -569,6 +589,7 @@
 
     const feet = {
       "in-flight": "Open change folders. Nothing here is live until it is promoted.",
+      closed: "Non-open packets in specs/changes/ (deferred, superseded, or failed). Not open work.",
       archived: "Archived folders stay so the decision can be read. They are not open work.",
     };
     return h("section", { class: "changes-index" }, [
@@ -947,7 +968,8 @@
     if (!rec) return h("p", {}, ["Not in this spec root: ", route.arg]);
     const graph = (DATA.impacts || {})[rec.id];
     const projections = rec.projections || ["map"];
-    const proj = projections.indexOf(route.query.get("proj")) >= 0 ? route.query.get("proj") : projections[0];
+    const rawProj = route.query.get("proj") || route.query.get("tab") || "";
+    const proj = projections.indexOf(rawProj) >= 0 ? rawProj : projections[0];
     const node = route.query.get("node") || "";
     const persp = route.query.get("persp") || "system";
     return h("div", { class: "split" }, [
@@ -2591,6 +2613,7 @@
         ]),
         section("decl:" + change.id, "What the change declares", "proposal.yaml · delta.yaml · success.yaml", "", [
           promiseBlock(change),
+          decisionMetaBlock(change),
           deltaBlock(change.delta),
           sensorBlock(sync),
         ], true),
@@ -2628,6 +2651,281 @@
         }),
       ]),
     ]);
+  }
+
+  function decisionMetaBlock(change) {
+    const dec = change && change.decision;
+    const def = change && change.deferred;
+    const rec = change && change.recovery;
+    const rows = [];
+    if (dec && dec.exists) {
+      rows.push(h("div", { class: "item" }, [
+        h("div", { class: "diag-meta" }, [
+          dec.status ? h("span", { class: "lc-pill " + (dec.status === "decided" ? "lc-ok" : "lc-warn") }, [dec.status]) : null,
+          ...(dec.decision_ids || []).map(function (id) { return h("span", { class: "level-pill" }, [id]); }),
+        ]),
+        dec.summary ? h("div", {}, [dec.summary]) : null,
+        (dec.supersedes || []).length ? h("div", { class: "quiet mono" }, ["supersedes: " + dec.supersedes.join(", ")]) : null,
+        dec.superseded_by ? h("div", { class: "quiet mono" }, ["superseded_by: " + dec.superseded_by]) : null,
+      ]));
+    }
+    if (def) {
+      rows.push(h("div", { class: "item" }, [
+        h("div", {}, kvLines([
+          ["deferred", def.reason || ""],
+          ["owner", def.owner || ""],
+          ["trigger", def.trigger || ""],
+          ["due", def.due || ""],
+        ])),
+      ]));
+    }
+    if (rec) {
+      rows.push(h("div", { class: "item" }, [
+        h("div", {}, kvLines([
+          ["recovery", rec.label || ""],
+          ["pr", rec.source_pull_request != null ? String(rec.source_pull_request) : ""],
+          ["commit", rec.source_commit || ""],
+        ])),
+      ]));
+    }
+    if (change && change.has_attempted) {
+      rows.push(h("div", { class: "item quiet" }, ["Includes attempted: notes from exploration."]));
+    }
+    if (!rows.length) return null;
+    return block("Decision & Governance", "decision.md · proposal.yaml", rows);
+  }
+
+  function timelineIndex() {
+    const tl = DATA.timeline || { entries: [] };
+    const entries = tl.entries || [];
+    const kinds = {};
+    const lifecycles = {};
+    entries.forEach(function (e) {
+      if (e.kind) kinds[e.kind] = true;
+      if (e.lifecycle) lifecycles[e.lifecycle] = true;
+    });
+    const q = findText.trim().toLowerCase();
+    const filtered = entries.filter(function (e) {
+      if (timelineKindFilter !== "all" && String(e.kind || "") !== timelineKindFilter) return false;
+      if (timelineLifecycleFilter !== "all" && String(e.lifecycle || "") !== timelineLifecycleFilter) return false;
+      if (timelineDecisionsOnly && !((e.decision_ids || []).length || e.decision_status || e.decision_summary)) return false;
+      if (!q) return true;
+      const hay = [
+        e.id || "",
+        e.summary || "",
+        e.decision_summary || "",
+        (e.decision_ids || []).join(" "),
+        (e.touched_ids || []).join(" "),
+      ].join(" ").toLowerCase();
+      return hay.indexOf(q) >= 0;
+    });
+
+    const groups = [];
+    const byDate = {};
+    filtered.forEach(function (entry) {
+      const key = entry.date || "Undated";
+      if (!byDate[key]) {
+        byDate[key] = [];
+        groups.push({ date: key, items: byDate[key] });
+      }
+      byDate[key].push(entry);
+    });
+
+    return h("section", { class: "timeline-index" }, [
+      h("div", { class: "lede" }, [
+        h("h1", {}, ["Timeline"]),
+        h("p", { class: "note" }, ["Chronological ledger joining change packets, direct changelogs, and specs/decisions/ ADRs."]),
+      ]),
+      h("div", { class: "tools" }, [
+        h("div", { class: "tools-right" }, [
+          h("select", {
+            class: "filter-select",
+            label: "Filter timeline kind",
+            on: { change: function (ev) { timelineKindFilter = ev.target.value; rerender(false); } },
+          }, [
+            h("option", { value: "all", selected: timelineKindFilter === "all" }, ["All kinds"]),
+            ...Object.keys(kinds).sort().map(function (k) {
+              return h("option", { value: k, selected: timelineKindFilter === k }, [k]);
+            }),
+          ]),
+          h("select", {
+            class: "filter-select",
+            label: "Filter timeline lifecycle",
+            on: { change: function (ev) { timelineLifecycleFilter = ev.target.value; rerender(false); } },
+          }, [
+            h("option", { value: "all", selected: timelineLifecycleFilter === "all" }, ["All lifecycles"]),
+            ...Object.keys(lifecycles).sort().map(function (lc) {
+              return h("option", { value: lc, selected: timelineLifecycleFilter === lc }, [lc]);
+            }),
+          ]),
+          h("button", {
+            type: "button",
+            class: "expand-btn" + (timelineDecisionsOnly ? " on" : ""),
+            on: { click: function () { timelineDecisionsOnly = !timelineDecisionsOnly; rerender(false); } },
+          }, [timelineDecisionsOnly ? "Decisions only: ON" : "Decisions only"]),
+        ]),
+        h("input", {
+          id: "find",
+          class: "find",
+          type: "search",
+          placeholder: "Filter timeline by id, summary, decision, or spec",
+          value: findText,
+          on: { input: function (ev) { findText = ev.target.value; rerender(true); } },
+        }),
+      ]),
+      h("div", { class: "quiet" }, [plural(filtered.length, "entry", "entries") + " shown"]),
+      ...(groups.length ? groups.map(function (grp) {
+        return h("div", { class: "bucket tl-group" }, [
+          h("h2", { class: "tl-date" }, [grp.date]),
+          h("div", { class: "tl-list" }, grp.items.map(function (entry) {
+            const linkNode = entry.source === "change"
+              ? h("a", { class: "mono", href: href("change/" + entry.id) }, [breakable(entry.id)])
+              : h("span", { class: "mono" }, [breakable(entry.id)]);
+            return h("div", { class: "item tl-card" }, [
+              h("div", { class: "diag-meta" }, [
+                linkNode,
+                h("span", { class: "level-pill" }, [entry.source || "change"]),
+                entry.kind ? h("span", { class: "level-pill" }, [entry.kind]) : null,
+                entry.lifecycle ? h("span", { class: "lc-pill " + (entry.lifecycle === "promoted" || entry.lifecycle === "live" || entry.lifecycle === "decided" ? "lc-ok" : "lc-warn") }, [entry.lifecycle]) : null,
+                entry.breaking ? h("span", { class: "lc-pill lc-danger" }, ["BREAKING"]) : null,
+              ]),
+              entry.summary ? h("div", {}, [entry.summary]) : null,
+              (entry.touched_ids || []).length ? h("div", { class: "ids" }, entry.touched_ids.map(idLink)) : null,
+              ((entry.decision_ids || []).length || entry.decision_summary) ? h("div", { class: "quiet" }, [
+                "Decisions" + ((entry.decision_ids || []).length ? " (" + entry.decision_ids.join(", ") + ")" : "") + (entry.decision_summary ? ": " + entry.decision_summary : ""),
+              ]) : null,
+              (entry.supersedes || []).length ? h("div", { class: "quiet mono" }, ["supersedes: " + entry.supersedes.join(", ")]) : null,
+              entry.superseded_by ? h("div", { class: "quiet mono" }, ["superseded_by: " + entry.superseded_by]) : null,
+            ]);
+          })),
+        ]);
+      }) : [h("p", { class: "quiet" }, ["No timeline entries match the current filter."])]),
+    ]);
+  }
+
+  function decisionsIndex() {
+    const adrs = DATA.decisions || [];
+    const changeDecs = (DATA.changes || []).filter(function (c) {
+      return c.decision && c.decision.exists;
+    });
+    const statuses = {};
+    adrs.forEach(function (d) { if (d.status) statuses[d.status] = true; });
+    changeDecs.forEach(function (c) { if (c.decision && c.decision.status) statuses[c.decision.status] = true; });
+    const q = findText.trim().toLowerCase();
+
+    function matchRow(parts) {
+      if (!q) return true;
+      return parts.join(" ").toLowerCase().indexOf(q) >= 0;
+    }
+
+    const filteredAdrs = adrs.filter(function (d) {
+      if (decisionStatusFilter !== "all" && String(d.status || "") !== decisionStatusFilter) return false;
+      return matchRow([d.id || "", d.title || "", d.summary || "", d.domain || "", (d.affected_spec_ids || []).join(" ")]);
+    });
+    const filteredChangeDecs = changeDecs.filter(function (c) {
+      const dec = c.decision || {};
+      if (decisionStatusFilter !== "all" && String(dec.status || "") !== decisionStatusFilter) return false;
+      return matchRow([c.id || "", dec.summary || "", (dec.decision_ids || []).join(" "), (c.promise_ids || []).join(" ")]);
+    });
+
+    return h("section", { class: "decisions-index" }, [
+      h("div", { class: "lede" }, [
+        h("h1", {}, ["Decisions"]),
+        h("p", { class: "note" }, ["Canonical ADRs under specs/decisions/ alongside per-change decision.md records."]),
+      ]),
+      h("div", { class: "tools" }, [
+        h("select", {
+          class: "filter-select",
+          label: "Filter decision status",
+          on: { change: function (ev) { decisionStatusFilter = ev.target.value; rerender(false); } },
+        }, [
+          h("option", { value: "all", selected: decisionStatusFilter === "all" }, ["All statuses"]),
+          ...Object.keys(statuses).sort().map(function (st) {
+            return h("option", { value: st, selected: decisionStatusFilter === st }, [st]);
+          }),
+        ]),
+        h("input", {
+          id: "find",
+          class: "find",
+          type: "search",
+          placeholder: "Filter decisions by id, summary, domain, or spec",
+          value: findText,
+          on: { input: function (ev) { findText = ev.target.value; rerender(true); } },
+        }),
+      ]),
+      h("div", { class: "bucket" }, [
+        h("div", { class: "bucket-head" }, [
+          h("h2", {}, ["Architecture Decision Records (specs/decisions/)"]),
+          h("span", { class: "bucket-key" }, [String(filteredAdrs.length)]),
+        ]),
+        filteredAdrs.length ? h("div", { class: "tl-list" }, filteredAdrs.map(function (d) {
+          return h("div", { class: "item tl-card" }, [
+            h("div", { class: "diag-meta" }, [
+              h("span", { class: "mono" }, [breakable(d.id)]),
+              d.status ? h("span", { class: "lc-pill " + (d.status === "accepted" || d.status === "decided" ? "lc-ok" : "lc-warn") }, [d.status]) : null,
+              d.domain ? h("span", { class: "level-pill" }, [d.domain]) : null,
+              d.date ? h("span", { class: "quiet" }, [d.date]) : null,
+            ]),
+            d.summary ? h("div", {}, [d.summary]) : null,
+            (d.affected_spec_ids || []).length ? h("div", { class: "ids" }, d.affected_spec_ids.map(idLink)) : null,
+            (d.supersedes || []).length ? h("div", { class: "quiet mono" }, ["supersedes: " + d.supersedes.join(", ")]) : null,
+            (d.superseded_by || []).length ? h("div", { class: "quiet mono" }, ["superseded_by: " + d.superseded_by.join(", ")]) : null,
+            d.ref ? h("div", { class: "src" }, [d.ref]) : null,
+          ]);
+        })) : h("div", { class: "gap-empty" }, ["No matching ADR files under specs/decisions/."]),
+      ]),
+      h("div", { class: "bucket" }, [
+        h("div", { class: "bucket-head" }, [
+          h("h2", {}, ["Change Decisions (decision.md)"]),
+          h("span", { class: "bucket-key" }, [String(filteredChangeDecs.length)]),
+        ]),
+        filteredChangeDecs.length ? h("div", { class: "tl-list" }, filteredChangeDecs.map(function (c) {
+          const dec = c.decision || {};
+          return h("div", { class: "item tl-card" }, [
+            h("div", { class: "diag-meta" }, [
+              h("a", { class: "mono", href: href("change/" + c.id) }, [breakable(c.id)]),
+              dec.status ? h("span", { class: "lc-pill " + (dec.status === "decided" ? "lc-ok" : "lc-warn") }, [dec.status]) : null,
+              c.opened ? h("span", { class: "quiet" }, [c.opened]) : null,
+              ...(dec.decision_ids || []).map(function (id) { return h("span", { class: "level-pill" }, [id]); }),
+            ]),
+            dec.summary ? h("div", {}, [dec.summary]) : null,
+            (c.promise_ids || []).length ? h("div", { class: "ids" }, c.promise_ids.map(idLink)) : null,
+            (dec.supersedes || []).length ? h("div", { class: "quiet mono" }, ["supersedes: " + dec.supersedes.join(", ")]) : null,
+            dec.superseded_by ? h("div", { class: "quiet mono" }, ["superseded_by: " + dec.superseded_by]) : null,
+          ]);
+        })) : h("div", { class: "gap-empty" }, ["No change decision records found."]),
+      ]),
+    ]);
+  }
+
+  function isEmbedMode(route) {
+    try {
+      const sp = new URLSearchParams(location.search || "");
+      if (sp.get("embed") === "1") return true;
+    } catch (err) { /* ignore */ }
+    return !!(route && route.query && route.query.get("embed") === "1");
+  }
+
+  function applyInitialSearchRoute() {
+    try {
+      const sp = new URLSearchParams(location.search || "");
+      const focus = sp.get("focus") || "";
+      const tab = sp.get("tab") || sp.get("proj") || "";
+      if (location.hash && location.hash !== "#" && location.hash !== "#live") return;
+      if (focus) {
+        if (DATA.records && DATA.records[focus]) {
+          location.hash = href("id/" + encodeURIComponent(focus), tab ? { proj: tab } : {}).slice(1);
+          return;
+        }
+        if (changeById(focus)) {
+          location.hash = href("change/" + encodeURIComponent(focus), tab ? { proj: tab } : {}).slice(1);
+          return;
+        }
+      }
+      if (tab && ["live", "changes", "timeline", "decisions", "gaps", "activity"].indexOf(tab) >= 0) {
+        location.hash = "#" + tab;
+      }
+    } catch (err) { /* ignore */ }
   }
 
   function promiseBlock(change) {
@@ -2708,8 +3006,11 @@
   function render() {
     closeExpand();
     const route = parse();
+    if (document.body) document.body.classList.toggle("embed-mode", isEmbedMode(route));
     let body;
     if (route.kind === "changes") body = changesIndex(route);
+    else if (route.kind === "timeline") body = timelineIndex(route);
+    else if (route.kind === "decisions") body = decisionsIndex(route);
     else if (route.kind === "gaps") body = gapsIndex();
     else if (route.kind === "activity") body = activityIndex();
     else if (route.kind === "id") body = recordPage(route);
@@ -2787,6 +3088,7 @@
       focusSearch();
     }
   });
+  applyInitialSearchRoute();
   render();
   connectLiveEvents();
 })();

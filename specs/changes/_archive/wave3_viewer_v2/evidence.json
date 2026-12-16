@@ -1,0 +1,94 @@
+{
+  "schema": "specplane-evidence/v1",
+  "source": "local_run",
+  "sources_present": [
+    "local_run"
+  ],
+  "change_id": "wave3_viewer_v2",
+  "latest_run_id": "20261216T180945Z_1b433541",
+  "timestamp": "2026-12-16T18:09:45Z",
+  "spec_revision": "sha256:748a10cc0d9f677d04729f101e5db41009947d15b983c55f1c60fdfe74cc2f84",
+  "commit_sha": "551446cefeed35c74a40738657630916fe4b31be",
+  "local_run_spec_revision": "sha256:748a10cc0d9f677d04729f101e5db41009947d15b983c55f1c60fdfe74cc2f84",
+  "local_run_commit_sha": "551446cefeed35c74a40738657630916fe4b31be",
+  "ok": true,
+  "lifecycle": {
+    "bit": "live",
+    "acceptance": "accepted",
+    "activation": "on",
+    "merged_dark": false,
+    "specs": {
+      "capability.specplane_viewer": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_view": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      }
+    }
+  },
+  "stale": false,
+  "stale_reasons": [],
+  "sensors": [
+    {
+      "sensor_id": "sensor_viewer_non_open_decisions_and_timeline",
+      "criterion_id": "criterion.viewer_non_open_decisions_and_timeline",
+      "criteria": [
+        "criterion.viewer_non_open_decisions_and_timeline"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave3_viewer_v2.TestWave3ViewerV2.test_payload_includes_non_open_changes_decisions_and_timeline"
+      ],
+      "skips": 0,
+      "duration_ms": 68,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_viewer_er_and_lifecycle_diagrams",
+      "criterion_id": "criterion.viewer_er_and_lifecycle_diagrams",
+      "criteria": [
+        "criterion.viewer_er_and_lifecycle_diagrams"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave3_viewer_v2.TestWave3ViewerV2.test_auto_projected_lifecycle_flow_and_er_diagram"
+      ],
+      "skips": 0,
+      "duration_ms": 65,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_viewer_static_export_and_embed_ui",
+      "criterion_id": "criterion.viewer_static_export_and_embed_ui",
+      "criteria": [
+        "criterion.viewer_static_export_and_embed_ui"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave3_viewer_v2.TestWave3ViewerV2.test_static_export_and_ui_deep_link_embed"
+      ],
+      "skips": 0,
+      "duration_ms": 84,
+      "failure_detail": ""
+    }
+  ]
+}
