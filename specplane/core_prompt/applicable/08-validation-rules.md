@@ -1,13 +1,13 @@
 ---
 section: 08-validation-rules
-canonical: ../specplane_schema_prompt_v9.2.1.md
+canonical: ../specplane_schema_prompt_v9.2.2.md
 ---
 
 # Applicable: File validation rules and bidirectional-link checks
 
 Load this file for the task in the [loading contract](README.md). Do not load the full master prompt unless you are changing the schema itself or the user asks for the complete reference.
 
-Canonical source: `../specplane_schema_prompt_v9.2.1.md` (same content, one file).
+Canonical source: `../specplane_schema_prompt_v9.2.2.md` (same content, one file).
 
 ---
 
@@ -347,5 +347,13 @@ Omitting any optional v9.2.1 field is **always valid** (progressive disclosure, 
 34. **`guardrail` `ai_config` contract** — When `meta.type: "guardrail"` declares optional fields: `scope` must be in `{"input", "output", "tool", "runtime"}`; `enforcement` must be in `{"block", "redact", "confirm", "fallback", "log"}`; `fail_mode` must be in `{"fail_closed", "fail_open"}`; and `targets[]` must be a list of non-empty strings referencing existing spec IDs.
 35. **`harness` `ai_config` contract** — When `meta.type: "harness"` declares optional fields: `permissions` must be a list and `hooks` must be a list.
 36. **`loop` `ai_config` contract** — When `meta.type: "loop"` declares optional fields: `max_turns` must be a positive integer (`> 0`, not boolean); `termination_criteria` must be a non-empty list; and `feedback_flywheel` must be a mapping whose `pii_scrubbed` field (when present) is a boolean.
-37. **`container_architecture.runtime_assumptions[]`** — Optional list on container specs. Each item must be a non-empty string or a mapping with a non-empty `assumption` string; when present, `name` must be a non-empty string, `fail_mode` must be in `{"fail_fast", "fail_closed", "degraded", "advisory"}`, and `affects_components[]` items must reference existing `level: "component"` spec IDs.
-38. **ADR / Decision Index (`specs/decisions/decision.<id>.md`)** — Optional Markdown files with YAML front matter. Each file must declare an `id` starting with `"decision."` matching its filename stem, `status` in `{"proposed", "decided", "superseded", "deferred"}`, non-empty `summary`, optional `YYYY-MM-DD` `date`, and `affected_spec_ids[]` referencing existing spec IDs. `supersedes` and `superseded_by` links must be bidirectional and every superseded target must have `status: "superseded"`.
+
+### **v9.2.2 Schema Additions & Version-Aware Severity**
+
+Omitting any optional v9.2.2 field is **always valid** (progressive disclosure, 100% backward-compatible with v9.1.0, v9.2.0, and v9.2.1). `v9.2.1` itself is frozen at Rules 30–36 as shipped in `0.1.0a4`. When a v9.2.2 contract is violated:
+- `schemaVersion >= 9.2.2` (in `specplane.config.json`) **or** `--strict` → **ERROR**
+- `schemaVersion < 9.2.2` without `--strict` → **WARNING**
+
+37. **`container_architecture.runtime_assumptions[]`** *(v9.2.2)* — Optional list on container specs. Each item must be a non-empty string or a mapping with a non-empty `assumption` string; when present, `name` must be a non-empty string, `fail_mode` must be in `{"fail_fast", "fail_closed", "degraded", "advisory"}`, and `affects_components[]` items must reference existing `level: "component"` spec IDs.
+38. **ADR / Decision Index (`specs/decisions/decision.<id>.md`)** *(v9.2.2)* — Optional Markdown files with YAML front matter. Each file must declare an `id` starting with `"decision."` matching its filename stem, `status` in `{"proposed", "decided", "superseded", "deferred"}`, non-empty `summary`, optional `YYYY-MM-DD` `date`, and `affected_spec_ids[]` referencing existing spec IDs. `supersedes` and `superseded_by` links must be bidirectional and every superseded target must have `status: "superseded"`.
+39. **`implementation.realization.shared_paths[]`** *(v9.2.2)* — Optional list on component specs alongside `implementation.realization.paths`. Both `paths` and `shared_paths` must be lists of non-empty repo-relative strings; a component must not list the same normalized path in both `paths` and `shared_paths`. Coverage in `check_sync` for a `shared_paths` entry is satisfied when any sibling component listing that path is covered by the change.

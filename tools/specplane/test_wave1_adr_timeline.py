@@ -90,7 +90,7 @@ class TestWave1AdrTimeline(unittest.TestCase):
     def test_adr_validation_rule_38_and_bidirectional_supersession(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
-            _write_config(repo, "9.2.1")
+            _write_config(repo, "9.2.2")
             specs = repo / "specs"
             _seed_cap(specs, "capability.session")
 
@@ -141,8 +141,8 @@ class TestWave1AdrTimeline(unittest.TestCase):
             r38_errors = [f for f in bad.errors if f.rule == "38"]
             self.assertGreaterEqual(len(r38_errors), 3, [f.format() for f in bad.findings])
 
-            # Under 9.1.0 without --strict, Rule 38 emits warnings instead of errors
-            _write_config(repo, "9.1.0")
+            # Under 9.2.1 (and 9.1.0) without --strict, Rule 38 emits warnings instead of errors
+            _write_config(repo, "9.2.1")
             warn_only = validate(specs, strict=False)
             self.assertEqual([f for f in warn_only.errors if f.rule == "38"], [])
             self.assertGreaterEqual(len([f for f in warn_only.warnings if f.rule == "38"]), 3)
@@ -294,7 +294,17 @@ class TestWave1AdrTimeline(unittest.TestCase):
             )
             self.assertEqual(archived_prop["status"], "promoted")
             self.assertEqual(str(archived_prop["promoted_at"])[:10], "2026-12-16")
-            self.assertTrue(archived_prop["promoted_commit"])
+            self.assertNotIn("promoted_commit", archived_prop)
+
+            # Commit the archived promotion; read-time ledger resolves promoted_commit from git
+            subprocess.run(["git", "add", "."], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "promote add_short_code"], cwd=repo, check=True)
+            head_sha = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=repo, text=True
+            ).strip()
+            post_ledger = change_ledger(load_kernel(specs))
+            promoted_row = {r["change_id"]: r for r in post_ledger["rows"]}["add_short_code"]
+            self.assertEqual(promoted_row["promoted_commit"], head_sha)
 
             live_cap = yaml.safe_load(
                 (specs / "capabilities" / "capability.session.yaml").read_text(encoding="utf-8")

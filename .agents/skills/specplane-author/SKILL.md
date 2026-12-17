@@ -18,15 +18,15 @@ description: Create or expand SpecPlane YAML specs (capability, foundation, syst
 5. Skim the matching example in `10-worked-examples.md` if the type is capability or component.
 6. If the user wants journey / lifecycle / information-flow richness or “what’s missing on this flow,” also load `specplane-flows`. String `flows` remain valid; mappings are optional.
 
-Do not load `specplane_schema_prompt_v9.2.1.md` unless a field is missing from those sections. Default schema is **v9.2.1** (backward-compatible with **v9.2.0** and **v9.1.0**).
+Do not load `specplane_schema_prompt_v9.2.2.md` unless a field is missing from those sections. Default schema is **v9.2.2** (backward-compatible with **v9.2.1**, **v9.2.0**, and **v9.1.0**).
 
-### v9.2.0 & v9.2.1 Authoring Affordances
-When authoring or expanding specs, leverage the v9.2.0 and v9.2.1 capabilities where appropriate:
+### v9.2.0–v9.2.2 Authoring Affordances
+When authoring or expanding specs, leverage the v9.2.0, v9.2.1, and v9.2.2 capabilities where appropriate:
 - **Capabilities:** Domain object lifecycles via `entities[]` (with `states`, `terminal_states`, `transitions`, `stores`, `disposal.delete_cascade`) and cross-capability references via `uses_entities[]` or flow `entity_ref`.
 - **Foundations:** Enforceable cross-cutting rules via `invariants[]`, scoped exceptions via `waivers[]`, and hierarchical composition via `extends[]`.
 - **System Boundaries:** Detailed 3P external contracts in `system_context.external_systems[]` (auth, scopes, test_vs_live, rate_limit, timeout_s, retry, failure_mode, webhook_verification, idempotency, pii_egress, owner_component).
-- **Containers:** 8 recognized `container_architecture.type` values (`web_app`, `api_service`, `worker`, `cli`, `mobile_app`, `data_model`, `agentic_backend`, `evaluations`) plus optional container-level `resources[]`, `technical_constraints`, `observability`, `rollout`, and `diagrams`.
-- **Components:** Typed mapping items in `implementation.contracts` (`apis`, `events`, `states`) and runtime handles via `implementation.resources[]` (`name`, `kind`, `init: lazy|eager`, `bounds`, `failure_mode`, `teardown`).
+- **Containers (v9.2.0 / v9.2.2):** 8 recognized `container_architecture.type` values (`web_app`, `api_service`, `worker`, `cli`, `mobile_app`, `data_model`, `agentic_backend`, `evaluations`) plus optional container-level `resources[]`, `runtime_assumptions[]` (v9.2.2), `technical_constraints`, `observability`, `rollout`, and `diagrams`.
+- **Components & Decisions (v9.2.0 / v9.2.2):** Typed mapping items in `implementation.contracts` (`apis`, `events`, `states`), runtime handles via `implementation.resources[]`, `implementation.realization.paths` / `shared_paths` (v9.2.2), and durable ADRs under `specs/decisions/decision.<id>.md` (v9.2.2).
 - **Diagrams:** Typed role tagging with `diagrams[].diagram_role` (`user_interaction`, `info_trust_boundary`, `data_persistence`) and Mermaid container/3P subgraph conventions.
 - **AI-Native Component Contracts (v9.2.1, all under `level: "component"`, requiring `ai_config`):**
   - `evaluator`: offline/online/both `mode`, external `dataset_ref` (never inline rows), `seed_sources[]`, open-ended `metrics[{name, threshold, scoring_method?, weight?}]`, optional `regression_gate` and `sample_rate`.

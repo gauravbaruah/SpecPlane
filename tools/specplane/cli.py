@@ -600,7 +600,7 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="specplane",
-        description="SpecPlane kernel CLI (validate / retrieve / context / blast / impact / check_sync / reconcile / list_gaps / history / run / promote / accept / init / uninstall / view / usage)",
+        description="SpecPlane kernel CLI (validate / retrieve / context / blast / impact / check_sync / reconcile / list_gaps / history / timeline / run / promote / accept / init / uninstall / view / usage)",
     )
     parser.add_argument(
         "-V",
@@ -611,7 +611,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(
         dest="command",
         required=True,
-        metavar="{validate,retrieve,context,blast,impact,check_sync,reconcile,list_gaps,history,run,checklist,criteria,record-evidence,promote,accept,init,uninstall,mcp,view,usage}",
+        metavar="{validate,retrieve,context,blast,impact,check_sync,reconcile,list_gaps,history,timeline,run,checklist,criteria,record-evidence,promote,accept,init,uninstall,mcp,view,usage}",
     )
 
     p_val = sub.add_parser("validate", help="Structural YAML / links / changelog")
@@ -989,10 +989,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_mcp = sub.add_parser(
         "mcp",
-        help="Start the stdio MCP server (retrieve, context, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence)",
+        help="Start the stdio MCP server (retrieve, context, blast, impact, check_sync, validate, list_gaps, history, timeline, run, get_acceptance_criteria, record_evidence)",
         description=(
             "Start the existing stdio MCP server. "
-            "Tools: retrieve, context, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence."
+            "Tools: retrieve, context, blast, impact, check_sync, validate, list_gaps, history, timeline, run, get_acceptance_criteria, record_evidence."
         ),
     )
     add_root_args(p_mcp)

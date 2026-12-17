@@ -5,7 +5,7 @@ alwaysApply: true
 
 # SpecPlane
 
-Default schema is v9.2.1. Follow `AGENTS.md`.
+Default schema is v9.2.2. Follow `AGENTS.md`.
 
 This repo has **two trees**: `specplane/` is the kit (language). `specs/` is the kernel product (what the CLI must do). Do not copy `specs/` into other apps. `design-docs/` is gitignored strategy, not specs.
 

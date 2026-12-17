@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "promote"]
   last_updated: "2026-12-16"
   status: "draft"
-  version: "1.0.10"
+  version: "1.0.11"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "v922_hardening_and_mcp"
+    summary: "Stop stamping pre-commit HEAD as promoted_commit in promote_change() and read promoted_commit from git archive commit in change_ledger()."
+    breaking: false
   - date: "2026-12-16"
     author: "wave2_promote_fidelity"
     summary: "Implement _apply_delta_patch, packet_inconsistencies patch checks, _promote_structural_drift_warnings, and rollback safety in promote_change inside kernel.py."

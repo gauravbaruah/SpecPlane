@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "init"]
   last_updated: "2026-12-16"
   status: "draft"
-  version: "1.9.10"
+  version: "1.9.11"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "v922_hardening_and_mcp"
+    summary: "Default initkit.py to SpecPlane v9.2.2 and specplane_schema_prompt_v9.2.2.md."
+    breaking: false
   - date: "2026-12-16"
     author: "wave1_adr_timeline"
     summary: "Include decisions in SPEC_DIR_NAMES inside initkit.py."

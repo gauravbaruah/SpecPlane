@@ -493,7 +493,7 @@ class TestFieldSeamHardening(unittest.TestCase):
     def test_container_runtime_assumptions_rule_37_and_blast(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
-            _write_config(repo, "9.2.1")
+            _write_config(repo, "9.2.2")
             specs = repo / "specs"
 
             _write_yaml(
@@ -551,7 +551,7 @@ class TestFieldSeamHardening(unittest.TestCase):
             self.assertEqual(len(comp_blast["runtime_assumptions"]), 2)
             self.assertEqual(comp_blast["runtime_assumptions"][1]["name"], "fail_fast_env")
 
-            # Rule 37 error cases under 9.2.1 vs warning under 9.1.0
+            # Rule 37 error cases under 9.2.2 vs warning under 9.2.1 (and 9.1.0)
             _write_yaml(
                 specs / "containers" / "container.api_service.yaml",
                 {
@@ -576,7 +576,7 @@ class TestFieldSeamHardening(unittest.TestCase):
             rule37_errors = [f for f in err_report.errors if f.rule == "37"]
             self.assertEqual(len(rule37_errors), 2, [f.format() for f in err_report.findings])
 
-            _write_config(repo, "9.1.0")
+            _write_config(repo, "9.2.1")
             warn_report = validate(specs, strict=False)
             self.assertEqual(
                 [f for f in warn_report.errors if f.rule == "37"],
@@ -590,7 +590,7 @@ class TestFieldSeamHardening(unittest.TestCase):
     def test_boilerplates_and_skills_parity(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             specs = Path(tmp) / "specs"
-            _write_config(Path(tmp), "9.2.1")
+            _write_config(Path(tmp), "9.2.2")
             for fname in (
                 "foundation.error_handling.yaml",
                 "foundation.security_baseline.yaml",

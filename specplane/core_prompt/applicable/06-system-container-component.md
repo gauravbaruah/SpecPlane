@@ -1,13 +1,13 @@
 ---
 section: 06-system-container-component
-canonical: ../specplane_schema_prompt_v9.2.1.md
+canonical: ../specplane_schema_prompt_v9.2.2.md
 ---
 
 # Applicable: System, container, and component specs: implements, uses, planning, implementation
 
 Load this file for the task in the [loading contract](README.md). Do not load the full master prompt unless you are changing the schema itself or the user asks for the complete reference.
 
-Canonical source: `../specplane_schema_prompt_v9.2.1.md` (same content, one file).
+Canonical source: `../specplane_schema_prompt_v9.2.2.md` (same content, one file).
 
 ---
 
@@ -141,7 +141,7 @@ container_architecture:
     #   bounds: "min=2, max=20"
     #   failure_mode: "fail_closed"
     #   teardown: "drain active queries within 10s on SIGTERM"
-  # Optional (v9.2.1): Infrastructure and topology assumptions the container depends on
+  # Optional (v9.2.2): Infrastructure and topology assumptions the container depends on
   # (each item may be a non-empty string or a mapping with assumption and optional name/fail_mode/affects_components)
   runtime_assumptions: []
     # - "Ingress terminates behind 1 proxy hop (direct Cloud Run); rightmost X-Forwarded-For IP is client IP"
@@ -225,6 +225,13 @@ planning:
 # PHASE 2: IMPLEMENTATION (Design + Engineering Focus)
 # ============================================
 implementation:
+  realization:
+    # Repo-relative file/directory paths owned primarily by this component (for context/reconcile/check_sync)
+    paths: []
+    # Optional (v9.2.2): Repo-relative paths of shared runtime files co-realized by multiple sibling components.
+    # Coverage for a shared_paths entry is satisfied in check_sync when at least one owning component is covered.
+    shared_paths: []
+
   interface:
     capabilities: []
     inputs: []

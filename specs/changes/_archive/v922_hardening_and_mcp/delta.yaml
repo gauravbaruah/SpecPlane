@@ -1,0 +1,36 @@
+change_id: "v922_hardening_and_mcp"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_change_ledger
+    summary: "Resolve promoted_commit at read time from archived proposal git history with ancestor validation and shallow-clone guard (emitting shallow_clone_warning on build_timeline), stopping pre-commit HEAD stamping during promote."
+  - id: capability.specplane_list_gaps
+    summary: "Split planned_with_unmapped_realization into honest planned_after_promotion (planned capabilities touched by promoted changes) and unmapped_realization (components lacking both paths and shared_paths)."
+  - id: capability.specplane_reconcile
+    summary: "Support implementation.realization.shared_paths alongside paths in reconcile, context mapping, and check_sync shared-group coverage."
+  - id: capability.specplane_check_sync
+    summary: "Satisfy shared_paths coverage when at least one sibling component sharing the changed file is covered."
+  - id: capability.specplane_retrieve
+    summary: "Surface linked specs/decisions ADRs in retrieve and context payloads and formatted text when present."
+  - id: capability.specplane_validate
+    summary: "Freeze v9.2.1 rules as shipped, bump default schema to v9.2.2 gating Rules 37, 38, and Rule 39 (implementation.realization.shared_paths), and keep v9.2.1 specs warning-only for v9.2.2 additions."
+  - id: capability.specplane_init
+    summary: "Default new projects created by specplane init to schemaVersion 9.2.2 and reference v9.2.2 docs."
+  - id: component.mcp_stdio
+    summary: "Expose read-only timeline and validate tools in MCP_TOOLS (12 tools total) and update CLI mcp description."
+  - id: component.cli_reconcile
+    summary: "Implement component_realization_shared_paths and shared_paths matching in reconcile(), default_changed_ids(), and build_context()."
+  - id: component.cli_check_sync
+    summary: "Group shared-path file hits in check_sync() so any covered component satisfies siblings sharing that file."
+  - id: component.cli_retrieve
+    summary: "Include related ADRs in retrieve(), format_retrieve(), _context_body(), and format_context()."
+  - id: component.cli_list_gaps
+    summary: "Compute and format planned_after_promotion and unmapped_realization cleanly in list_gaps(), plus timeline in cli.py --help usage."
+  - id: component.cli_promote
+    summary: "Stop stamping pre-commit HEAD as promoted_commit in promote_change() and read promoted_commit from git archive commit in change_ledger()."
+  - id: component.cli_validate
+    summary: "Add check_shared_paths_v922 (Rule 39) and v922_sev schema-version gating in validate.py."
+  - id: component.cli_init
+    summary: "Default initkit.py to SpecPlane v9.2.2 and specplane_schema_prompt_v9.2.2.md."
+REMOVED: []
+RENAMED: []

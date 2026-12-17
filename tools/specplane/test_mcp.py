@@ -74,6 +74,12 @@ EXPECTED_ANNOTATIONS: dict[str, dict[str, bool]] = {
         "idempotentHint": True,
         "openWorldHint": False,
     },
+    "validate": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
     "list_gaps": {
         "readOnlyHint": True,
         "destructiveHint": False,
@@ -81,6 +87,12 @@ EXPECTED_ANNOTATIONS: dict[str, dict[str, bool]] = {
         "openWorldHint": False,
     },
     "history": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
+    "timeline": {
         "readOnlyHint": True,
         "destructiveHint": False,
         "idempotentHint": True,
@@ -181,8 +193,10 @@ class McpCatalogTests(unittest.TestCase):
                 "blast",
                 "impact",
                 "check_sync",
+                "validate",
                 "list_gaps",
                 "history",
+                "timeline",
                 "run",
                 "get_acceptance_criteria",
                 "record_evidence",
@@ -190,7 +204,8 @@ class McpCatalogTests(unittest.TestCase):
         )
         names = [row["name"] for row in tool_descriptors()]
         self.assertEqual(names, list(MCP_TOOLS))
-        self.assertNotIn("validate", names)
+        self.assertIn("validate", names)
+        self.assertIn("timeline", names)
         self.assertNotIn("promote", names)
         self.assertNotIn("accept", names)
         self.assertNotIn("infer", names)
@@ -210,8 +225,10 @@ class McpCatalogTests(unittest.TestCase):
                 "blast",
                 "impact",
                 "check_sync",
+                "validate",
                 "list_gaps",
                 "history",
+                "timeline",
                 "run",
                 "get_acceptance_criteria",
                 "record_evidence",
@@ -220,7 +237,7 @@ class McpCatalogTests(unittest.TestCase):
 
     def test_tool_descriptions_schemas_and_annotations(self) -> None:
         descriptors = tool_descriptors()
-        self.assertEqual(len(descriptors), 10)
+        self.assertEqual(len(descriptors), 12)
         by_name = {row["name"]: row for row in descriptors}
         self.assertEqual(set(by_name), set(EXPECTED_ANNOTATIONS))
 
@@ -470,15 +487,18 @@ class McpCatalogTests(unittest.TestCase):
                 "blast",
                 "impact",
                 "check_sync",
+                "validate",
                 "list_gaps",
                 "history",
+                "timeline",
                 "run",
                 "get_acceptance_criteria",
                 "record_evidence",
             ),
         )
         names = [row["name"] for row in tool_descriptors()]
-        self.assertNotIn("validate", names)
+        self.assertIn("validate", names)
+        self.assertIn("timeline", names)
         self.assertNotIn("promote", names)
         self.assertNotIn("accept", names)
         self.assertNotIn("infer", names)

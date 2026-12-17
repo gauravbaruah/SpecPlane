@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "retrieve"]
-  last_updated: "2026-12-07"
+  last_updated: "2026-12-16"
   status: "planned"
-  version: "1.5.5"
+  version: "1.5.6"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "v922_hardening_and_mcp"
+    summary: "Surface linked specs/decisions ADRs in retrieve and context payloads and formatted text when present."
+    breaking: false
   - date: "2026-12-07"
     author: "release_0_1_0a9"
     summary: "Suggest closest matching spec IDs (or plain-English empty-repo guidance when 0 specs exist) when not found in retrieve and context."
@@ -77,6 +81,7 @@ responsibilities:
   - "Order context output so specification, active change, declared implementation paths, and sensor evidence appear before history; deduplicate multi-component context history; and default both retrieve and context to a compact 3-entry recent history digest with --history {recent,all,none}."
   - "Disambiguate MCP retrieve vs context tool descriptions so agents use context for file-path or edit-time task orientation and retrieve for full canonical spec records by ID."
   - "Suggest closest matching spec IDs (or plain-English empty-repo guidance when 0 specs exist) when not found in retrieve and context."
+  - "Surface linked specs/decisions ADRs in retrieve and context payloads and formatted text when present."
 
 flows:
   - "retrieve <id> for a messy capability"

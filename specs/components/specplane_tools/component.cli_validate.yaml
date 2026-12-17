@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli"]
   last_updated: "2026-12-16"
   status: "draft"
-  version: "1.4.12"
+  version: "1.4.13"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "v922_hardening_and_mcp"
+    summary: "Add check_shared_paths_v922 (Rule 39) and v922_sev schema-version gating in validate.py."
+    breaking: false
   - date: "2026-12-16"
     author: "wave1_adr_timeline"
     summary: "Implement validate_decisions() (Rule 38) with _parse_md_front_matter() in validate.py wired into validate()."

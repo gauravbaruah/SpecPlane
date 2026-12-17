@@ -38,9 +38,9 @@ AGENTS_MARK = "# SpecPlane (this product)"
 
 CONSUMING_AGENTS = """# SpecPlane (this product)
 
-This project uses SpecPlane v9.2.1. Specs live in `specs/`. Schema files live in `specplane/`.
+This project uses SpecPlane v9.2.2. Specs live in `specs/`. Schema files live in `specplane/`.
 
-Do not ingest `specplane/core_prompt/specplane_schema_prompt_v9.2.1.md` into a coding session.
+Do not ingest `specplane/core_prompt/specplane_schema_prompt_v9.2.2.md` into a coding session.
 
 Nouns, verbs, and the loop are in `specplane/dialect.md`.
 
@@ -297,7 +297,7 @@ def init_kit(
 
         config = {
             "version": 1,
-            "schemaVersion": "9.2.1",
+            "schemaVersion": "9.2.2",
             "specRoot": "specs",
             "strictMode": False,
             "kitCommit": kit_commit(kit_root),
