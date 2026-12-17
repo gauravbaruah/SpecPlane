@@ -6,13 +6,17 @@ meta:
   domain: "infrastructure"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "viewer"]
-  last_updated: "2026-12-16"
+  last_updated: "2026-12-17"
   status: "draft"
-  version: "1.6.5"
+  version: "1.6.6"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-17"
+    author: "wave4c_projection_export_integrity"
+    summary: "Implement _SafeNodeIds, cardinality-aware ER vs neutral flowchart projection, complete flow/lifecycle/information projection, change_ledger parity in build_payload(), and --focus / --exclude-adr-bodies scoped export_site with export_manifest.json."
+    breaking: false
   - date: "2026-12-16"
     author: "wave3_viewer_v2"
     summary: "Extend view.py payload builder, ER/flow diagram projectors, export_site(), --export CLI flag in cli.py/view.py, and viewer/app.js + app.css UI for Timeline, Decisions, non-open changes, and ?focus/?tab/?embed=1 support."
@@ -90,6 +94,8 @@ implementation:
     paths:
       - "tools/specplane/view.py"
       - "tools/specplane/viewer/"
+    shared_paths:
+      - "tools/specplane/cli.py"
   dependencies:
     internal: []
     external: []

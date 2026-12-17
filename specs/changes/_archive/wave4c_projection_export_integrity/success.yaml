@@ -1,0 +1,59 @@
+change_id: wave4c_projection_export_integrity
+kind: evolve
+criteria:
+  - id: criterion.sp05_truthful_er_relationships
+    promise: capability.specplane_viewer
+    outcome: "erDiagram renders only explicit declared cardinalities while undeclared relationships, delete_cascade, and uses_entities render in a neutral flowchart LR."
+  - id: criterion.sp06_collision_safe_diagram_ids
+    promise: component.cli_view
+    outcome: "Distinct entities differing only in punctuation (billing.account, billing-account, billing_account) receive distinct Mermaid node IDs with exact raw display labels."
+  - id: criterion.sp07_complete_flow_projections
+    promise: capability.specplane_viewer
+    outcome: "Flows with stages, lifecycle, and information render all declared sections and connect information items non-sequentially."
+  - id: criterion.sp08_scoped_export_and_manifest
+    promise: component.cli_view
+    outcome: "Scoped --export --focus and --exclude-adr-bodies filter data.json and payload.js at the data layer and write export_manifest.json with disclosure metadata."
+  - id: criterion.sp09_viewer_ledger_date_parity
+    promise: capability.specplane_viewer
+    outcome: "Viewer changes[] surface canonical change_ledger dates, opened_source, and promoted_commit identically to CLI history and timeline."
+sensors:
+  - id: sensor_sp05_truthful_er_relationships
+    criteria: [criterion.sp05_truthful_er_relationships]
+    promise: capability.specplane_viewer
+    must_not: "undeclared relationships, uses_entities, or delete_cascade edges fabricate ||--o{ cardinality in erDiagram"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4c_projection_export_integrity.TestWave4cProjectionExportIntegrity.test_sp05_truthful_cardinality_and_neutral_relationships
+  - id: sensor_sp06_collision_safe_diagram_ids
+    criteria: [criterion.sp06_collision_safe_diagram_ids]
+    promise: component.cli_view
+    must: "punctuation-colliding entity names produce distinct Mermaid node IDs with preserved raw labels"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4c_projection_export_integrity.TestWave4cProjectionExportIntegrity.test_sp06_collision_safe_diagram_node_ids
+  - id: sensor_sp07_complete_flow_projections
+    criteria: [criterion.sp07_complete_flow_projections]
+    promise: capability.specplane_viewer
+    must: "flows declaring stages, lifecycle, and information project all sections without inventing sequential edges between information items"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4c_projection_export_integrity.TestWave4cProjectionExportIntegrity.test_sp07_complete_flow_lifecycle_and_non_sequential_info
+  - id: sensor_sp08_scoped_export_and_manifest
+    criteria: [criterion.sp08_scoped_export_and_manifest]
+    promise: component.cli_view
+    must_not: "scoped --export bundles disclose unrelated records, decisions, or unstripped ADR bodies inside data.json or payload.js"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4c_projection_export_integrity.TestWave4cProjectionExportIntegrity.test_sp08_scoped_export_filters_payload_and_writes_manifest
+  - id: sensor_sp09_viewer_ledger_date_parity
+    criteria: [criterion.sp09_viewer_ledger_date_parity]
+    promise: capability.specplane_viewer
+    must: "viewer changes[] match change_ledger() opened, opened_source, and promoted_at provenance"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4c_projection_export_integrity.TestWave4cProjectionExportIntegrity.test_sp09_viewer_changes_match_canonical_change_ledger

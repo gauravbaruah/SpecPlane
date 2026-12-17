@@ -1,0 +1,10 @@
+change_id: wave4c_projection_export_integrity
+kind: evolve
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_viewer
+    summary: "Project explicit ER cardinalities vs neutral relationship flowcharts without inventing ||--o{ (SP-05), generate collision-safe Mermaid node IDs (SP-06), project stages/lifecycle/information together non-sequentially for information (SP-07), unify viewer change metadata with change_ledger (SP-09), and enforce data-layer --focus / --exclude-adr-bodies export scoping with export_manifest.json (SP-08)."
+  - id: component.cli_view
+    summary: "Implement _SafeNodeIds, cardinality-aware ER vs neutral flowchart projection, complete flow/lifecycle/information projection, change_ledger parity in build_payload(), and --focus / --exclude-adr-bodies scoped export_site with export_manifest.json."
+REMOVED: []
+RENAMED: []

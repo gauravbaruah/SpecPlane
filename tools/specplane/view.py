@@ -8,6 +8,7 @@ tree itself, reimplement impact, or call a model.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -29,6 +30,7 @@ if __package__:
         _date_str,
         _read_decision_meta,
         build_timeline,
+        change_ledger,
         check_sync,
         lifecycle_summary,
         list_gaps,
@@ -48,6 +50,7 @@ else:
         _date_str,
         _read_decision_meta,
         build_timeline,
+        change_ledger,
         check_sync,
         lifecycle_summary,
         list_gaps,
@@ -129,7 +132,12 @@ def _archived_changes(spec_root: Path) -> list[Change]:
     ]
 
 
-def _public_change(kernel: Any, change: Change, state: str) -> dict[str, Any]:
+def _public_change(
+    kernel: Any,
+    change: Change,
+    state: str,
+    ledger_row: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     slug = change.path.name
     sensors = _viewer_sensors(change)
     is_archived = state == "archived"
@@ -154,9 +162,15 @@ def _public_change(kernel: Any, change: Change, state: str) -> dict[str, Any]:
         folder = ("specs/changes/_archive/" if is_archived else "specs/changes/") + slug + "/"
 
     decision_meta = _read_decision_meta(change)
-    promoted_at = _date_str(change.data.get("promoted_at"))
-    closed_at = _date_str(change.data.get("closed_at"))
-    shipped_at = promoted_at or closed_at
+    row = ledger_row or {}
+    opened = str(row.get("opened") or _opened(change.data.get("opened")))
+    opened_inferred = bool(row.get("opened_inferred", False))
+    opened_source = str(row.get("opened_source") or ("explicit" if opened else "unknown"))
+    promoted_at = str(row.get("promoted_at") or _date_str(change.data.get("promoted_at")))
+    closed_at = str(row.get("closed_at") or _date_str(change.data.get("closed_at")))
+    shipped_at = str(row.get("shipped_at") or promoted_at or closed_at)
+    decision_summary = str(row.get("decision_summary") or decision_meta.get("summary") or "")
+    decision_ids = list(row.get("decision_ids") or decision_meta.get("decision_ids") or [])
     payload: dict[str, Any] = {
         "id": slug,
         "kind": change.kind,
@@ -164,18 +178,22 @@ def _public_change(kernel: Any, change: Change, state: str) -> dict[str, Any]:
         "status": str(change.status or state),
         "why": str(change.data.get("why") or "").strip(),
         "promise_ids": list(change.promise_ids),
-        "opened": _opened(change.data.get("opened")),
+        "opened": opened,
+        "opened_inferred": opened_inferred,
+        "opened_source": opened_source,
         "promoted_at": promoted_at,
         "closed_at": closed_at,
         "shipped_at": shipped_at,
+        "promoted_commit": str(row.get("promoted_commit") or ""),
+        "pr": str(row.get("pr") or ""),
         "delta": _delta(change.data),
         "folder": folder,
         "check_sync": checked,
         "decision": {
             "exists": bool(decision_meta.get("exists")),
-            "status": str(decision_meta.get("status") or ""),
-            "summary": str(decision_meta.get("summary") or ""),
-            "decision_ids": list(decision_meta.get("decision_ids") or []),
+            "status": str(row.get("decision_status") or decision_meta.get("status") or ""),
+            "summary": decision_summary,
+            "decision_ids": decision_ids,
             "supersedes": list(decision_meta.get("supersedes") or []),
             "superseded_by": str(decision_meta.get("superseded_by") or ""),
         },
@@ -247,12 +265,21 @@ def build_payload(
             continue
         records[doc.spec_id] = _record(row, doc, kernel)
 
+    ledger = change_ledger(kernel)
+    ledger_by_id: dict[str, dict[str, Any]] = {}
+    for row in ledger.get("rows") or []:
+        cid = str(row.get("change_id") or "").strip()
+        if cid:
+            ledger_by_id[cid] = row
+
     changes: list[dict[str, Any]] = []
     for change in kernel.changes:
         state = "in-flight" if change.open else (str(change.status or "closed").strip().lower() or "closed")
-        changes.append(_public_change(kernel, change, state))
+        lrow = ledger_by_id.get(change.change_id) or ledger_by_id.get(change.path.name)
+        changes.append(_public_change(kernel, change, state, ledger_row=lrow))
     for change in _archived_changes(kernel.spec_root):
-        changes.append(_public_change(kernel, change, "archived"))
+        lrow = ledger_by_id.get(change.change_id) or ledger_by_id.get(change.path.name)
+        changes.append(_public_change(kernel, change, "archived", ledger_row=lrow))
 
     impacts: dict[str, Any] = {}
     for spec_id in records:
@@ -459,6 +486,40 @@ def _activation_meaning(value: str) -> str:
     }.get(value, "Runtime activation state")
 
 
+class _SafeNodeIds:
+    """Collision-safe deterministic Mermaid node ID registry."""
+
+    def __init__(self, prefix: str = "") -> None:
+        self._prefix = prefix
+        self._raw_to_id: dict[str, str] = {}
+        self._id_to_raw: dict[str, str] = {}
+
+    def node_id(self, raw: Any, *, prefix: str | None = None) -> str:
+        raw_text = str(raw or "").strip()
+        pfx = prefix if prefix is not None else self._prefix
+        cache_key = f"{pfx}:{raw_text}"
+        if cache_key in self._raw_to_id:
+            return self._raw_to_id[cache_key]
+        cleaned = re.sub(r"[^A-Za-z0-9_]", "_", raw_text)
+        cleaned = re.sub(r"_+", "_", cleaned).strip("_")
+        if not cleaned:
+            cleaned = "node"
+        if cleaned[0].isdigit():
+            cleaned = f"n_{cleaned}"
+        base = f"{pfx}_{cleaned}" if pfx else cleaned
+        candidate = base
+        if candidate in self._id_to_raw and self._id_to_raw[candidate] != raw_text:
+            digest = hashlib.sha1(raw_text.encode("utf-8")).hexdigest()[:6]
+            candidate = f"{base}_{digest}"
+            n = 2
+            while candidate in self._id_to_raw and self._id_to_raw[candidate] != raw_text:
+                candidate = f"{base}_{digest}_{n}"
+                n += 1
+        self._raw_to_id[cache_key] = candidate
+        self._id_to_raw[candidate] = raw_text
+        return candidate
+
+
 def _mermaid_id(prefix: str, text: str, index: int) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9_]", "_", str(text or "").strip())
     cleaned = re.sub(r"_+", "_", cleaned).strip("_")
@@ -552,34 +613,65 @@ def _auto_project_flow_diagrams(doc: Any) -> list[dict[str, Any]]:
             continue
         flow_id = _filled(item.get("id") or item.get("name") or f"flow_{idx + 1}")
         goal = _filled(item.get("goal") or item.get("description"))
+        ids = _SafeNodeIds()
         lines = ["flowchart LR"]
         prev_node = ""
-        node_steps = stages if stages else lc_steps
-        if node_steps:
-            for s_idx, stage in enumerate(node_steps):
-                node_id = _mermaid_id("S", stage, s_idx)
+        anchor_node = ""
+        if stages:
+            for s_idx, stage in enumerate(stages):
+                node_id = ids.node_id(f"{s_idx}:{stage}", prefix="S")
                 lines.append(f'  {node_id}["{_mermaid_label(stage)}"]')
                 if prev_node:
                     lines.append(f"  {prev_node} --> {node_id}")
+                else:
+                    anchor_node = node_id
+                prev_node = node_id
+            if lc_steps:
+                lines.append("  subgraph Lifecycle")
+                lc_prev = ""
+                lc_first = ""
+                for l_idx, lc in enumerate(lc_steps):
+                    lc_id = ids.node_id(f"{l_idx}:{lc}", prefix="L")
+                    lines.append(f'    {lc_id}["{_mermaid_label(lc)}"]')
+                    if lc_prev:
+                        lines.append(f"    {lc_prev} --> {lc_id}")
+                    else:
+                        lc_first = lc_id
+                    lc_prev = lc_id
+                lines.append("  end")
+                if anchor_node and lc_first:
+                    lines.append(f"  {anchor_node} -.-> {lc_first}")
+        elif lc_steps:
+            for l_idx, lc in enumerate(lc_steps):
+                node_id = ids.node_id(f"{l_idx}:{lc}", prefix="S")
+                lines.append(f'  {node_id}["{_mermaid_label(lc)}"]')
+                if prev_node:
+                    lines.append(f"  {prev_node} --> {node_id}")
+                else:
+                    anchor_node = node_id
                 prev_node = node_id
         else:
-            start_id = _mermaid_id("F", flow_id, 0)
+            start_id = ids.node_id(flow_id, prefix="F")
             lines.append(f'  {start_id}["{_mermaid_label(flow_id)}"]')
+            anchor_node = start_id
             prev_node = start_id
-        if info_steps and not stages and lc_steps:
-            # Attach information annotations cleanly alongside lifecycle chain
+
+        if info_steps:
+            # Render information items non-sequentially (never fabricate linear ordering)
+            link_src = anchor_node or prev_node
+            lines.append("  subgraph Information")
+            info_nodes: list[str] = []
             for i_idx, info in enumerate(info_steps):
-                i_id = _mermaid_id("I", info, i_idx)
-                lines.append(f'  {i_id}["{_mermaid_label(info)}"]')
-                lines.append(f"  {prev_node} -.-> {i_id}")
-        elif info_steps and not stages and not lc_steps:
-            for i_idx, info in enumerate(info_steps):
-                i_id = _mermaid_id("I", info, i_idx)
-                lines.append(f'  {i_id}["{_mermaid_label(info)}"]')
-                lines.append(f"  {prev_node} --> {i_id}")
-                prev_node = i_id
+                i_id = ids.node_id(f"{i_idx}:{info}", prefix="I")
+                lines.append(f'    {i_id}["{_mermaid_label(info)}"]')
+                info_nodes.append(i_id)
+            lines.append("  end")
+            if link_src:
+                for i_id in info_nodes:
+                    lines.append(f"  {link_src} -.-> {i_id}")
+
         for o_idx, (ok_key, ok_val) in enumerate(outcome_items):
-            out_id = _mermaid_id("O", ok_key, o_idx)
+            out_id = ids.node_id(f"{o_idx}:{ok_key}", prefix="O")
             lines.append(f'  {out_id}(["{_mermaid_label(ok_key + ": " + ok_val)}"])')
             lines.append(f"  {prev_node} --> {out_id}")
         row: dict[str, Any] = {
@@ -661,9 +753,31 @@ def _auto_project_entity_diagrams(doc: Any) -> list[dict[str, Any]]:
         raw_trans = entity.get("transitions") if isinstance(entity.get("transitions"), list) else []
         if not states and not raw_trans:
             continue
+        state_ids = _SafeNodeIds()
         lines = ["stateDiagram-v2"]
+        all_states: list[str] = []
+        seen_state_names: set[str] = set()
+        for s in states:
+            if s not in seen_state_names:
+                seen_state_names.add(s)
+                all_states.append(s)
+        for tr in raw_trans:
+            if isinstance(tr, dict):
+                for key in ("from", "to"):
+                    val = _filled(tr.get(key))
+                    if val and val not in seen_state_names:
+                        seen_state_names.add(val)
+                        all_states.append(val)
+        for term in sorted(terminals):
+            if term and term not in seen_state_names:
+                seen_state_names.add(term)
+                all_states.append(term)
+        for raw_state in all_states:
+            sid = state_ids.node_id(raw_state)
+            if sid != raw_state:
+                lines.append(f'  state "{_mermaid_label(raw_state)}" as {sid}')
         if states:
-            first_id = _state_id(states[0], "state_0")
+            first_id = state_ids.node_id(states[0])
             lines.append(f"  [*] --> {first_id}")
         seen_edges: set[tuple[str, str, str]] = set()
         for t_idx, tr in enumerate(raw_trans):
@@ -673,8 +787,8 @@ def _auto_project_entity_diagrams(doc: Any) -> list[dict[str, Any]]:
             dst = _filled(tr.get("to"))
             if not src or not dst:
                 continue
-            src_id = _state_id(src, f"s_from_{t_idx}")
-            dst_id = _state_id(dst, f"s_to_{t_idx}")
+            src_id = state_ids.node_id(src)
+            dst_id = state_ids.node_id(dst)
             trigger = _filled(tr.get("trigger") or tr.get("actor"))
             key = (src_id, dst_id, trigger)
             if key in seen_edges:
@@ -686,11 +800,11 @@ def _auto_project_entity_diagrams(doc: Any) -> list[dict[str, Any]]:
                 lines.append(f"  {src_id} --> {dst_id}")
         if not raw_trans and len(states) > 1:
             for s_idx in range(len(states) - 1):
-                a_id = _state_id(states[s_idx], f"s_{s_idx}")
-                b_id = _state_id(states[s_idx + 1], f"s_{s_idx + 1}")
+                a_id = state_ids.node_id(states[s_idx])
+                b_id = state_ids.node_id(states[s_idx + 1])
                 lines.append(f"  {a_id} --> {b_id}")
         for term in sorted(terminals):
-            lines.append(f"  {_state_id(term, 'end_state')} --> [*]")
+            lines.append(f"  {state_ids.node_id(term)} --> [*]")
         out.append({
             "type": "state",
             "title": f"Entity Lifecycle: {ent_name}",
@@ -709,11 +823,56 @@ def _er_entity_id(raw: Any) -> str:
     return cleaned or "ENTITY"
 
 
+_CARDINALITY_OP_MAP: dict[str, str] = {
+    "1:1": "||--||",
+    "one_to_one": "||--||",
+    "one-to-one": "||--||",
+    "1:0..1": "||--o|",
+    "1:0..1?": "||--o|",
+    "one_to_zero_or_one": "||--o|",
+    "one-to-zero-or-one": "||--o|",
+    "1:n": "||--o{",
+    "1:0..*": "||--o{",
+    "1:*": "||--o{",
+    "one_to_many": "||--o{",
+    "one-to-many": "||--o{",
+    "one_to_zero_or_more": "||--o{",
+    "1:1..*": "||--|{",
+    "1:+": "||--|{",
+    "one_to_one_or_more": "||--|{",
+    "one-to-one-or-more": "||--|{",
+    "n:1": "}o--||",
+    "*:1": "}o--||",
+    "many_to_one": "}o--||",
+    "many-to-one": "}o--||",
+    "n:m": "}o--o{",
+    "m:n": "}o--o{",
+    "*:*": "}o--o{",
+    "many_to_many": "}o--o{",
+    "many-to-many": "}o--o{",
+}
+
+
+def _mermaid_cardinality_op(raw: Any) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    norm = re.sub(r"\s+", "", raw.strip().lower())
+    return _CARDINALITY_OP_MAP.get(norm)
+
+
 def _auto_project_er_diagram(doc: Any) -> list[dict[str, Any]]:
-    """Auto-project Mermaid erDiagram when data schema fields or relationships are declared."""
+    """Auto-project truthful entity schemas (erDiagram for fields/declared cardinality, neutral flowchart otherwise)."""
     entities_map: dict[str, list[tuple[str, str]]] = {}
-    edges: list[tuple[str, str, str]] = []
-    has_rich_schema = False
+    er_edges: list[tuple[str, str, str, str]] = []
+    neutral_edges: list[tuple[str, str, str, str]] = []  # (src, dst, kind, label)
+    has_fields = False
+
+    def _add_rel(src: str, dst: str, label: str, cardinality_raw: Any) -> None:
+        op = _mermaid_cardinality_op(cardinality_raw)
+        if op is not None:
+            er_edges.append((src, op, dst, label))
+        else:
+            neutral_edges.append((src, dst, "rel", f"{label} (cardinality unknown)"))
 
     raw_entities = doc.data.get("entities")
     if isinstance(raw_entities, list):
@@ -726,7 +885,7 @@ def _auto_project_er_diagram(doc: Any) -> list[dict[str, Any]]:
             fields: list[tuple[str, str]] = []
             raw_fields = ent.get("fields") or ent.get("attributes")
             if isinstance(raw_fields, list) and raw_fields:
-                has_rich_schema = True
+                has_fields = True
                 for f in raw_fields:
                     if isinstance(f, str) and _filled(f):
                         fields.append(("string", _er_entity_id(f)))
@@ -736,41 +895,38 @@ def _auto_project_er_diagram(doc: Any) -> list[dict[str, Any]]:
                         if fname:
                             fields.append((ftype, fname))
             elif isinstance(raw_fields, dict) and raw_fields:
-                has_rich_schema = True
+                has_fields = True
                 for fname, fmeta in raw_fields.items():
                     ftype = _er_entity_id(fmeta.get("type") if isinstance(fmeta, dict) else (fmeta or "string")).lower()
                     fields.append((ftype, _er_entity_id(fname)))
             entities_map[eid] = fields
             raw_rels = ent.get("relationships")
             if isinstance(raw_rels, list) and raw_rels:
-                has_rich_schema = True
                 for rel in raw_rels:
                     if isinstance(rel, dict):
                         target = _filled(rel.get("target") or rel.get("to") or rel.get("entity"))
                         label = _filled(rel.get("label") or rel.get("type") or "rel")
                         if target:
                             entities_map.setdefault(target, [])
-                            edges.append((eid, target, label))
+                            _add_rel(eid, target, label, rel.get("cardinality"))
                     elif isinstance(rel, str) and _filled(rel):
-                        entities_map.setdefault(_filled(rel), [])
-                        edges.append((eid, _filled(rel), "rel"))
+                        target = _filled(rel)
+                        entities_map.setdefault(target, [])
+                        _add_rel(eid, target, "rel", None)
             disposal = ent.get("disposal")
             if isinstance(disposal, dict):
                 for target in as_str_list(disposal.get("delete_cascade")):
-                    has_rich_schema = True
                     entities_map.setdefault(target, [])
-                    edges.append((eid, target, "cascade_delete"))
+                    neutral_edges.append((eid, target, "cascade_delete", "cascade_delete"))
 
     raw_uses = as_str_list(doc.data.get("uses_entities"))
     if raw_uses and entities_map:
-        has_rich_schema = True
         first_owned = next(iter(entities_map))
         for u in raw_uses:
             entities_map.setdefault(u, [])
             if u != first_owned:
-                edges.append((first_owned, u, "uses"))
+                neutral_edges.append((first_owned, u, "uses", "uses"))
 
-    # Also inspect contracts.data_models / implementation.contracts.data_models when relationships exist
     contracts = doc.data.get("contracts")
     if not isinstance(contracts, dict):
         contracts = dig(doc.data, "implementation", "contracts")
@@ -778,7 +934,6 @@ def _auto_project_er_diagram(doc: Any) -> list[dict[str, Any]]:
         models = contracts.get("data_models")
         top_rels = contracts.get("relationships")
         if isinstance(top_rels, list) and top_rels and isinstance(models, dict) and models:
-            has_rich_schema = True
             for rel in top_rels:
                 if isinstance(rel, dict):
                     src = _filled(rel.get("from") or rel.get("source"))
@@ -787,14 +942,13 @@ def _auto_project_er_diagram(doc: Any) -> list[dict[str, Any]]:
                     if src and dst:
                         entities_map.setdefault(src, [])
                         entities_map.setdefault(dst, [])
-                        edges.append((src, dst, lbl))
+                        _add_rel(src, dst, lbl, rel.get("cardinality"))
         if isinstance(models, dict):
             for mname, mdef in models.items():
                 if not isinstance(mdef, dict):
                     continue
                 mrels = mdef.get("relationships")
                 if isinstance(mrels, list) and mrels:
-                    has_rich_schema = True
                     entities_map.setdefault(str(mname), [])
                     for rel in mrels:
                         if isinstance(rel, dict):
@@ -802,39 +956,79 @@ def _auto_project_er_diagram(doc: Any) -> list[dict[str, Any]]:
                             lbl = _filled(rel.get("label") or rel.get("type") or "rel")
                             if dst:
                                 entities_map.setdefault(dst, [])
-                                edges.append((str(mname), dst, lbl))
+                                _add_rel(str(mname), dst, lbl, rel.get("cardinality"))
 
-    if not has_rich_schema or not entities_map:
-        return []
-
-    lines = ["erDiagram"]
-    for eid, fields in entities_map.items():
-        node = _er_entity_id(eid)
-        if fields:
+    out: list[dict[str, Any]] = []
+    if (has_fields or er_edges) and entities_map:
+        er_ids = _SafeNodeIds()
+        er_entities_to_emit = set(
+            eid for eid, flds in entities_map.items() if flds
+        )
+        for src, _op, dst, _lbl in er_edges:
+            er_entities_to_emit.add(src)
+            er_entities_to_emit.add(dst)
+        if not er_entities_to_emit:
+            er_entities_to_emit = set(entities_map.keys())
+        lines = ["erDiagram"]
+        for eid, fields in entities_map.items():
+            if eid not in er_entities_to_emit:
+                continue
+            node = er_ids.node_id(eid)
             lines.append(f"  {node} {{")
             for ftype, fname in fields:
                 lines.append(f"    {ftype} {fname}")
             lines.append("  }")
-        else:
-            lines.append(f"  {node} {{")
-            lines.append("  }")
-    seen_edges: set[tuple[str, str, str]] = set()
-    for src, dst, lbl in edges:
-        key = (_er_entity_id(src), _er_entity_id(dst), lbl)
-        if key in seen_edges:
-            continue
-        seen_edges.add(key)
-        lines.append(f'  {key[0]} ||--o{{ {key[1]} : "{_mermaid_label(lbl)}"')
+        seen_er: set[tuple[str, str, str, str]] = set()
+        for src, op, dst, lbl in er_edges:
+            key = (er_ids.node_id(src), op, er_ids.node_id(dst), lbl)
+            if key in seen_er:
+                continue
+            seen_er.add(key)
+            lines.append(f'  {key[0]} {key[1]} {key[2]} : "{_mermaid_label(lbl)}"')
+        out.append({
+            "type": "erDiagram",
+            "title": f"Data Model & Declared Cardinalities ({doc.spec_id})",
+            "description": "Auto-projected from declared entity schemas and explicit cardinalities.",
+            "mermaid": "\n".join(lines),
+            "auto_projected": True,
+            "diagram_role": "data_persistence",
+            "source": "entities",
+        })
 
-    return [{
-        "type": "erDiagram",
-        "title": f"Data Model & Entity Relationships ({doc.spec_id})",
-        "description": "Auto-projected from declared entity schemas and relationships.",
-        "mermaid": "\n".join(lines),
-        "auto_projected": True,
-        "diagram_role": "data_persistence",
-        "source": "entities",
-    }]
+    if neutral_edges:
+        flow_ids = _SafeNodeIds()
+        lines = ["flowchart LR"]
+        referenced: list[str] = []
+        seen_nodes: set[str] = set()
+        for src, dst, _kind, _lbl in neutral_edges:
+            for endpoint in (src, dst):
+                if endpoint not in seen_nodes:
+                    seen_nodes.add(endpoint)
+                    referenced.append(endpoint)
+        for raw_name in referenced:
+            nid = flow_ids.node_id(raw_name)
+            lines.append(f'  {nid}["{_mermaid_label(raw_name)}"]')
+        seen_neutral: set[tuple[str, str, str, str]] = set()
+        for src, dst, kind, lbl in neutral_edges:
+            s_id = flow_ids.node_id(src)
+            d_id = flow_ids.node_id(dst)
+            key = (s_id, d_id, kind, lbl)
+            if key in seen_neutral:
+                continue
+            seen_neutral.add(key)
+            arrow = "==>" if kind == "cascade_delete" else "-.->"
+            lines.append(f'  {s_id} {arrow}|"{_mermaid_label(lbl)}"| {d_id}')
+        out.append({
+            "type": "flowchart",
+            "title": f"Entity Relationships & Dependencies ({doc.spec_id})",
+            "description": "Neutral relationship, dependency, and deletion-cascade map without invented cardinality.",
+            "mermaid": "\n".join(lines),
+            "auto_projected": True,
+            "diagram_role": "data_persistence",
+            "source": "entities",
+        })
+
+    return out
 
 
 def _auto_project_diagrams(doc: Any) -> list[dict[str, Any]]:
@@ -1172,17 +1366,213 @@ def _collect_yaml_parse_errors(spec_root: Path) -> list[dict[str, str]]:
     return errors
 
 
+def _normalize_focus_ids(raw: list[str] | str | None) -> list[str]:
+    items = [raw] if isinstance(raw, str) else list(raw or [])
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        for part in str(item or "").split(","):
+            pid = part.strip()
+            if pid and pid not in seen:
+                seen.add(pid)
+                out.append(pid)
+    return out
+
+
+def _change_spec_ids(change: dict[str, Any]) -> set[str]:
+    ids: set[str] = {str(x).strip() for x in (change.get("promise_ids") or []) if str(x).strip()}
+    delta = change.get("delta")
+    if isinstance(delta, dict):
+        for key in ("added", "modified", "removed", "renamed", "replaced", "retired", "attempted"):
+            for item in delta.get(key) or []:
+                if isinstance(item, str) and item.strip():
+                    ids.add(item.strip())
+                elif isinstance(item, dict):
+                    for fld in ("id", "from", "to", "successor"):
+                        val = item.get(fld)
+                        if isinstance(val, str) and val.strip():
+                            ids.add(val.strip())
+    return ids
+
+
+def _filter_gaps(gaps: dict[str, Any], keep_ids: set[str], kept_change_ids: set[str]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    all_kept = keep_ids | kept_change_ids
+    for key, val in (gaps or {}).items():
+        if key in (
+            "phase1_no_join",
+            "replaced",
+            "pending_acceptance",
+            "inactive_live",
+            "planned_after_promotion",
+            "unmapped_realization",
+        ) and isinstance(val, list):
+            out[key] = [item for item in val if item in keep_ids]
+        elif key in ("open_changes", "missing_success_sensor", "inferred_unpromoted", "stale_evidence") and isinstance(val, list):
+            kept_items = []
+            for item in val:
+                if isinstance(item, str):
+                    head = item.split("/", 1)[0].strip()
+                    if item in all_kept or head in all_kept:
+                        kept_items.append(item)
+                elif isinstance(item, dict):
+                    cid = str(item.get("change_id") or item.get("id") or "").strip()
+                    if cid in all_kept:
+                        kept_items.append(item)
+            out[key] = kept_items
+        elif key == "capability_hotspots" and isinstance(val, list):
+            out[key] = [
+                item for item in val
+                if isinstance(item, dict) and str(item.get("id") or "").strip() in keep_ids
+            ]
+        elif key == "sensor_breakdown" and isinstance(val, dict):
+            out[key] = {k: v for k, v in val.items() if k in kept_change_ids}
+        else:
+            out[key] = val
+    return out
+
+
+def _filter_payload_for_export(
+    payload: dict[str, Any],
+    *,
+    focus_ids: list[str] | str | None = None,
+    exclude_adr_bodies: bool = False,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Filter exported payload at the data layer so scoped bundles cannot disclose unrelated records."""
+    focus_list = _normalize_focus_ids(focus_ids)
+    records = dict(payload.get("records") or {})
+    impacts = dict(payload.get("impacts") or {})
+    changes = list(payload.get("changes") or [])
+    decisions = [dict(d) for d in (payload.get("decisions") or [])]
+    timeline = dict(payload.get("timeline") or {})
+    gaps = dict(payload.get("gaps") or {})
+
+    if focus_list:
+        keep_ids: set[str] = set(focus_list)
+        for fid in focus_list:
+            imp = impacts.get(fid)
+            if isinstance(imp, dict):
+                for node in imp.get("affected") or []:
+                    if isinstance(node, dict) and str(node.get("id") or "").strip():
+                        keep_ids.add(str(node["id"]).strip())
+        records = {k: v for k, v in records.items() if k in keep_ids}
+        filtered_changes: list[dict[str, Any]] = []
+        for c in changes:
+            if _change_spec_ids(c) & keep_ids:
+                c_copy = dict(c)
+                c_copy["promise_ids"] = [s for s in (c.get("promise_ids") or []) if s in keep_ids]
+                filtered_changes.append(c_copy)
+        changes = filtered_changes
+        kept_change_ids = {str(c.get("id") or "").strip() for c in changes if str(c.get("id") or "").strip()}
+        impacts = {
+            k: v
+            for k, v in impacts.items()
+            if k in keep_ids or (k.startswith("change:") and k[7:] in kept_change_ids)
+        }
+        filtered_decisions: list[dict[str, Any]] = []
+        for d in decisions:
+            if (set(d.get("affected_spec_ids") or []) & keep_ids) or (
+                str(d.get("change_id") or "").strip() in kept_change_ids
+            ):
+                d_copy = dict(d)
+                d_copy["affected_spec_ids"] = [
+                    s for s in (d.get("affected_spec_ids") or []) if s in keep_ids
+                ]
+                filtered_decisions.append(d_copy)
+        decisions = filtered_decisions
+        kept_decision_ids = {str(d.get("id") or "").strip() for d in decisions if str(d.get("id") or "").strip()}
+        raw_entries = list(timeline.get("entries") or [])
+        kept_entries: list[dict[str, Any]] = []
+        for e in raw_entries:
+            if (
+                (set(e.get("touched_ids") or []) & keep_ids)
+                or (set(e.get("spec_ids") or []) & keep_ids)
+                or (str(e.get("spec_id") or "").strip() in keep_ids)
+                or (str(e.get("change_id") or "").strip() in kept_change_ids)
+                or (str(e.get("id") or "").strip() in kept_decision_ids)
+                or (set(e.get("decision_ids") or []) & kept_decision_ids)
+            ):
+                e_copy = dict(e)
+                if "touched_ids" in e_copy:
+                    e_copy["touched_ids"] = [s for s in (e.get("touched_ids") or []) if s in keep_ids]
+                if "spec_ids" in e_copy:
+                    e_copy["spec_ids"] = [s for s in (e.get("spec_ids") or []) if s in keep_ids]
+                kept_entries.append(e_copy)
+        timeline = {
+            **timeline,
+            "spec_id": focus_list[0] if len(focus_list) == 1 else str(timeline.get("spec_id") or ""),
+            "count": len(kept_entries),
+            "entries": kept_entries,
+        }
+        gaps = _filter_gaps(gaps, keep_ids, kept_change_ids)
+
+    if exclude_adr_bodies:
+        for d in decisions:
+            d["body"] = ""
+            d["body_omitted"] = True
+
+    filtered = dict(payload)
+    filtered["records"] = records
+    filtered["impacts"] = impacts
+    filtered["changes"] = changes
+    filtered["decisions"] = decisions
+    filtered["timeline"] = timeline
+    filtered["gaps"] = gaps
+
+    scope = "scoped" if focus_list else "full"
+    included_adr_bodies = bool(not exclude_adr_bodies and len(decisions) > 0)
+    if scope == "full" and included_adr_bodies:
+        disclosure_warning = "Full export includes all specifications, change history, and full ADR bodies."
+    elif scope == "full":
+        disclosure_warning = "Full export includes all specifications and change history (ADR bodies omitted)."
+    elif included_adr_bodies:
+        disclosure_warning = (
+            f"Scoped export restricted to {len(records)} spec(s) from focus={focus_list}; "
+            "matching ADR bodies are included."
+        )
+    else:
+        disclosure_warning = ""
+
+    manifest = {
+        "scope": scope,
+        "focus_ids": focus_list,
+        "exclude_adr_bodies": bool(exclude_adr_bodies),
+        "included_spec_ids": sorted(records.keys()),
+        "counts": {
+            "records": len(records),
+            "changes": len(changes),
+            "decisions": len(decisions),
+            "timeline_entries": len((timeline or {}).get("entries") or []),
+        },
+        "disclosure_warning": disclosure_warning,
+    }
+    filtered["export_manifest"] = manifest
+    return filtered, manifest
+
+
 def export_site(
     spec_root: Path,
     export_dir: Path,
     project_id: str | None = None,
+    *,
+    focus_ids: list[str] | str | None = None,
+    exclude_adr_bodies: bool = False,
 ) -> Path:
-    """Write a self-contained static viewer bundle (plus data.json) without starting a server."""
+    """Write a self-contained static viewer bundle (plus data.json and export_manifest.json) without starting a server."""
     payload, _errors = build_payload_safe(spec_root, project_id, watch=False)
+    filtered, manifest = _filter_payload_for_export(
+        payload,
+        focus_ids=focus_ids,
+        exclude_adr_bodies=exclude_adr_bodies,
+    )
     out = export_dir.resolve()
-    write_site(payload, out)
+    write_site(filtered, out)
     (out / "data.json").write_text(
-        json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+        json.dumps(filtered, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    (out / "export_manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
     return (out / "index.html").resolve()
@@ -1559,6 +1949,18 @@ def main(argv: list[str] | None = None) -> int:
         help="Export a self-contained offline static viewer folder (with data.json) and exit",
     )
     parser.add_argument(
+        "--focus",
+        action="append",
+        default=[],
+        help="Restrict --export payload to focused spec ID(s) and their blast neighborhood (repeatable or comma-separated)",
+    )
+    parser.add_argument(
+        "--exclude-adr-bodies",
+        action="store_true",
+        default=False,
+        help="Omit full Markdown ADR bodies from --export data.json and payload.js",
+    )
+    parser.add_argument(
         "--no-watch",
         action="store_false",
         dest="watch",
@@ -1572,7 +1974,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     project_id = current_project_id(args.config_dir.resolve())
     if args.export is not None:
-        index_path = export_site(spec_root, args.export, project_id)
+        index_path = export_site(
+            spec_root,
+            args.export,
+            project_id,
+            focus_ids=getattr(args, "focus", None),
+            exclude_adr_bodies=bool(getattr(args, "exclude_adr_bodies", False)),
+        )
         sys.stdout.write(str(index_path) + "\n")
         return 0
     out = args.out if args.out is not None else args.config_dir / ".specplane" / "view"

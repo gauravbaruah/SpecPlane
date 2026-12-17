@@ -1,0 +1,128 @@
+{
+  "schema": "specplane-evidence/v1",
+  "source": "local_run",
+  "sources_present": [
+    "local_run"
+  ],
+  "change_id": "wave4c_projection_export_integrity",
+  "latest_run_id": "20261217T141501Z_26bb89b7",
+  "timestamp": "2026-12-17T14:15:01Z",
+  "spec_revision": "sha256:e44fe1debb3be3cd155eab78d2796d7b9e916990e525f29073dfe99ff4cfb544",
+  "commit_sha": "03ad3df3ebc83d9d08990f07a961956a472196a7",
+  "local_run_spec_revision": "sha256:e44fe1debb3be3cd155eab78d2796d7b9e916990e525f29073dfe99ff4cfb544",
+  "local_run_commit_sha": "03ad3df3ebc83d9d08990f07a961956a472196a7",
+  "ok": true,
+  "lifecycle": {
+    "bit": "live",
+    "acceptance": "accepted",
+    "activation": "on",
+    "merged_dark": false,
+    "specs": {
+      "capability.specplane_viewer": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      },
+      "component.cli_view": {
+        "bit": "live",
+        "acceptance": "accepted",
+        "acceptance_explicit": false,
+        "activation": "on",
+        "activation_explicit": false,
+        "merged_dark": false
+      }
+    }
+  },
+  "stale": false,
+  "stale_reasons": [],
+  "sensors": [
+    {
+      "sensor_id": "sensor_sp05_truthful_er_relationships",
+      "criterion_id": "criterion.sp05_truthful_er_relationships",
+      "criteria": [
+        "criterion.sp05_truthful_er_relationships"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave4c_projection_export_integrity.TestWave4cProjectionExportIntegrity.test_sp05_truthful_cardinality_and_neutral_relationships"
+      ],
+      "skips": 0,
+      "duration_ms": 89,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_sp06_collision_safe_diagram_ids",
+      "criterion_id": "criterion.sp06_collision_safe_diagram_ids",
+      "criteria": [
+        "criterion.sp06_collision_safe_diagram_ids"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave4c_projection_export_integrity.TestWave4cProjectionExportIntegrity.test_sp06_collision_safe_diagram_node_ids"
+      ],
+      "skips": 0,
+      "duration_ms": 76,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_sp07_complete_flow_projections",
+      "criterion_id": "criterion.sp07_complete_flow_projections",
+      "criteria": [
+        "criterion.sp07_complete_flow_projections"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave4c_projection_export_integrity.TestWave4cProjectionExportIntegrity.test_sp07_complete_flow_lifecycle_and_non_sequential_info"
+      ],
+      "skips": 0,
+      "duration_ms": 78,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_sp08_scoped_export_and_manifest",
+      "criterion_id": "criterion.sp08_scoped_export_and_manifest",
+      "criteria": [
+        "criterion.sp08_scoped_export_and_manifest"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave4c_projection_export_integrity.TestWave4cProjectionExportIntegrity.test_sp08_scoped_export_filters_payload_and_writes_manifest"
+      ],
+      "skips": 0,
+      "duration_ms": 237,
+      "failure_detail": ""
+    },
+    {
+      "sensor_id": "sensor_sp09_viewer_ledger_date_parity",
+      "criterion_id": "criterion.sp09_viewer_ledger_date_parity",
+      "criteria": [
+        "criterion.sp09_viewer_ledger_date_parity"
+      ],
+      "source": "local_run",
+      "outcome": "pass",
+      "result": "pass",
+      "error_kind": "",
+      "test_names": [
+        "tools.specplane.test_wave4c_projection_export_integrity.TestWave4cProjectionExportIntegrity.test_sp09_viewer_changes_match_canonical_change_ledger"
+      ],
+      "skips": 0,
+      "duration_ms": 275,
+      "failure_detail": ""
+    }
+  ]
+}

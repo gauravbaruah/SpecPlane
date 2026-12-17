@@ -1,0 +1,11 @@
+id: wave4c_projection_export_integrity
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-17"
+opened: "2026-12-17"
+promise_ids:
+  - capability.specplane_viewer
+  - component.cli_view
+why: "Make viewer projections truthful (SP-05..SP-07), unify change ledger dates (SP-09), and scope static export payloads at data layer with export_manifest.json (SP-08)."
+scope_notes:
+  - "No schema version bump; hardens viewer auto-projections, ledger parity, and --export scoping."
