@@ -2,14 +2,14 @@
 
 SpecPlane brings declared intent into the CI loop. The check asks whether a change is accounted for by declared intent and bound evidence. A coverage pass is declared coverage, not behavioral agreement.
 
-`specplane init` copies `ci_gate.py` with the CLI and does not write this file. Paste it into a product repo if a pull request should run the kernel when no agent does. It is available, not automatically installed, and not a required GitHub check.
+`specplane init --vendor-cli` copies `ci_gate.py` with the CLI and does not write this file. Paste it into a product repo if a pull request should run the kernel when no agent does. It is available, not automatically installed, and not a required GitHub check.
 
 The job calls the existing commands. It does not add a verb, and it does not turn the check into a required GitHub check. That stays a branch-protection choice.
 
 On each pull request the script:
 
 1. `validate` on `specs/`.
-2. `check_sync` with its default changed-set: changed spec YAML, plus a component whose `implementation.realization.paths` match a changed file. It does not parse application source. An unmapped app file stays advisory. No covering open change fails the job. This runs even when the diff has no `specs/changes/<slug>/` folder.
+2. `check_sync` with its default changed-set: changed spec YAML, plus a component whose `implementation.realization.paths` or `implementation.realization.shared_paths` match a changed file. It does not parse application source. An unmapped app file stays advisory. No covering open change fails the job. This runs even when the diff has no `specs/changes/<slug>/` folder.
 3. When the diff does contain `specs/changes/<slug>/` or `specs/changes/_archive/<slug>/`, also `check_sync --change <slug>` and `run --change <slug>`. OPEN and PROMOTED both run. MIXED (open and archive) fails. PARTIAL (an archive whose live specs do not match that packet) fails. `run` invokes binds on that packet. `check_sync` still does not execute sensors.
 
 `--apply-diff` soft-resets that CI checkout to the merge base so the default changed-set sees the pull-request diff. Do not run it in a checkout you want to keep.
@@ -39,4 +39,4 @@ jobs:
           --apply-diff
 ```
 
-Init copies `tools/specplane/ci_gate.py`. Init does not write this workflow. This repository’s own workflows install this checkout as a package, because this repository is a Python package. A product repo should not. `pip install pyyaml` is enough when you do not copy `requirements.txt`.
+`specplane init --vendor-cli` copies `tools/specplane/ci_gate.py`. Init does not write this workflow. Note `fetch-depth: 0` also preserves git archive provenance for `specplane timeline` and `specplane view --export`. This repository’s own workflows install this checkout as a package, because this repository is a Python package. A product repo should not. `pip install pyyaml` is enough when you do not copy `requirements.txt`.

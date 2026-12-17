@@ -71,7 +71,7 @@ Private and gitignored. Please leave these uncommitted and unpublished: `trial-i
 
 Two different jobs — pick one per session:
 
-1. **Kit / schema** — field changes go in the v9.2.1 **reference** first, then the matching applicable section. Do not put schema prose into `specs/`.
+1. **Kit / schema** — field changes go in the v9.2.2 **reference** first, then the matching applicable section. Do not put schema prose into `specs/`.
 2. **Kernel product** — if it could move a kernel promise, PRE retrieve. If nothing live matches, wait on interpretations before the folder; after blast, wait on reuse, extend, compose, or build. On a hit, one wait, and do not add a parallel capability or component. Then implement in `tools/specplane/`. That tree is the app: POST must `check_sync --change <slug> --changed-ids`, then `run --change <slug>`, for the matching `component.cli_*`. Do not invent CLI behavior that is not in `specs/`.
 
 Please leave the Docusaurus viewer archived. Please leave private consumer toolkits (Bhajami, Progress Flow) out of this repo. `specplane/foundations/` boilerplates are starters, not the kernel product tree.
