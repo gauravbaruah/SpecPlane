@@ -191,7 +191,7 @@ class TestWave2PromoteFidelity(unittest.TestCase):
                                 "set": {"meta.owner": "checkout-team"},
                                 "append": {
                                     "system_context.external_systems": [
-                                        {"id": "existing_ext", "name": "Duplicate Ignored"},
+                                        {"id": "existing_ext", "name": "Existing Ext", "failure_mode": "Retry"},
                                         {
                                             "id": "stripe_billing",
                                             "name": "Stripe Billing",

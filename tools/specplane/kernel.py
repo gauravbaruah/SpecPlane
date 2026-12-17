@@ -3624,9 +3624,25 @@ def _iter_delta_ops(change: Change) -> list[dict[str, Any]]:
     return ops
 
 
+def _parse_dot_path(raw: Any) -> tuple[list[str], str]:
+    """Parse a strict dot-delimited field path, rejecting empty or whitespace segments."""
+    if not isinstance(raw, str):
+        return [], "path must be a string"
+    stripped = raw.strip()
+    if not stripped:
+        return [], "empty path"
+    if raw != stripped or stripped.startswith(".") or stripped.endswith("."):
+        return [], f"malformed dot path '{raw}'"
+    segments = stripped.split(".")
+    for seg in segments:
+        if not seg or any(ch.isspace() for ch in seg):
+            return [], f"malformed dot path '{raw}'"
+    return segments, ""
+
+
 def _get_dot_path(data: dict[str, Any], dot_path: str) -> tuple[bool, Any]:
-    parts = [part.strip() for part in str(dot_path or "").split(".") if part.strip()]
-    if not parts:
+    parts, err = _parse_dot_path(dot_path)
+    if err or not parts:
         return False, None
     cur: Any = data
     for part in parts:
@@ -3636,21 +3652,25 @@ def _get_dot_path(data: dict[str, Any], dot_path: str) -> tuple[bool, Any]:
     return True, cur
 
 
-def _item_in_list(existing: list[Any], item: Any) -> bool:
+def _classify_list_item(existing: list[Any], item: Any) -> str:
+    """Return 'exact', 'conflict' (matching id/name with differing payload), or 'absent'."""
     for row in existing:
         if row == item:
-            return True
-        if isinstance(item, dict) and isinstance(row, dict):
+            return "exact"
+    if isinstance(item, dict):
+        for row in existing:
+            if not isinstance(row, dict):
+                continue
             if "id" in item and item.get("id") is not None and row.get("id") == item.get("id"):
-                return True
+                return "conflict"
             if (
                 "id" not in item
                 and "name" in item
                 and item.get("name") is not None
                 and row.get("name") == item.get("name")
             ):
-                return True
-    return False
+                return "conflict"
+    return "absent"
 
 
 def _validate_delta_patch(patch: Any, target_id: str) -> list[str]:
@@ -3661,28 +3681,47 @@ def _validate_delta_patch(patch: Any, target_id: str) -> list[str]:
     for key in patch:
         if str(key) not in allowed:
             problems.append(f"unsupported patch op '{key}' on {target_id}")
+    write_targets: list[tuple[str, tuple[str, ...], str]] = []
     if "set_status" in patch:
         val = str(patch.get("set_status") or "").strip()
         if not val:
             problems.append(f"patch.set_status must be non-empty on {target_id}")
+        else:
+            write_targets.append(("set_status", ("meta", "status"), "meta.status"))
     if "set" in patch:
         raw_set = patch.get("set")
         if not isinstance(raw_set, dict):
             problems.append(f"patch.set must be a mapping on {target_id}")
         else:
             for k in raw_set:
-                if not str(k).strip():
-                    problems.append(f"patch.set contains empty path on {target_id}")
+                parts, perr = _parse_dot_path(k)
+                if perr:
+                    problems.append(f"patch.set {perr} on {target_id}")
+                else:
+                    write_targets.append(("set", tuple(parts), str(k)))
     if "append" in patch:
         raw_append = patch.get("append")
         if not isinstance(raw_append, dict):
             problems.append(f"patch.append must be a mapping on {target_id}")
         else:
             for k, items in raw_append.items():
-                if not str(k).strip():
-                    problems.append(f"patch.append contains empty path on {target_id}")
+                parts, perr = _parse_dot_path(k)
+                if perr:
+                    problems.append(f"patch.append {perr} on {target_id}")
                 elif not isinstance(items, list):
                     problems.append(f"patch.append '{k}' must be a list on {target_id}")
+                else:
+                    write_targets.append(("append", tuple(parts), str(k)))
+    for i in range(len(write_targets)):
+        op_a, path_a, label_a = write_targets[i]
+        for j in range(i + 1, len(write_targets)):
+            op_b, path_b, label_b = write_targets[j]
+            n = min(len(path_a), len(path_b))
+            if path_a[:n] == path_b[:n]:
+                problems.append(
+                    f"conflicting patch operations on {target_id}: "
+                    f"{op_a} '{label_a}' overlaps {op_b} '{label_b}'"
+                )
     return problems
 
 
@@ -3695,7 +3734,7 @@ def _patch_needs_apply(loaded: dict[str, Any], patch: dict[str, Any]) -> bool:
     raw_set = patch.get("set")
     if isinstance(raw_set, dict):
         for dot_path, val in raw_set.items():
-            found, cur = _get_dot_path(loaded, str(dot_path))
+            found, cur = _get_dot_path(loaded, dot_path)
             if not found or cur != val:
                 return True
     raw_append = patch.get("append")
@@ -3703,13 +3742,13 @@ def _patch_needs_apply(loaded: dict[str, Any], patch: dict[str, Any]) -> bool:
         for dot_path, items in raw_append.items():
             if not isinstance(items, list):
                 continue
-            found, cur = _get_dot_path(loaded, str(dot_path))
+            found, cur = _get_dot_path(loaded, dot_path)
             if not found or not isinstance(cur, list):
                 if items:
                     return True
                 continue
             for item in items:
-                if not _item_in_list(cur, item):
+                if _classify_list_item(cur, item) != "exact":
                     return True
     return False
 
@@ -3729,7 +3768,10 @@ def _apply_delta_patch(data: dict[str, Any], patch: dict[str, Any], target_id: s
     raw_set = patch.get("set")
     if isinstance(raw_set, dict):
         for dot_path, val in raw_set.items():
-            parts = [part.strip() for part in str(dot_path).split(".") if part.strip()]
+            parts, perr = _parse_dot_path(dot_path)
+            if perr:
+                problems.append(f"patch.set {perr} on {target_id}")
+                continue
             cur: Any = data
             for part in parts[:-1]:
                 if part not in cur or cur[part] is None:
@@ -3748,7 +3790,10 @@ def _apply_delta_patch(data: dict[str, Any], patch: dict[str, Any], target_id: s
         for dot_path, items in raw_append.items():
             if not isinstance(items, list):
                 continue
-            parts = [part.strip() for part in str(dot_path).split(".") if part.strip()]
+            parts, perr = _parse_dot_path(dot_path)
+            if perr:
+                problems.append(f"patch.append {perr} on {target_id}")
+                continue
             cur = data
             for part in parts[:-1]:
                 if part not in cur or cur[part] is None:
@@ -3773,9 +3818,14 @@ def _apply_delta_patch(data: dict[str, Any], patch: dict[str, Any], target_id: s
                 )
                 continue
             for item in items:
-                copied = copy.deepcopy(item)
-                if not _item_in_list(existing, copied):
-                    existing.append(copied)
+                status = _classify_list_item(existing, item)
+                if status == "conflict":
+                    problems.append(
+                        f"patch.append '{dot_path}' identity conflict on {target_id}: "
+                        "existing item shares id/name with differing fields"
+                    )
+                elif status == "absent":
+                    existing.append(copy.deepcopy(item))
     return problems
 
 
@@ -3789,7 +3839,11 @@ def _verify_patch_applied(loaded: dict[str, Any], patch: dict[str, Any], target_
     raw_set = patch.get("set")
     if isinstance(raw_set, dict):
         for dot_path, val in raw_set.items():
-            found, cur = _get_dot_path(loaded, str(dot_path))
+            parts, perr = _parse_dot_path(dot_path)
+            if perr:
+                problems.append(f"patch.set {perr} on {target_id}")
+                continue
+            found, cur = _get_dot_path(loaded, ".".join(parts))
             if not found or cur != val:
                 problems.append(f"live field '{dot_path}' does not match delta patch: {target_id}")
     raw_append = patch.get("append")
@@ -3797,13 +3851,22 @@ def _verify_patch_applied(loaded: dict[str, Any], patch: dict[str, Any], target_
         for dot_path, items in raw_append.items():
             if not isinstance(items, list):
                 continue
-            found, cur = _get_dot_path(loaded, str(dot_path))
+            parts, perr = _parse_dot_path(dot_path)
+            if perr:
+                problems.append(f"patch.append {perr} on {target_id}")
+                continue
+            found, cur = _get_dot_path(loaded, ".".join(parts))
             if not found or not isinstance(cur, list):
                 if items:
                     problems.append(f"live list '{dot_path}' missing delta patch items: {target_id}")
                 continue
             for item in items:
-                if not _item_in_list(cur, item):
+                status = _classify_list_item(cur, item)
+                if status == "conflict":
+                    problems.append(
+                        f"live list '{dot_path}' has identity conflict for patched item on {target_id}"
+                    )
+                elif status != "exact":
                     problems.append(
                         f"live list '{dot_path}' missing patched item on {target_id}"
                     )
@@ -3813,13 +3876,19 @@ def _verify_patch_applied(loaded: dict[str, Any], patch: dict[str, Any], target_
 def _patch_touches(patch: dict[str, Any], dot_path: str) -> bool:
     if dot_path == "meta.status" and patch.get("set_status"):
         return True
+    target_parts, terr = _parse_dot_path(dot_path)
+    if terr:
+        return False
     for section in ("set", "append"):
         mapping = patch.get(section)
         if not isinstance(mapping, dict):
             continue
         for k in mapping:
-            ks = str(k).strip()
-            if ks == dot_path or ks.startswith(dot_path + ".") or dot_path.startswith(ks + "."):
+            k_parts, kerr = _parse_dot_path(k)
+            if kerr:
+                continue
+            n = min(len(k_parts), len(target_parts))
+            if k_parts[:n] == target_parts[:n]:
                 return True
     return False
 
@@ -4492,31 +4561,46 @@ def promote_change(
             "lifecycle": pre_lifecycle,
             "problems": problems,
         }
-    has_patch = any(
-        isinstance(entry["row"].get("patch"), dict) and bool(entry["row"].get("patch"))
-        for entry in _iter_delta_ops(change)
-    )
-    snapshots: list[tuple[Path, str | None]] = (
-        [
-            (path, path.read_text(encoding="utf-8") if path.exists() else None)
-            for path, _ in pending
-        ]
-        if has_patch
-        else []
-    )
-    if has_patch and proposal_text:
+    snapshots: list[tuple[Path, str | None]] = [
+        (path, path.read_text(encoding="utf-8") if path.exists() else None)
+        for path, _ in pending
+    ]
+    if proposal_text:
         snapshots.append(
             (proposal, proposal.read_text(encoding="utf-8") if proposal.exists() else None)
         )
-    for path, text in pending:
-        path.write_text(text, encoding="utf-8")
-    if proposal_text:
-        proposal.write_text(proposal_text, encoding="utf-8")
-    archive_root = dest.parent
-    archive_root.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(change.path), str(dest))
+    try:
+        for path, text in pending:
+            path.write_text(text, encoding="utf-8")
+        if proposal_text:
+            proposal.write_text(proposal_text, encoding="utf-8")
+        archive_root = dest.parent
+        archive_root.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(change.path), str(dest))
+    except OSError as exc:
+        if dest.exists() and not change.path.exists():
+            shutil.move(str(dest), str(change.path))
+        for path, orig_text in snapshots:
+            if orig_text is None:
+                if path.exists():
+                    path.unlink()
+            else:
+                path.write_text(orig_text, encoding="utf-8")
+        return {
+            "ok": False,
+            "state": CHANGE_OPEN,
+            "slug": name,
+            "noop": False,
+            "dry_run": False,
+            "diffs": [],
+            "conflicts": [],
+            "warnings": promote_warnings,
+            "stale_evidence": staleness,
+            "lifecycle": pre_lifecycle,
+            "problems": [f"promote write error: {exc}"],
+        }
     problems = _validate_problems(kernel.spec_root)
-    if problems and has_patch:
+    if problems:
         if dest.exists() and not change.path.exists():
             shutil.move(str(dest), str(change.path))
         for path, orig_text in snapshots:
@@ -4542,20 +4626,6 @@ def promote_change(
     _, archived_change = resolve_change(reloaded, name)
     post_change = archived_change or change
     post_lifecycle = _change_lifecycle_snapshot(reloaded, post_change)
-    if problems:
-        return {
-            "ok": False,
-            "state": CHANGE_PROMOTED,
-            "slug": name,
-            "noop": False,
-            "dry_run": False,
-            "diffs": [],
-            "conflicts": [],
-            "warnings": promote_warnings,
-            "stale_evidence": staleness,
-            "lifecycle": post_lifecycle,
-            "problems": problems,
-        }
     evidence_manifest_path = ""
     if record:
         manifest_file = dest / "evidence.json"

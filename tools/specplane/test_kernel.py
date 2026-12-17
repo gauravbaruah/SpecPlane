@@ -1547,7 +1547,7 @@ class TestPromoteChange(unittest.TestCase):
             )
             first = promote_change(load_kernel(spec_root), "ship_demo", today="2026-10-06")
             self.assertFalse(first["ok"], first)
-            self.assertEqual(first["state"], "PROMOTED")
+            self.assertEqual(first["state"], "OPEN")
             self.assertTrue(any("introduced_in" in item for item in first["problems"]))
             archived = live_path.read_bytes()
             second = promote_change(load_kernel(spec_root), "ship_demo", today="2026-10-07")

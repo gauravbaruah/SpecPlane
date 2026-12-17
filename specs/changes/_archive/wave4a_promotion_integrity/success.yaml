@@ -1,0 +1,76 @@
+change_id: "wave4a_promotion_integrity"
+kind: "evolve"
+criteria:
+  - id: criterion.sp01_append_identity_conflict
+    promise: capability.specplane_change_folders
+    outcome: "patch.append distinguishes exact idempotent matches from identity conflicts (matching id or name with differing fields) during both apply and post-promote verification."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_sp01_append_identity_conflict
+  - id: criterion.sp02_strict_dot_paths
+    promise: component.cli_promote
+    outcome: "Malformed dot paths (., ..., .meta.status, meta..status, whitespace) are rejected cleanly before mutating any live file."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_sp02_strict_dot_paths
+  - id: criterion.sp03_conflicting_patch_ops
+    promise: component.cli_promote
+    outcome: "Overlapping or contradictory patch writes (set_status + set.meta.status, ancestor/descendant set, set + append same path) are rejected in preflight."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_sp03_conflicting_patch_ops
+  - id: criterion.unconditional_rollback_and_freshness
+    promise: capability.specplane_change_folders
+    outcome: "Non-patch multi-spec promotions roll back completely on post-write validation/IO failures and delta-patch edits invalidate recorded evidence."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_unconditional_rollback_and_freshness
+sensors:
+  - id: sensor_sp01_append_identity_conflict
+    promise: capability.specplane_change_folders
+    criteria:
+      - criterion.sp01_append_identity_conflict
+    must_not: "patch.append MUST NOT treat an identity collision as an already-applied item"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave4a_promotion_integrity.TestWave4aPromotionIntegrity.test_sp01_append_identity_conflict_id_and_name"
+  - id: sensor_sp02_strict_dot_paths
+    promise: component.cli_promote
+    criteria:
+      - criterion.sp02_strict_dot_paths
+    must: "malformed dot paths are rejected without mutating live specs"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave4a_promotion_integrity.TestWave4aPromotionIntegrity.test_sp02_malformed_patch_paths_rejected"
+  - id: sensor_sp03_conflicting_patch_ops
+    promise: component.cli_promote
+    criteria:
+      - criterion.sp03_conflicting_patch_ops
+    must: "overlapping and contradictory patch writes are rejected in preflight"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave4a_promotion_integrity.TestWave4aPromotionIntegrity.test_sp03_conflicting_and_overlapping_patch_ops_rejected"
+  - id: sensor_unconditional_rollback_and_freshness
+    promise: capability.specplane_change_folders
+    criteria:
+      - criterion.unconditional_rollback_and_freshness
+    must_not: "failed promotion MUST NOT leave partial edits in live specs and mutated delta patches invalidate recorded evidence"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_wave4a_promotion_integrity.TestWave4aPromotionIntegrity.test_unconditional_rollback_and_delta_evidence_freshness"
