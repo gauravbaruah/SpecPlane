@@ -528,7 +528,13 @@ def cmd_view(args: argparse.Namespace) -> int:
     project_id = current_project_id(args.config_dir.resolve())
     export_dir = getattr(args, "export", None)
     if export_dir is not None:
-        index_path = export_site(spec_root, export_dir, project_id)
+        index_path = export_site(
+            spec_root,
+            export_dir,
+            project_id,
+            focus_ids=getattr(args, "focus", None),
+            exclude_adr_bodies=bool(getattr(args, "exclude_adr_bodies", False)),
+        )
         print(str(index_path))
         return 0
     out = args.out if args.out is not None else args.config_dir / ".specplane" / "view"
@@ -1039,6 +1045,18 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Export a self-contained offline static viewer folder (with data.json) and exit",
+    )
+    p_view.add_argument(
+        "--focus",
+        action="append",
+        default=[],
+        help="Restrict --export payload to focused spec ID(s) and their blast neighborhood (repeatable or comma-separated)",
+    )
+    p_view.add_argument(
+        "--exclude-adr-bodies",
+        action="store_true",
+        default=False,
+        help="Omit full Markdown ADR bodies from --export data.json and payload.js",
     )
     p_view.add_argument(
         "--no-watch",

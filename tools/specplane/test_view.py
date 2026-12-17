@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("SPECPLANE_TELEMETRY", "0")
 
 from cli import main as cli_main  # noqa: E402
-from kernel import Change, list_gaps, load_kernel  # noqa: E402
+from kernel import Change, change_ledger, list_gaps, load_kernel  # noqa: E402
 from view import (  # noqa: E402
     DEFAULT_PORT,
     _delta,
@@ -173,8 +173,13 @@ class ViewerModelTests(unittest.TestCase):
 
     def test_design_time_change(self) -> None:
         change = next(item for item in self.payload["changes"] if item["id"] == "billing_retry")
+        ledger_row = next(
+            row for row in change_ledger(self.kernel)["rows"] if row["change_id"] == "billing_retry"
+        )
         self.assertIn("capability.billing", change["promise_ids"])
-        self.assertEqual(change["opened"], "")
+        self.assertEqual(change["opened"], ledger_row["opened"])
+        self.assertEqual(change["opened_source"], ledger_row["opened_source"])
+        self.assertTrue(change["opened"])
         self.assertEqual(_opened("2026-09-25"), "2026-09-25")
         self.assertEqual(_opened(date(2026, 9, 25)), "2026-09-25")
         self.assertEqual(_opened(""), "")

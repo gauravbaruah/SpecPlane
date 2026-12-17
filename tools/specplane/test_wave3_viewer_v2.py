@@ -241,8 +241,13 @@ class TestWave3ViewerV2(unittest.TestCase):
             self.assertIn("erDiagram", er_diag["mermaid"])
             self.assertIn("UploadJob {", er_diag["mermaid"])
             self.assertIn("uuid household_id", er_diag["mermaid"])
-            self.assertIn("UploadJob ||--o{ Household", er_diag["mermaid"])
-            self.assertIn("UploadJob ||--o{ Finding", er_diag["mermaid"])
+            self.assertNotIn("||--o{", er_diag["mermaid"])
+            rel_diag = next(
+                d for d in diags if d["source"] == "entities" and d["type"] == "flowchart"
+            )
+            self.assertIn("flowchart LR", rel_diag["mermaid"])
+            self.assertIn("belongs_to (cardinality unknown)", rel_diag["mermaid"])
+            self.assertIn("cascade_delete", rel_diag["mermaid"])
 
     def test_static_export_and_ui_deep_link_embed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
