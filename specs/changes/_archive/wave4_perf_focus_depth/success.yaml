@@ -1,0 +1,37 @@
+change_id: wave4_perf_focus_depth
+kind: evolve
+criteria:
+  - id: criterion.batched_git_provenance
+    promise: capability.specplane_change_ledger
+    outcome: "change_ledger resolves opened dates and archive promoted_commits across multiple packets via a single batched git log pass and matches single-file history."
+  - id: criterion.viewer_single_ledger_pass
+    promise: component.cli_view
+    outcome: "build_payload calls change_ledger only once by forwarding the computed ledger into build_timeline."
+  - id: criterion.focus_depth_scoped_export
+    promise: capability.specplane_viewer
+    outcome: "view --export --focus <id> --focus-depth <n> bounds exported records and nested impact details to <= n hops, records focus_depth in export_manifest.json, and rejects negative depth."
+sensors:
+  - id: sensor_batched_git_provenance
+    criteria: [criterion.batched_git_provenance]
+    promise: capability.specplane_change_ledger
+    must: "batched _git_changes_provenance_index matches single-file git dates/commits across renames with at most two git calls"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4_perf_focus_depth.TestWave4PerfFocusDepth.test_batched_git_provenance_and_rename_parity
+  - id: sensor_viewer_single_ledger_pass
+    criteria: [criterion.viewer_single_ledger_pass]
+    promise: component.cli_view
+    must: "build_payload reuses change_ledger once across changes and timeline"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4_perf_focus_depth.TestWave4PerfFocusDepth.test_build_payload_runs_change_ledger_once
+  - id: sensor_focus_depth_scoped_export
+    criteria: [criterion.focus_depth_scoped_export]
+    promise: capability.specplane_viewer
+    must_not: "negative --focus-depth succeeds or --focus-depth <n> exports specs beyond distance n"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4_perf_focus_depth.TestWave4PerfFocusDepth.test_focus_depth_bounding_and_validation

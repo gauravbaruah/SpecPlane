@@ -1,0 +1,14 @@
+change_id: wave4_perf_focus_depth
+kind: evolve
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_change_ledger
+    summary: "Batch git creation/rename provenance across specs/changes in a single git log pass and reuse computed ledgers across build_timeline/build_payload."
+  - id: capability.specplane_viewer
+    summary: "Support optional --focus-depth <n> hop bounds on --export --focus, pruning nested impact perspectives to the kept subgraph and recording focus_depth in export_manifest.json."
+  - id: component.cli_list_gaps
+    summary: "Implement _git_changes_provenance_index(), single-pass change_ledger(kernel) git resolution + ancestor cache, and build_timeline(..., ledger=...) reuse."
+  - id: component.cli_view
+    summary: "Reuse canonical change_ledger inside build_payload()/build_timeline(), add --focus-depth CLI flag with non-negative validation, and prune kept impacts to focus_depth."
+REMOVED: []
+RENAMED: []

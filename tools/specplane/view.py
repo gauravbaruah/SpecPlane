@@ -300,7 +300,7 @@ def build_payload(
         "records": records,
         "changes": changes,
         "decisions": _serialize_decisions(kernel),
-        "timeline": build_timeline(kernel),
+        "timeline": build_timeline(kernel, ledger=ledger),
         "gaps": list_gaps(kernel),
         "impacts": impacts,
         "payload_gaps": PAYLOAD_GAPS,
@@ -1432,13 +1432,78 @@ def _filter_gaps(gaps: dict[str, Any], keep_ids: set[str], kept_change_ids: set[
     return out
 
 
+def _trim_impact_to_keep(
+    imp: dict[str, Any],
+    keep_ids: set[str],
+    kept_change_ids: set[str],
+    kept_decision_ids: set[str],
+) -> dict[str, Any]:
+    """Prune nested impact nodes and perspective items to kept spec/change/decision IDs."""
+    all_ids = keep_ids | kept_change_ids
+
+    def _keep_item(item: Any) -> bool:
+        if isinstance(item, str):
+            return item in all_ids
+        if isinstance(item, dict):
+            for key in ("subject", "id", "spec_id", "change_id", "promise", "component"):
+                val = item.get(key)
+                if isinstance(val, str) and val.strip():
+                    return val.strip() in all_ids
+            return True
+        return True
+
+    trimmed = dict(imp)
+    if isinstance(imp.get("affected"), list):
+        trimmed["affected"] = [
+            node for node in imp["affected"]
+            if isinstance(node, dict) and str(node.get("id") or "").strip() in keep_ids
+        ]
+    if isinstance(imp.get("open_changes"), list):
+        trimmed["open_changes"] = [c for c in imp["open_changes"] if _keep_item(c)]
+    if isinstance(imp.get("unresolved"), list):
+        trimmed["unresolved"] = [u for u in imp["unresolved"] if _keep_item(u)]
+
+    raw_persp = imp.get("perspectives")
+    if isinstance(raw_persp, dict):
+        new_persp: dict[str, Any] = {}
+        for pname, pdata in raw_persp.items():
+            if not isinstance(pdata, dict):
+                new_persp[pname] = pdata
+                continue
+            p_copy = dict(pdata)
+            if pname == "system" and isinstance(pdata.get("by_level"), dict):
+                new_by_level: dict[str, list[str]] = {}
+                for lvl, sids in pdata["by_level"].items():
+                    if isinstance(sids, list):
+                        kept_sids = [s for s in sids if s in keep_ids]
+                        if kept_sids:
+                            new_by_level[lvl] = kept_sids
+                p_copy["by_level"] = new_by_level
+            for lkey, lval in pdata.items():
+                if not isinstance(lval, list):
+                    continue
+                if lkey == "decisions":
+                    p_copy[lkey] = [
+                        d for d in lval
+                        if isinstance(d, dict) and str(d.get("id") or "").strip() in kept_decision_ids
+                    ]
+                else:
+                    p_copy[lkey] = [x for x in lval if _keep_item(x)]
+            new_persp[pname] = p_copy
+        trimmed["perspectives"] = new_persp
+    return trimmed
+
+
 def _filter_payload_for_export(
     payload: dict[str, Any],
     *,
     focus_ids: list[str] | str | None = None,
+    focus_depth: int | None = None,
     exclude_adr_bodies: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Filter exported payload at the data layer so scoped bundles cannot disclose unrelated records."""
+    if focus_depth is not None and focus_depth < 0:
+        raise ValueError("--focus-depth must be >= 0")
     focus_list = _normalize_focus_ids(focus_ids)
     records = dict(payload.get("records") or {})
     impacts = dict(payload.get("impacts") or {})
@@ -1453,9 +1518,30 @@ def _filter_payload_for_export(
             imp = impacts.get(fid)
             if isinstance(imp, dict):
                 for node in imp.get("affected") or []:
-                    if isinstance(node, dict) and str(node.get("id") or "").strip():
-                        keep_ids.add(str(node["id"]).strip())
-        records = {k: v for k, v in records.items() if k in keep_ids}
+                    if not isinstance(node, dict) or not str(node.get("id") or "").strip():
+                        continue
+                    if focus_depth is not None:
+                        try:
+                            dist = int(node.get("distance", 0))
+                        except (TypeError, ValueError):
+                            dist = 0
+                        if dist > focus_depth:
+                            continue
+                    keep_ids.add(str(node["id"]).strip())
+        filtered_records: dict[str, Any] = {}
+        for k, v in records.items():
+            if k not in keep_ids:
+                continue
+            if isinstance(v, dict) and isinstance(v.get("links"), list):
+                v_copy = dict(v)
+                v_copy["links"] = [
+                    lnk for lnk in v["links"]
+                    if isinstance(lnk, dict) and str(lnk.get("id") or "").strip() in keep_ids
+                ]
+                filtered_records[k] = v_copy
+            else:
+                filtered_records[k] = v
+        records = filtered_records
         filtered_changes: list[dict[str, Any]] = []
         for c in changes:
             if _change_spec_ids(c) & keep_ids:
@@ -1464,11 +1550,6 @@ def _filter_payload_for_export(
                 filtered_changes.append(c_copy)
         changes = filtered_changes
         kept_change_ids = {str(c.get("id") or "").strip() for c in changes if str(c.get("id") or "").strip()}
-        impacts = {
-            k: v
-            for k, v in impacts.items()
-            if k in keep_ids or (k.startswith("change:") and k[7:] in kept_change_ids)
-        }
         filtered_decisions: list[dict[str, Any]] = []
         for d in decisions:
             if (set(d.get("affected_spec_ids") or []) & keep_ids) or (
@@ -1481,6 +1562,15 @@ def _filter_payload_for_export(
                 filtered_decisions.append(d_copy)
         decisions = filtered_decisions
         kept_decision_ids = {str(d.get("id") or "").strip() for d in decisions if str(d.get("id") or "").strip()}
+        raw_impacts = impacts
+        impacts = {}
+        for k, v in raw_impacts.items():
+            if k in keep_ids or (k.startswith("change:") and k[7:] in kept_change_ids):
+                impacts[k] = (
+                    _trim_impact_to_keep(v, keep_ids, kept_change_ids, kept_decision_ids)
+                    if isinstance(v, dict)
+                    else v
+                )
         raw_entries = list(timeline.get("entries") or [])
         kept_entries: list[dict[str, Any]] = []
         for e in raw_entries:
@@ -1536,6 +1626,7 @@ def _filter_payload_for_export(
     manifest = {
         "scope": scope,
         "focus_ids": focus_list,
+        "focus_depth": focus_depth,
         "exclude_adr_bodies": bool(exclude_adr_bodies),
         "included_spec_ids": sorted(records.keys()),
         "counts": {
@@ -1556,13 +1647,17 @@ def export_site(
     project_id: str | None = None,
     *,
     focus_ids: list[str] | str | None = None,
+    focus_depth: int | None = None,
     exclude_adr_bodies: bool = False,
 ) -> Path:
     """Write a self-contained static viewer bundle (plus data.json and export_manifest.json) without starting a server."""
+    if focus_depth is not None and focus_depth < 0:
+        raise ValueError("--focus-depth must be >= 0")
     payload, _errors = build_payload_safe(spec_root, project_id, watch=False)
     filtered, manifest = _filter_payload_for_export(
         payload,
         focus_ids=focus_ids,
+        focus_depth=focus_depth,
         exclude_adr_bodies=exclude_adr_bodies,
     )
     out = export_dir.resolve()
@@ -1955,6 +2050,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Restrict --export payload to focused spec ID(s) and their blast neighborhood (repeatable or comma-separated)",
     )
     parser.add_argument(
+        "--focus-depth",
+        type=int,
+        default=None,
+        help="Maximum blast hop distance included when using --export --focus (>= 0)",
+    )
+    parser.add_argument(
         "--exclude-adr-bodies",
         action="store_true",
         default=False,
@@ -1974,11 +2075,16 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     project_id = current_project_id(args.config_dir.resolve())
     if args.export is not None:
+        focus_depth = getattr(args, "focus_depth", None)
+        if focus_depth is not None and focus_depth < 0:
+            sys.stderr.write("--focus-depth must be >= 0\n")
+            return 2
         index_path = export_site(
             spec_root,
             args.export,
             project_id,
             focus_ids=getattr(args, "focus", None),
+            focus_depth=focus_depth,
             exclude_adr_bodies=bool(getattr(args, "exclude_adr_bodies", False)),
         )
         sys.stdout.write(str(index_path) + "\n")

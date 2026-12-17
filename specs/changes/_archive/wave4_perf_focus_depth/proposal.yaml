@@ -1,0 +1,13 @@
+id: wave4_perf_focus_depth
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-17"
+opened: "2026-12-17"
+promise_ids:
+  - capability.specplane_change_ledger
+  - capability.specplane_viewer
+  - component.cli_list_gaps
+  - component.cli_view
+why: "Batch git provenance lookups in change_ledger/build_timeline (removing per-packet git log O(N) overhead), add --focus-depth <n> scoping to view --export, and sync CHANGELOG/README for Wave 4."
+scope_notes:
+  - "No schema bump and no release cut / PyPI publish."
