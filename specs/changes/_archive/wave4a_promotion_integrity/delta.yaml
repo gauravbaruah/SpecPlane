@@ -1,0 +1,10 @@
+change_id: "wave4a_promotion_integrity"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_change_folders
+    summary: "Reject identity-conflicting patch.append writes, malformed dot paths, and overlapping/contradictory patch operations in preflight/apply/verify, and roll back unconditionally on promote failures."
+  - id: component.cli_promote
+    summary: "Implement strict _parse_dot_path, _classify_list_item, conflict detection in _validate_delta_patch, and unconditional snapshot rollback in promote_change()."
+REMOVED: []
+RENAMED: []

@@ -72,6 +72,7 @@ jobs:
       - run: python3 tools/specplane/test_wave2_promote_fidelity.py
       - run: python3 tools/specplane/test_wave3_viewer_v2.py
       - run: python3 tools/specplane/test_v922_hardening_and_mcp.py
+      - run: python3 tools/specplane/test_wave4a_promotion_integrity.py
       - run: python3 tools/specplane/test_packaging.py
       - run: python3 tools/specplane/test_first_run_smoke.py
       - run: python3 tools/specplane/validate.py --spec-root tools/specplane/testdata/valid/specs

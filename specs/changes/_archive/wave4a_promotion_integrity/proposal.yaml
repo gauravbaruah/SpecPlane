@@ -1,0 +1,10 @@
+id: wave4a_promotion_integrity
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-17"
+opened: "2026-12-17"
+evidence_contract: required
+promise_ids:
+  - capability.specplane_change_folders
+  - component.cli_promote
+why: "Harden promotion integrity: reject identity-conflicting patch.append items (SP-01), validate dot paths strictly (SP-02), reject overlapping/contradictory patch operations (SP-03), and make promote_change() rollback unconditional across multi-spec and non-patch promotions."
