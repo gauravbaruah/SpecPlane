@@ -1,0 +1,18 @@
+change_id: wave4_polish_and_kit_verify
+kind: evolve
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_change_folders
+    summary: "Enforce proposal.promise_ids scoping on delta patches, reject reserved promote-managed patch fields, combine duplicate MODIFIED entries per spec before overlap checks/changelog emission, and clarify decision status warnings on promote."
+  - id: capability.specplane_validate
+    summary: "Validate meta.status against allowed spec statuses, flag superseded ADRs missing superseded_by or dated after their target, and enable v9.2.2 validation by default on repo root and tiny-saas."
+  - id: capability.specplane_viewer
+    summary: "Omit local command activity counts from exported static bundles."
+  - id: component.cli_promote
+    summary: "Enforce promise_ids patch target scope, reserved-field guards, status enum validation on patch.set_status/set.meta.status, cross-entry duplicate MODIFIED overlap detection, and single changelog row emission."
+  - id: component.cli_validate
+    summary: "Validate meta.status enum in validate_common() and add Rule 38 superseded_by presence and chronological supersession date checks."
+  - id: component.cli_view
+    summary: "Sanitize local activity telemetry inside _filter_payload_for_export() and handle exported-activity notice in viewer/app.js."
+REMOVED: []
+RENAMED: []

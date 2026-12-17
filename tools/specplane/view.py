@@ -1608,6 +1608,15 @@ def _filter_payload_for_export(
     filtered["decisions"] = decisions
     filtered["timeline"] = timeline
     filtered["gaps"] = gaps
+    filtered["activity"] = {
+        "enabled": False,
+        "lines": ["Local command events are omitted from static exports."],
+        "text": "Local command events are omitted from static exports.",
+        "star": False,
+        "remind": False,
+        "star_url": "https://github.com/gauravbaruah/SpecPlane",
+        "issue_url": "https://github.com/gauravbaruah/SpecPlane/issues/new",
+    }
 
     scope = "scoped" if focus_list else "full"
     included_adr_bodies = bool(not exclude_adr_bodies and len(decisions) > 0)

@@ -894,7 +894,8 @@
     const notice = lines.length === 1 ? lines[0] : "";
     const showTable = notice !== "No local events in the last 30 days."
       && notice !== "No local events for this project in the last 30 days."
-      && notice !== "Local command events are off.";
+      && notice !== "Local command events are off."
+      && notice !== "Local command events are omitted from static exports.";
     return h("section", { class: "activity-index" }, [
       h("div", { class: "lede" }, [
         h("h1", {}, ["Activity"]),

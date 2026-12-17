@@ -1,0 +1,48 @@
+change_id: wave4_polish_and_kit_verify
+kind: evolve
+criteria:
+  - id: criterion.patch_scope_duplicates_and_reserved
+    promise: component.cli_promote
+    outcome: "Patches must target specs in proposal.promise_ids, duplicate MODIFIED entries are merged with cross-entry overlap checks and single changelog emission, and reserved fields (id, level, version, introduced_in, last_updated, changelog) cannot be overwritten."
+  - id: criterion.spec_status_and_v922_configs
+    promise: capability.specplane_validate
+    outcome: "validate and promote reject invalid meta.status typos, and SpecPlane root + tiny-saas configs validate at schema 9.2.2."
+  - id: criterion.export_omits_local_activity
+    promise: capability.specplane_viewer
+    outcome: "Static viewer --export bundles omit local CLI activity counts from data.json and payload.js."
+  - id: criterion.adr_superseded_by_and_date_order
+    promise: component.cli_validate
+    outcome: "Rule 38 rejects status: superseded without superseded_by and rejects ADRs dated earlier than the ADR they supersede while allowing same-day supersessions."
+sensors:
+  - id: sensor_patch_scope_duplicates_and_reserved
+    criteria: [criterion.patch_scope_duplicates_and_reserved]
+    promise: component.cli_promote
+    must_not: "delta patches modify undeclared specs, overwrite reserved fields, silently win across duplicate MODIFIED entries, or write duplicate changelog rows"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4_polish.TestWave4Polish.test_patch_scope_duplicate_entries_and_reserved_fields
+  - id: sensor_spec_status_and_v922_configs
+    criteria: [criterion.spec_status_and_v922_configs]
+    promise: capability.specplane_validate
+    must: "invalid meta.status fails validate and promote, and SpecPlane + tiny-saas validate at schema 9.2.2"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4_polish.TestWave4Polish.test_meta_status_enum_and_v922_configs
+  - id: sensor_export_omits_local_activity
+    criteria: [criterion.export_omits_local_activity]
+    promise: capability.specplane_viewer
+    must_not: "exported static bundles disclose local command activity telemetry"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4_polish.TestWave4Polish.test_export_omits_local_activity
+  - id: sensor_adr_superseded_by_and_date_order
+    criteria: [criterion.adr_superseded_by_and_date_order]
+    promise: component.cli_validate
+    must: "Rule 38 flags missing superseded_by on superseded ADRs and chronological inversions while permitting same-day supersession"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4_polish.TestWave4Polish.test_rule38_superseded_by_and_chronology

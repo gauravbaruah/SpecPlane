@@ -11,10 +11,14 @@ meta:
   - promote
   last_updated: '2026-12-17'
   status: draft
-  version: "1.0.13"
+  version: "1.0.14"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-17"
+  author: "wave4_polish_and_kit_verify"
+  summary: "Enforce promise_ids patch target scope, reserved-field guards, status enum validation on patch.set_status/set.meta.status, cross-entry duplicate MODIFIED overlap detection, and single changelog row emission."
+  breaking: false
 - date: "2026-12-17"
   author: "wave4a_promotion_integrity"
   summary: "Implement strict _parse_dot_path, _classify_list_item, conflict detection in _validate_delta_patch, and unconditional snapshot rollback in promote_change()."

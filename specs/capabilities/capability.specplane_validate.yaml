@@ -6,11 +6,15 @@ meta:
   tags: ["kernel", "cli", "validate"]
   last_updated: "2026-12-17"
   status: "active"
-  version: "1.2.10"
+  version: "1.2.11"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-17"
+    author: "wave4_polish_and_kit_verify"
+    summary: "Validate meta.status against allowed spec statuses, flag superseded ADRs missing superseded_by or dated after their target, and enable v9.2.2 validation by default on repo root and tiny-saas."
+    breaking: false
   - date: "2026-12-17"
     author: "wave4b_historical_integrity"
     summary: "Enforce acyclic ADR supersession graphs and lifecycle consistency (SP-10), resolve historical ADR spec refs against archive/retired history (SP-12), and validate calendar dates with date.fromisoformat (SP-13)."
@@ -85,6 +89,7 @@ responsibilities:
   - "Freeze v9.2.1 rules as shipped, bump default schema to v9.2.2 gating Rules 37, 38, and Rule 39 (implementation.realization.shared_paths), and keep v9.2.1 specs warning-only for v9.2.2 additions."
   - "Graduate shipped capability.specplane_validate from planned to active for 0.1.0a10."
   - "Enforce acyclic ADR supersession graphs and lifecycle consistency (SP-10), resolve historical ADR spec refs against archive/retired history (SP-12), and validate calendar dates with date.fromisoformat (SP-13)."
+  - "Validate meta.status against allowed spec statuses, flag superseded ADRs missing superseded_by or dated after their target, and enable v9.2.2 validation by default on repo root and tiny-saas."
 
 flows:
   - "Point at a spec root and report errors/warnings"

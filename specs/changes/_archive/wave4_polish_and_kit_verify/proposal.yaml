@@ -1,0 +1,15 @@
+id: wave4_polish_and_kit_verify
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-17"
+opened: "2026-12-17"
+promise_ids:
+  - capability.specplane_change_folders
+  - capability.specplane_validate
+  - capability.specplane_viewer
+  - component.cli_promote
+  - component.cli_validate
+  - component.cli_view
+why: "Harden patch target scope, duplicate MODIFIED entry merging, reserved patch fields, meta.status enum validation, v9.2.2 default configs, export activity sanitization, and Rule 38 ADR supersession checks."
+scope_notes:
+  - "No release cut or PyPI publish."

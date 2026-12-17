@@ -302,7 +302,7 @@ class TestWave4aPromotionIntegrity(unittest.TestCase):
 
             cases = [
                 ("conflict_status", {"set_status": "active", "set": {"meta.status": "deprecated"}}),
-                ("overlap_ancestor", {"set": {"meta": {"status": "active"}, "meta.owner": "sec"}}),
+                ("overlap_ancestor", {"set": {"constraints": {"data_classification": "internal"}, "constraints.security": ["soc2"]}}),
                 ("set_append_same", {"set": {"entities": []}, "append": {"entities": [{"id": "user", "states": ["ok"]}]}}),
             ]
             for slug, patch_doc in cases:
