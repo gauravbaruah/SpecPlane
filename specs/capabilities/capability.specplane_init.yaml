@@ -5,12 +5,16 @@ meta:
   owner: "SpecPlane"
   tags: ["kernel", "cli", "init"]
   last_updated: "2026-12-16"
-  status: "planned"
-  version: "1.13.12"
+  status: "active"
+  version: "1.13.13"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "release_0_1_0a10"
+    summary: "Graduate shipped capability.specplane_init from planned to active for 0.1.0a10."
+    breaking: false
   - date: "2026-12-16"
     author: "v922_hardening_and_mcp"
     summary: "Default new projects created by specplane init to schemaVersion 9.2.2 and reference v9.2.2 docs."
@@ -145,6 +149,7 @@ responsibilities:
   - "Include the milestone specplane-review skill and updated specplane-implement/boilerplates/docs in init and consuming AGENTS.md guidance."
   - "Create empty specs/decisions/ directory during specplane init alongside capabilities, foundations, containers, components, and changes."
   - "Default new projects created by specplane init to schemaVersion 9.2.2 and reference v9.2.2 docs."
+  - "Graduate shipped capability.specplane_init from planned to active for 0.1.0a10."
 
 flows:
   - id: init_product_repo

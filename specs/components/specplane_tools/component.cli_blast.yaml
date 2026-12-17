@@ -1,124 +1,146 @@
 meta:
-  id: "component.cli_blast"
-  purpose: "Local blast and impact commands: affects tree, and one explainable subgraph with projections"
-  level: "component"
-  type: "service"
-  domain: "infrastructure"
-  owner: "SpecPlane"
-  tags: ["kernel", "cli"]
-  last_updated: "2026-12-16"
-  status: "draft"
-  version: "1.5.7"
-  review_state: "unreviewed"
-  introduced_in: "1.0.0"
-
+  id: component.cli_blast
+  purpose: 'Local blast and impact commands: affects tree, and one explainable subgraph
+    with projections'
+  level: component
+  type: service
+  domain: infrastructure
+  owner: SpecPlane
+  tags:
+  - kernel
+  - cli
+  last_updated: '2026-12-16'
+  status: draft
+  version: 1.5.8
+  review_state: unreviewed
+  introduced_in: 1.0.0
 changelog:
-  - date: "2026-12-16"
-    author: "wave1_adr_timeline"
-    summary: "Load specs/decisions/ in Kernel, expose related decisions in blast() and format_blast(), and attach linked decisions in impact.py project_governance()."
-    breaking: false
-  - date: "2026-12-16"
-    author: "field_seam_hardening"
-    summary: "Implement _collect_foundation_invariants, _collect_entity_seams, and _collect_runtime_assumptions in kernel.py, expose them in blast() and format_blast(), and project them in impact.py governance, product, and quality views."
-    breaking: false
-  - date: "2026-12-07"
-    author: "release_0_1_0a9"
-    summary: "Emit closest spec ID suggestions (or empty-project hint) on blast and impact not found errors, and support --version and prog=specplane in cli.py."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a8"
-    summary: "Use package-relative imports when installed under the specplane/ Python package while preserving direct tools/specplane/cli.py script execution."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a7"
-    summary: "Shared cli.py/kernel.py update for retrieve/context --history flag and formatting; this CLI subcommand's behavior is unchanged."
-    breaking: false
-  - date: "2026-12-04"
-    author: "release_0_1_0a5_mcp_hardening"
-    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
-    breaking: false
-  - date: "2026-12-03"
-    author: "publish_0_1_0a4"
-    summary: "Declare implementation.realization.paths for cli.py, kernel.py, and impact.py."
-    breaking: false
-  - date: "2026-10-02"
-    author: "practitioner_brief"
-    summary: "The empty-blast failure names the other ids from the open change when those ids are why the blast failed."
-    breaking: false
-  - date: "2026-10-01"
-    author: "local_command_events"
-    summary: "blast completion can append one local command event."
-    breaking: false
-  - date: "2026-10-01"
-    author: "command_receipts"
-    summary: "Prints the blast receipt when the formatter emits one."
-    breaking: false
-  - date: "2026-09-28"
-    author: "projection_payload"
-    summary: "impact includes declared flow stages, outcomes, and contract data_models. blast text is unchanged."
-    breaking: false
-  - date: "2026-09-25"
-    author: "kernel-slice"
-    summary: "CLI impact prints one subgraph, paths, and five projections. blast text is unchanged."
-    breaking: false
-  - date: "2026-09-17"
-    author: "kernel-slice"
-    summary: "v1 blast: recursive component deps; foundations terminal (do not follow used_by)"
-    breaking: false
-  - date: "2026-09-17"
-    author: "kernel-slice"
-    summary: "Planning + implements for blast CLI; no how"
-    breaking: false
-
+- date: '2026-12-16'
+  author: release_0_1_0a10
+  summary: Keep impact.py in realization.paths and move shared cli.py and kernel.py
+    into implementation.realization.shared_paths.
+  breaking: false
+- date: '2026-12-16'
+  author: wave1_adr_timeline
+  summary: Load specs/decisions/ in Kernel, expose related decisions in blast() and
+    format_blast(), and attach linked decisions in impact.py project_governance().
+  breaking: false
+- date: '2026-12-16'
+  author: field_seam_hardening
+  summary: Implement _collect_foundation_invariants, _collect_entity_seams, and _collect_runtime_assumptions
+    in kernel.py, expose them in blast() and format_blast(), and project them in impact.py
+    governance, product, and quality views.
+  breaking: false
+- date: '2026-12-07'
+  author: release_0_1_0a9
+  summary: Emit closest spec ID suggestions (or empty-project hint) on blast and impact
+    not found errors, and support --version and prog=specplane in cli.py.
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a8
+  summary: Use package-relative imports when installed under the specplane/ Python
+    package while preserving direct tools/specplane/cli.py script execution.
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a7
+  summary: Shared cli.py/kernel.py update for retrieve/context --history flag and
+    formatting; this CLI subcommand's behavior is unchanged.
+  breaking: false
+- date: '2026-12-04'
+  author: release_0_1_0a5_mcp_hardening
+  summary: Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry
+    parity; CLI command behavior unchanged.
+  breaking: false
+- date: '2026-12-03'
+  author: publish_0_1_0a4
+  summary: Declare implementation.realization.paths for cli.py, kernel.py, and impact.py.
+  breaking: false
+- date: '2026-10-02'
+  author: practitioner_brief
+  summary: The empty-blast failure names the other ids from the open change when those
+    ids are why the blast failed.
+  breaking: false
+- date: '2026-10-01'
+  author: local_command_events
+  summary: blast completion can append one local command event.
+  breaking: false
+- date: '2026-10-01'
+  author: command_receipts
+  summary: Prints the blast receipt when the formatter emits one.
+  breaking: false
+- date: '2026-09-28'
+  author: projection_payload
+  summary: impact includes declared flow stages, outcomes, and contract data_models.
+    blast text is unchanged.
+  breaking: false
+- date: '2026-09-25'
+  author: kernel-slice
+  summary: CLI impact prints one subgraph, paths, and five projections. blast text
+    is unchanged.
+  breaking: false
+- date: '2026-09-17'
+  author: kernel-slice
+  summary: 'v1 blast: recursive component deps; foundations terminal (do not follow
+    used_by)'
+  breaking: false
+- date: '2026-09-17'
+  author: kernel-slice
+  summary: Planning + implements for blast CLI; no how
+  breaking: false
 implements:
-  - "capability.specplane_blast"
-
+- capability.specplane_blast
 uses:
-  - "foundation.epistemic_status"
-  - "foundation.join_key"
-  - "foundation.error_handling"
-  - "foundation.observability_standards"
-
+- foundation.epistemic_status
+- foundation.join_key
+- foundation.error_handling
+- foundation.observability_standards
 planning:
   user_flows:
     actions:
-      - "blast a change or id"
-      - "impact a spec id or an open change folder"
+    - blast a change or id
+    - impact a spec id or an open change folder
     success:
-      - "Output names the change, the affects tree, and DECISION REQUIRED when intent vs code disagree"
-      - "impact names each affected id and the path that included it"
-      - "Readable in about five seconds"
+    - Output names the change, the affects tree, and DECISION REQUIRED when intent
+      vs code disagree
+    - impact names each affected id and the path that included it
+    - Readable in about five seconds
     errors:
-      - "Empty blast on a behavior-changing diff is not success — check_sync must fail it"
-      - "Do not pick spec vs code"
-
+    - Empty blast on a behavior-changing diff is not success — check_sync must fail
+      it
+    - Do not pick spec vs code
 implementation:
   realization:
     paths:
-      - "tools/specplane/cli.py"
-      - "tools/specplane/kernel.py"
-      - "tools/specplane/impact.py"
+    - tools/specplane/impact.py
+    shared_paths:
+    - tools/specplane/cli.py
+    - tools/specplane/kernel.py
   dependencies:
     internal:
-      - "component.cli_retrieve"
+    - component.cli_retrieve
     external: []
   depended_on_by:
     components:
-      - "component.cli_check_sync"
-      - "component.mcp_stdio"
+    - component.cli_check_sync
+    - component.mcp_stdio
     containers: []
   validation:
     acceptance_criteria:
-      - "Hero fixture: change → consequences without a 5C preamble"
-      - "Traverse implements/realized_by and recursive component depends_on/depended_on_by"
-      - "uses → foundation is listed then STOP; do not fan out through used_by"
-      - "Empty blast (no other components, extra capabilities, or foundations) is flagged for check_sync. When those other ids from the open change are why it failed, the failure names them. A Phase 1 id that names nothing else stays a warning."
-      - "impact <id> prints one affected subgraph with paths and projections for system, product, quality, governance, and ownership"
-      - "impact of an open change folder does not require a git diff"
-      - "blast text and bucket membership stay the same"
-      - "Missing ownership, governance, or verification is not represented, not a negative claim"
-      - "Declared flow stages and outcomes, and declared contract data_models, are included when the spec has them"
-      - "Prints the blast receipt when the formatter emits one."
-      - "blast completion can append one local command event."
+    - 'Hero fixture: change → consequences without a 5C preamble'
+    - Traverse implements/realized_by and recursive component depends_on/depended_on_by
+    - uses → foundation is listed then STOP; do not fan out through used_by
+    - Empty blast (no other components, extra capabilities, or foundations) is flagged
+      for check_sync. When those other ids from the open change are why it failed,
+      the failure names them. A Phase 1 id that names nothing else stays a warning.
+    - impact <id> prints one affected subgraph with paths and projections for system,
+      product, quality, governance, and ownership
+    - impact of an open change folder does not require a git diff
+    - blast text and bucket membership stay the same
+    - Missing ownership, governance, or verification is not represented, not a negative
+      claim
+    - Declared flow stages and outcomes, and declared contract data_models, are included
+      when the spec has them
+    - Prints the blast receipt when the formatter emits one.
+    - blast completion can append one local command event.
     open_questions: []
-    readiness: "ready"
+    readiness: ready

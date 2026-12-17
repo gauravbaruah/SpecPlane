@@ -1,0 +1,157 @@
+change_id: "release_0_1_0a10"
+kind: "evolve"
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_accept
+    summary: "Graduate shipped capability.specplane_accept from planned to active for 0.1.0a10."
+    patch:
+      set_status: active
+  - id: capability.specplane_blast
+    summary: "Graduate shipped capability.specplane_blast from planned to active for 0.1.0a10."
+    patch:
+      set_status: active
+  - id: capability.specplane_change_folders
+    summary: "Graduate shipped capability.specplane_change_folders from planned to active for 0.1.0a10."
+    patch:
+      set_status: active
+  - id: capability.specplane_change_ledger
+    summary: "Graduate shipped capability.specplane_change_ledger from planned to active and join realized_by.components to component.cli_list_gaps."
+    patch:
+      set_status: active
+      set:
+        realized_by:
+          containers: []
+          components:
+            - "component.cli_list_gaps"
+  - id: capability.specplane_check_sync
+    summary: "Graduate shipped capability.specplane_check_sync from planned to active for 0.1.0a10."
+    patch:
+      set_status: active
+  - id: capability.specplane_init
+    summary: "Graduate shipped capability.specplane_init from planned to active for 0.1.0a10."
+    patch:
+      set_status: active
+  - id: capability.specplane_list_gaps
+    summary: "Graduate shipped capability.specplane_list_gaps from planned to active for 0.1.0a10."
+    patch:
+      set_status: active
+  - id: capability.specplane_package
+    op: "replace"
+    old: "The current published pre-release is 0.1.0a9. The first publish remains 0.1.0a1."
+    new: "The current published pre-release is 0.1.0a10. The first publish remains 0.1.0a1."
+    summary: "The current published pre-release is 0.1.0a10. The first publish remains 0.1.0a1."
+  - id: capability.specplane_package
+    summary: "Graduate shipped capability.specplane_package from planned to active and cut pre-release 0.1.0a10 across manifests and install docs."
+    patch:
+      set_status: active
+  - id: capability.specplane_reconcile
+    summary: "Graduate shipped capability.specplane_reconcile from planned to active for 0.1.0a10."
+    patch:
+      set_status: active
+  - id: capability.specplane_retrieve
+    summary: "Graduate shipped capability.specplane_retrieve from planned to active for 0.1.0a10."
+    patch:
+      set_status: active
+  - id: capability.specplane_run
+    summary: "Graduate shipped capability.specplane_run from planned to active for 0.1.0a10."
+    patch:
+      set_status: active
+  - id: capability.specplane_telemetry_share
+    summary: "Graduate shipped capability.specplane_telemetry_share from planned to active and bump VERSION to 0.1.0a10."
+    patch:
+      set_status: active
+  - id: capability.specplane_validate
+    summary: "Graduate shipped capability.specplane_validate from planned to active for 0.1.0a10."
+    patch:
+      set_status: active
+  - id: capability.specplane_viewer
+    summary: "Graduate shipped capability.specplane_viewer from planned to active for 0.1.0a10."
+    patch:
+      set_status: active
+  - id: component.cli_accept
+    summary: "Move shared tools/specplane/cli.py and kernel.py into implementation.realization.shared_paths under v9.2.2."
+    patch:
+      set:
+        implementation.realization.paths: []
+        implementation.realization.shared_paths:
+          - "tools/specplane/cli.py"
+          - "tools/specplane/kernel.py"
+  - id: component.cli_blast
+    summary: "Keep impact.py in realization.paths and move shared cli.py and kernel.py into implementation.realization.shared_paths."
+    patch:
+      set:
+        implementation.realization.paths:
+          - "tools/specplane/impact.py"
+        implementation.realization.shared_paths:
+          - "tools/specplane/cli.py"
+          - "tools/specplane/kernel.py"
+  - id: component.cli_check_sync
+    summary: "Keep ci_gate.py in realization.paths and move shared cli.py and kernel.py into implementation.realization.shared_paths."
+    patch:
+      set:
+        implementation.realization.paths:
+          - "tools/specplane/ci_gate.py"
+        implementation.realization.shared_paths:
+          - "tools/specplane/cli.py"
+          - "tools/specplane/kernel.py"
+  - id: component.cli_init
+    summary: "Keep initkit.py in realization.paths and move shared cli.py into implementation.realization.shared_paths."
+    patch:
+      set:
+        implementation.realization.paths:
+          - "tools/specplane/initkit.py"
+        implementation.realization.shared_paths:
+          - "tools/specplane/cli.py"
+  - id: component.cli_list_gaps
+    summary: "Realize capability.specplane_change_ledger and move shared tools/specplane/cli.py and kernel.py into implementation.realization.shared_paths under v9.2.2."
+    patch:
+      append:
+        implements:
+          - "capability.specplane_change_ledger"
+      set:
+        implementation.realization.paths: []
+        implementation.realization.shared_paths:
+          - "tools/specplane/cli.py"
+          - "tools/specplane/kernel.py"
+  - id: component.cli_promote
+    summary: "Move shared tools/specplane/cli.py and kernel.py into implementation.realization.shared_paths under v9.2.2."
+    patch:
+      set:
+        implementation.realization.paths: []
+        implementation.realization.shared_paths:
+          - "tools/specplane/cli.py"
+          - "tools/specplane/kernel.py"
+  - id: component.cli_reconcile
+    summary: "Keep drift.py in realization.paths and move shared cli.py into implementation.realization.shared_paths."
+    patch:
+      set:
+        implementation.realization.paths:
+          - "tools/specplane/drift.py"
+        implementation.realization.shared_paths:
+          - "tools/specplane/cli.py"
+  - id: component.cli_retrieve
+    summary: "Move shared tools/specplane/cli.py and kernel.py into implementation.realization.shared_paths under v9.2.2."
+    patch:
+      set:
+        implementation.realization.paths: []
+        implementation.realization.shared_paths:
+          - "tools/specplane/cli.py"
+          - "tools/specplane/kernel.py"
+  - id: component.cli_run
+    summary: "Move shared tools/specplane/cli.py and kernel.py into implementation.realization.shared_paths under v9.2.2."
+    patch:
+      set:
+        implementation.realization.paths: []
+        implementation.realization.shared_paths:
+          - "tools/specplane/cli.py"
+          - "tools/specplane/kernel.py"
+  - id: component.cli_validate
+    summary: "Keep validate.py in realization.paths and move shared cli.py into implementation.realization.shared_paths."
+    patch:
+      set:
+        implementation.realization.paths:
+          - "tools/specplane/validate.py"
+        implementation.realization.shared_paths:
+          - "tools/specplane/cli.py"
+REMOVED: []
+RENAMED: []

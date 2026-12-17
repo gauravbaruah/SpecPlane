@@ -1,72 +1,84 @@
 meta:
-  id: "component.cli_reconcile"
-  purpose: "Local reconcile command: declared paths versus the tree and changed files"
-  level: "component"
-  type: "service"
-  domain: "infrastructure"
-  owner: "SpecPlane"
-  tags: ["kernel", "cli", "reconcile"]
-  last_updated: "2026-12-16"
-  status: "draft"
-  version: "1.0.7"
-  review_state: "unreviewed"
-  introduced_in: "1.0.0"
-
+  id: component.cli_reconcile
+  purpose: 'Local reconcile command: declared paths versus the tree and changed files'
+  level: component
+  type: service
+  domain: infrastructure
+  owner: SpecPlane
+  tags:
+  - kernel
+  - cli
+  - reconcile
+  last_updated: '2026-12-16'
+  status: draft
+  version: 1.0.8
+  review_state: unreviewed
+  introduced_in: 1.0.0
 changelog:
-  - date: "2026-12-16"
-    author: "v922_hardening_and_mcp"
-    summary: "Implement component_realization_shared_paths and shared_paths matching in reconcile(), default_changed_ids(), and build_context()."
-    breaking: false
-  - date: "2026-12-07"
-    author: "release_0_1_0a9"
-    summary: "Ignore SpecPlane scaffold files in reconcile _is_app_file when not declared in component realization.paths."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a8"
-    summary: "Use package-relative imports when installed under the specplane/ Python package while preserving direct tools/specplane/cli.py script execution."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a7"
-    summary: "Shared cli.py/kernel.py update for retrieve/context --history flag and formatting; this CLI subcommand's behavior is unchanged."
-    breaking: false
-  - date: "2026-12-04"
-    author: "release_0_1_0a5_mcp_hardening"
-    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
-    breaking: false
-  - date: "2026-12-03"
-    author: "publish_0_1_0a4"
-    summary: "Declare implementation.realization.paths for cli.py and drift.py."
-    breaking: false
-  - date: "2026-12-03"
-    author: "honest_kernel_v2"
-    summary: "Compute and print mapped_components X/Y, warn loudly on 0/Y, add --strict flag, and return exit 1 on missing declared paths or strict failure."
-    breaking: false
-  - date: "2026-09-24"
-    author: "kernel-slice"
-    summary: "CLI reconcile. Optional realization.paths. Does not parse source or write paths. Not an MCP tool."
-    breaking: false
-
+- date: '2026-12-16'
+  author: release_0_1_0a10
+  summary: Keep drift.py in realization.paths and move shared cli.py into implementation.realization.shared_paths.
+  breaking: false
+- date: '2026-12-16'
+  author: v922_hardening_and_mcp
+  summary: Implement component_realization_shared_paths and shared_paths matching
+    in reconcile(), default_changed_ids(), and build_context().
+  breaking: false
+- date: '2026-12-07'
+  author: release_0_1_0a9
+  summary: Ignore SpecPlane scaffold files in reconcile _is_app_file when not declared
+    in component realization.paths.
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a8
+  summary: Use package-relative imports when installed under the specplane/ Python
+    package while preserving direct tools/specplane/cli.py script execution.
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a7
+  summary: Shared cli.py/kernel.py update for retrieve/context --history flag and
+    formatting; this CLI subcommand's behavior is unchanged.
+  breaking: false
+- date: '2026-12-04'
+  author: release_0_1_0a5_mcp_hardening
+  summary: Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry
+    parity; CLI command behavior unchanged.
+  breaking: false
+- date: '2026-12-03'
+  author: publish_0_1_0a4
+  summary: Declare implementation.realization.paths for cli.py and drift.py.
+  breaking: false
+- date: '2026-12-03'
+  author: honest_kernel_v2
+  summary: Compute and print mapped_components X/Y, warn loudly on 0/Y, add --strict
+    flag, and return exit 1 on missing declared paths or strict failure.
+  breaking: false
+- date: '2026-09-24'
+  author: kernel-slice
+  summary: CLI reconcile. Optional realization.paths. Does not parse source or write
+    paths. Not an MCP tool.
+  breaking: false
 implements:
-  - "capability.specplane_reconcile"
-
+- capability.specplane_reconcile
 planning:
   user_flows:
     actions:
-      - "reconcile --spec-root specs"
+    - reconcile --spec-root specs
     success:
-      - "missing lists a declared path that is not in the tree, with its component id"
-      - "mapped_changed lists a changed file that matches a declared file or a directory prefix"
-      - "unmapped_changed lists a changed app file that matches no declared path"
+    - missing lists a declared path that is not in the tree, with its component id
+    - mapped_changed lists a changed file that matches a declared file or a directory
+      prefix
+    - unmapped_changed lists a changed app file that matches no declared path
     errors:
-      - "Must not read file bodies to learn values"
-      - "Must not delete or rewrite realization.paths"
-      - "Must not add an MCP reconcile tool"
-
+    - Must not read file bodies to learn values
+    - Must not delete or rewrite realization.paths
+    - Must not add an MCP reconcile tool
 implementation:
   realization:
     paths:
-      - "tools/specplane/cli.py"
-      - "tools/specplane/drift.py"
+    - tools/specplane/drift.py
+    shared_paths:
+    - tools/specplane/cli.py
   dependencies:
     internal: []
     external: []
@@ -75,13 +87,17 @@ implementation:
     containers: []
   validation:
     acceptance_criteria:
-      - "Optional implementation.realization.paths on components: repo-relative file paths, or a directory prefix ending in /"
-      - "Absolute paths and paths that contain .. are missing; they are not resolved outside the repo"
-      - "Stdout: missing, unmapped_changed, mapped_changed, ok, and a note that source was not parsed"
-      - "Exit 0 when the spec root exists. Missing paths and unmapped app files are advisory"
-      - "check_sync without --changed-ids adds a component id when a changed file matches one of its paths"
-      - "--changed-ids does not add mapped ids and does not print the unmapped advisory"
-      - "An unmapped app file does not by itself fail check_sync coverage"
-      - "Not on the MCP catalog"
+    - 'Optional implementation.realization.paths on components: repo-relative file
+      paths, or a directory prefix ending in /'
+    - Absolute paths and paths that contain .. are missing; they are not resolved
+      outside the repo
+    - 'Stdout: missing, unmapped_changed, mapped_changed, ok, and a note that source
+      was not parsed'
+    - Exit 0 when the spec root exists. Missing paths and unmapped app files are advisory
+    - check_sync without --changed-ids adds a component id when a changed file matches
+      one of its paths
+    - --changed-ids does not add mapped ids and does not print the unmapped advisory
+    - An unmapped app file does not by itself fail check_sync coverage
+    - Not on the MCP catalog
     open_questions: []
-    readiness: "ready"
+    readiness: ready

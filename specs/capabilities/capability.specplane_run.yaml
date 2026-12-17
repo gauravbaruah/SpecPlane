@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "mcp", "run"]
-  last_updated: "2026-12-03"
-  status: "planned"
-  version: "1.5.4"
+  last_updated: "2026-12-16"
+  status: "active"
+  version: "1.5.5"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "release_0_1_0a10"
+    summary: "Graduate shipped capability.specplane_run from planned to active for 0.1.0a10."
+    breaking: false
   - date: "2026-12-03"
     author: "wave_1b_promote_qa"
     summary: "Support automated and manual sensors with test_type and execution_mode hints, human QA checklist projection and sign-off, and structured external-agent criteria read and evidence write-back."
@@ -65,6 +69,7 @@ responsibilities:
   - "run records per-check evidence rows with criterion links, method, expected/actual outcomes, environment context, revision association, and limitations. A successful process run is not quality proof when criteria fail thresholds."
   - "Support per-sensor timeouts, distinguish timeout and infra_error from assertion failure, write immutable local evidence records, and update committed evidence.json on --record with staleness detection."
   - "Support automated and manual sensors with test_type and execution_mode hints, human QA checklist projection and sign-off, and structured external-agent criteria read and evidence write-back."
+  - "Graduate shipped capability.specplane_run from planned to active for 0.1.0a10."
 
 flows:
   - "After check_sync --change <slug>: run --change <slug>"

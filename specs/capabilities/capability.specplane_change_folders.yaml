@@ -5,12 +5,16 @@ meta:
   owner: "SpecPlane"
   tags: ["kernel", "changes", "in-flight"]
   last_updated: "2026-12-16"
-  status: "planned"
-  version: "1.3.7"
+  status: "active"
+  version: "1.3.8"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "release_0_1_0a10"
+    summary: "Graduate shipped capability.specplane_change_folders from planned to active for 0.1.0a10."
+    breaking: false
   - date: "2026-12-16"
     author: "wave2_promote_fidelity"
     summary: "Support optional structured patch operations (set_status, set, append) on delta MODIFIED entries with atomic dry-run preview, idempotent consistency verification, rollback on validation failure, and preflight structural-drift warnings."
@@ -81,6 +85,7 @@ responsibilities:
   - "Support first-class negative invariants (must_not) alongside must on success.yaml sensors, treating them symmetrically in check_sync, context, criteria, and run without inventing tests."
   - "Stamp promoted_at and promoted_commit on proposal.yaml during promote, warn when decision.md status remains open or proposed, and copy decision_ids into generated changelog entries."
   - "Support optional structured patch operations (set_status, set, append) on delta MODIFIED entries with atomic dry-run preview, idempotent consistency verification, rollback on validation failure, and preflight structural-drift warnings."
+  - "Graduate shipped capability.specplane_change_folders from planned to active for 0.1.0a10."
 
 flows:
   - "Open specs/changes/<id>/ for a signal (bug, eval fail, this kernel slice)"

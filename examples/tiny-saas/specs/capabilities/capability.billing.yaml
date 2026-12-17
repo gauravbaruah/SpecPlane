@@ -33,6 +33,9 @@ constraints:
     - "Do not charge after a customer cancels"
   data_classification: confidential
 
+uses_entities:
+  - "account_session"
+
 realized_by:
   containers:
     - container.api

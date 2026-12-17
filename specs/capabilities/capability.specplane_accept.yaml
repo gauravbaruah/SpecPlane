@@ -4,13 +4,17 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "accept"]
-  last_updated: "2026-10-06"
-  status: "planned"
-  version: "1.0.1"
+  last_updated: "2026-12-16"
+  status: "active"
+  version: "1.0.2"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "release_0_1_0a10"
+    summary: "Graduate shipped capability.specplane_accept from planned to active for 0.1.0a10."
+    breaking: false
   - date: "2026-10-06"
     author: "promote_change"
     summary: "This capability becomes capability.specplane_accept. The inferred writer is accept --ids, not promote --ids."
@@ -28,6 +32,7 @@ responsibilities:
   - "Inferred stays not live until this command"
   - "No infer CLI. accept is CLI-only, like validate. No MCP infer or accept"
   - "This capability becomes capability.specplane_accept. The inferred writer is accept --ids, not promote --ids."
+  - "Graduate shipped capability.specplane_accept from planned to active for 0.1.0a10."
 
 flows:
   - "After specplane-infer, the human names ids"

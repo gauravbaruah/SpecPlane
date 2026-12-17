@@ -1,139 +1,175 @@
 meta:
-  id: "component.cli_init"
-  purpose: "Local init command: copy kit into dest, empty specs/ folders, append AGENTS.md"
-  level: "component"
-  type: "service"
-  domain: "infrastructure"
-  owner: "SpecPlane"
-  tags: ["kernel", "cli", "init"]
-  last_updated: "2026-12-16"
-  status: "draft"
-  version: "1.9.11"
-  review_state: "unreviewed"
-  introduced_in: "1.0.0"
-
+  id: component.cli_init
+  purpose: 'Local init command: copy kit into dest, empty specs/ folders, append AGENTS.md'
+  level: component
+  type: service
+  domain: infrastructure
+  owner: SpecPlane
+  tags:
+  - kernel
+  - cli
+  - init
+  last_updated: '2026-12-16'
+  status: draft
+  version: 1.9.12
+  review_state: unreviewed
+  introduced_in: 1.0.0
 changelog:
-  - date: "2026-12-16"
-    author: "v922_hardening_and_mcp"
-    summary: "Default initkit.py to SpecPlane v9.2.2 and specplane_schema_prompt_v9.2.2.md."
-    breaking: false
-  - date: "2026-12-16"
-    author: "wave1_adr_timeline"
-    summary: "Include decisions in SPEC_DIR_NAMES inside initkit.py."
-    breaking: false
-  - date: "2026-12-16"
-    author: "field_seam_hardening"
-    summary: "List specplane-review in CONSUMING_AGENTS inside initkit.py and bundle updated kit/skills in _specplane_kit."
-    breaking: false
-  - date: "2026-12-07"
-    author: "release_0_1_0a9"
-    summary: "Implement slim default init, --vendor-cli, --example tiny-saas, archived/ exclusion, CLAUDE.md/@AGENTS.md and usage disclosures, and clean .specplane/ + CLAUDE.md uninstall."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a8"
-    summary: "Include __init__.py and __main__.py in CLI_FILES and support package-relative imports under specplane/."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a7"
-    summary: "Replace optional cli.py phrasing in CONSUMING_AGENTS with orientation-first specplane context/retrieve guidance before broad repo search."
-    breaking: false
-  - date: "2026-12-04"
-    author: "release_0_1_0a5_mcp_hardening"
-    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
-    breaking: false
-  - date: "2026-12-03"
-    author: "publish_0_1_0a4"
-    summary: "Declare implementation.realization.paths for cli.py and initkit.py."
-    breaking: false
-  - date: "2026-12-03"
-    author: "cluster_b1_analytics_privacy_qa"
-    summary: "Update initkit.py and specplane.config.json.example to default new projects to schemaVersion 9.2.1, reference specplane_schema_prompt_v9.2.1.md, and include the QA handshake note pointing external/browser QA agents to specplane-qa (get_acceptance_criteria -> verify -> record_evidence)."
-    breaking: false
-  - date: "2026-12-03"
-    author: "cluster_a1_schema_v92"
-    summary: "Update initkit.py and specplane.config.json.example to default new projects to schemaVersion 9.2.0 and point generated AGENTS.md guidance to specplane_schema_prompt_v9.2.0.md."
-    breaking: false
-  - date: "2026-12-03"
-    author: "wave_1b_promote_qa"
-    summary: "Update initkit.py to manage both **/.specplane/view/ and **/.specplane/evidence/ in consumer .gitignore and document promote-before-merge in specplane-implement skills."
-    breaking: false
-  - date: "2026-10-05"
-    author: "minimal_dialect"
-    summary: "The AGENTS.md template names specplane/dialect.md as the index of nouns, verbs, and the loop. Init still copies the specplane/ tree. It does not copy docs/."
-    breaking: false
-  - date: "2026-10-05"
-    author: "must_to_bind"
-    summary: "The AGENTS.md template init writes says to bind an existing check. Do not invent a test so SpecPlane has something to run. Do not parse test_strategy. Unbound must: is not_run on run, not a pass and not a certificate."
-    breaking: false
-  - date: "2026-10-02"
-    author: "specplane_package"
-    summary: "specplane uninstall removes the kit copy, leaves specs/ in place, and refuses this SpecPlane checkout. It does not remove the specplane command."
-    breaking: false
-  - date: "2026-09-28"
-    author: "init_journey"
-    summary: "The init command follows the init_product_repo journey. A failed copy names the kit folders. --force keeps specs/ and clears generated .specplane/view/."
-    breaking: false
-  - date: "2026-09-28"
-    author: "viewer_projections"
-    summary: "The copied CLI includes view.py and the viewer/ tree. --kit-only skips both."
-    breaking: false
-  - date: "2026-09-25"
-    author: "kernel-slice"
-    summary: "CLI_FILES and the wheel bundle include impact.py"
-    breaking: false
-  - date: "2026-09-24"
-    author: "kernel-slice"
-    summary: "Consuming AGENTS.md template POST also calls run --change; run invokes bound checks only and does not certify behavior"
-    breaking: false
-  - date: "2026-09-24"
-    author: "kernel-slice"
-    summary: "A — consuming AGENTS.md template states PRE retrieve / POST check_sync --change --changed-ids"
-    breaking: false
-  - date: "2026-09-18"
-    author: "kernel-slice"
-    summary: "Kit root is the SpecPlane checkout if present, else bundled _specplane_kit in the wheel"
-    breaking: false
-  - date: "2026-09-17"
-    author: "kernel-slice"
-    summary: "Planning + implements for cli.py init; no how beyond copy rules"
-    breaking: false
-
+- date: '2026-12-16'
+  author: release_0_1_0a10
+  summary: Keep initkit.py in realization.paths and move shared cli.py into implementation.realization.shared_paths.
+  breaking: false
+- date: '2026-12-16'
+  author: v922_hardening_and_mcp
+  summary: Default initkit.py to SpecPlane v9.2.2 and specplane_schema_prompt_v9.2.2.md.
+  breaking: false
+- date: '2026-12-16'
+  author: wave1_adr_timeline
+  summary: Include decisions in SPEC_DIR_NAMES inside initkit.py.
+  breaking: false
+- date: '2026-12-16'
+  author: field_seam_hardening
+  summary: List specplane-review in CONSUMING_AGENTS inside initkit.py and bundle
+    updated kit/skills in _specplane_kit.
+  breaking: false
+- date: '2026-12-07'
+  author: release_0_1_0a9
+  summary: Implement slim default init, --vendor-cli, --example tiny-saas, archived/
+    exclusion, CLAUDE.md/@AGENTS.md and usage disclosures, and clean .specplane/ +
+    CLAUDE.md uninstall.
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a8
+  summary: Include __init__.py and __main__.py in CLI_FILES and support package-relative
+    imports under specplane/.
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a7
+  summary: Replace optional cli.py phrasing in CONSUMING_AGENTS with orientation-first
+    specplane context/retrieve guidance before broad repo search.
+  breaking: false
+- date: '2026-12-04'
+  author: release_0_1_0a5_mcp_hardening
+  summary: Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry
+    parity; CLI command behavior unchanged.
+  breaking: false
+- date: '2026-12-03'
+  author: publish_0_1_0a4
+  summary: Declare implementation.realization.paths for cli.py and initkit.py.
+  breaking: false
+- date: '2026-12-03'
+  author: cluster_b1_analytics_privacy_qa
+  summary: Update initkit.py and specplane.config.json.example to default new projects
+    to schemaVersion 9.2.1, reference specplane_schema_prompt_v9.2.1.md, and include
+    the QA handshake note pointing external/browser QA agents to specplane-qa (get_acceptance_criteria
+    -> verify -> record_evidence).
+  breaking: false
+- date: '2026-12-03'
+  author: cluster_a1_schema_v92
+  summary: Update initkit.py and specplane.config.json.example to default new projects
+    to schemaVersion 9.2.0 and point generated AGENTS.md guidance to specplane_schema_prompt_v9.2.0.md.
+  breaking: false
+- date: '2026-12-03'
+  author: wave_1b_promote_qa
+  summary: Update initkit.py to manage both **/.specplane/view/ and **/.specplane/evidence/
+    in consumer .gitignore and document promote-before-merge in specplane-implement
+    skills.
+  breaking: false
+- date: '2026-10-05'
+  author: minimal_dialect
+  summary: The AGENTS.md template names specplane/dialect.md as the index of nouns,
+    verbs, and the loop. Init still copies the specplane/ tree. It does not copy docs/.
+  breaking: false
+- date: '2026-10-05'
+  author: must_to_bind
+  summary: 'The AGENTS.md template init writes says to bind an existing check. Do
+    not invent a test so SpecPlane has something to run. Do not parse test_strategy.
+    Unbound must: is not_run on run, not a pass and not a certificate.'
+  breaking: false
+- date: '2026-10-02'
+  author: specplane_package
+  summary: specplane uninstall removes the kit copy, leaves specs/ in place, and refuses
+    this SpecPlane checkout. It does not remove the specplane command.
+  breaking: false
+- date: '2026-09-28'
+  author: init_journey
+  summary: The init command follows the init_product_repo journey. A failed copy names
+    the kit folders. --force keeps specs/ and clears generated .specplane/view/.
+  breaking: false
+- date: '2026-09-28'
+  author: viewer_projections
+  summary: The copied CLI includes view.py and the viewer/ tree. --kit-only skips
+    both.
+  breaking: false
+- date: '2026-09-25'
+  author: kernel-slice
+  summary: CLI_FILES and the wheel bundle include impact.py
+  breaking: false
+- date: '2026-09-24'
+  author: kernel-slice
+  summary: Consuming AGENTS.md template POST also calls run --change; run invokes
+    bound checks only and does not certify behavior
+  breaking: false
+- date: '2026-09-24'
+  author: kernel-slice
+  summary: A — consuming AGENTS.md template states PRE retrieve / POST check_sync
+    --change --changed-ids
+  breaking: false
+- date: '2026-09-18'
+  author: kernel-slice
+  summary: Kit root is the SpecPlane checkout if present, else bundled _specplane_kit
+    in the wheel
+  breaking: false
+- date: '2026-09-17'
+  author: kernel-slice
+  summary: Planning + implements for cli.py init; no how beyond copy rules
+  breaking: false
 implements:
-  - "capability.specplane_init"
-
+- capability.specplane_init
 uses:
-  - "foundation.error_handling"
-
+- foundation.error_handling
 planning:
   user_flows:
     flow_ref: init_product_repo
     actions:
-      - "Point init at a destination repo; kit root is the SpecPlane checkout, or the bundled kit in a wheel install"
+    - Point init at a destination repo; kit root is the SpecPlane checkout, or the
+      bundled kit in a wheel install
     success:
-      - "Kit, skills, rules, optional CLI, specplane.config.json, AGENTS.md, empty specs/ dirs"
-      - "Kernel specs/ from the clone are absent in dest"
+    - Kit, skills, rules, optional CLI, specplane.config.json, AGENTS.md, empty specs/
+      dirs
+    - Kernel specs/ from the clone are absent in dest
     errors:
-      - "Dest is the kit root → exit 1"
-      - "Dest already has specplane/ and no --force → exit 1"
+    - Dest is the kit root → exit 1
+    - Dest already has specplane/ and no --force → exit 1
   validation:
     acceptance_criteria:
-      - "Tests assert kit copied, kernel specs not copied, empty dirs, AGENTS append, no .github/workflows"
-      - "Consuming AGENTS.md template states PRE retrieve / POST check_sync --change --changed-ids, then run --change. run invokes bound checks only and does not certify behavior."
-      - "That template says: if this change already has a check, bind it (run.unittest or run.argv). Do not invent a test so SpecPlane has something to run. Do not parse test_strategy. Unbound must: is not_run on run, not a pass and not a certificate."
-      - "That template names specplane/dialect.md as the index of nouns, verbs, and the loop. The copied specplane/ tree includes that file. Init does not copy docs/."
-      - "Does not stamp epistemic live"
-      - "Copied CLI files include impact.py, view.py, and the viewer/ tree. --kit-only copies neither."
-      - "A failed copy exits 1, names the kit folders to delete, and leaves specs/ in place."
-      - "--force keeps existing spec YAML, drops a kit file the new copy no longer has, and deletes generated .specplane/view/."
-      - "specplane uninstall removes the kit copy, leaves specs/ in place, and refuses this SpecPlane checkout. It does not remove the specplane command."
+    - Tests assert kit copied, kernel specs not copied, empty dirs, AGENTS append,
+      no .github/workflows
+    - Consuming AGENTS.md template states PRE retrieve / POST check_sync --change
+      --changed-ids, then run --change. run invokes bound checks only and does not
+      certify behavior.
+    - 'That template says: if this change already has a check, bind it (run.unittest
+      or run.argv). Do not invent a test so SpecPlane has something to run. Do not
+      parse test_strategy. Unbound must: is not_run on run, not a pass and not a certificate.'
+    - That template names specplane/dialect.md as the index of nouns, verbs, and the
+      loop. The copied specplane/ tree includes that file. Init does not copy docs/.
+    - Does not stamp epistemic live
+    - Copied CLI files include impact.py, view.py, and the viewer/ tree. --kit-only
+      copies neither.
+    - A failed copy exits 1, names the kit folders to delete, and leaves specs/ in
+      place.
+    - --force keeps existing spec YAML, drops a kit file the new copy no longer has,
+      and deletes generated .specplane/view/.
+    - specplane uninstall removes the kit copy, leaves specs/ in place, and refuses
+      this SpecPlane checkout. It does not remove the specplane command.
     open_questions: []
-    readiness: "in-progress"
-
+    readiness: in-progress
 implementation:
   realization:
     paths:
-      - "tools/specplane/cli.py"
-      - "tools/specplane/initkit.py"
+    - tools/specplane/initkit.py
+    shared_paths:
+    - tools/specplane/cli.py
   dependencies:
     internal: []
     external: []

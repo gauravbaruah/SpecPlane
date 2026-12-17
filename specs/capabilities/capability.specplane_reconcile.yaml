@@ -5,12 +5,16 @@ meta:
   owner: "SpecPlane"
   tags: ["kernel", "cli", "reconcile"]
   last_updated: "2026-12-16"
-  status: "planned"
-  version: "1.0.2"
+  status: "active"
+  version: "1.0.3"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "release_0_1_0a10"
+    summary: "Graduate shipped capability.specplane_reconcile from planned to active for 0.1.0a10."
+    breaking: false
   - date: "2026-12-16"
     author: "v922_hardening_and_mcp"
     summary: "Support implementation.realization.shared_paths alongside paths in reconcile, context mapping, and check_sync shared-group coverage."
@@ -34,6 +38,7 @@ responsibilities:
   - "CLI only. No MCP reconcile tool"
   - "Always report mapped_components X/Y, emit a loud advisory warning on 0/Y mapped components, and exit 1 on missing declared paths or --strict."
   - "Support implementation.realization.shared_paths alongside paths in reconcile, context mapping, and check_sync shared-group coverage."
+  - "Graduate shipped capability.specplane_reconcile from planned to active for 0.1.0a10."
 
 flows:
   - "Someone declares implementation.realization.paths on a component"

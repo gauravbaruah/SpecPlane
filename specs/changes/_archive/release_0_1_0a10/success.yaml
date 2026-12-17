@@ -1,0 +1,40 @@
+change_id: "release_0_1_0a10"
+kind: "evolve"
+criteria:
+  - id: criterion.self_dogfood_graduation_and_shared_paths
+    promise: capability.specplane_reconcile
+    outcome: "All 14 shipped SpecPlane capabilities are active, shared cli.py/kernel.py paths move to shared_paths, and validate/check_sync/list_gaps report zero ungraduated or unmapped items."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_shared_paths_and_hardening
+  - id: criterion.release_0_1_0a10_package_and_telemetry
+    promise: capability.specplane_package
+    outcome: "Package manifests, telemetry VERSION, docs, and examples/tiny-saas reflect 0.1.0a10 and v9.2.2, and clean wheel smoke + packaging tests pass."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_release_smoke_and_packaging
+sensors:
+  - id: sensor_shared_paths_and_hardening
+    promise: capability.specplane_reconcile
+    criteria:
+      - criterion.self_dogfood_graduation_and_shared_paths
+    must: "v9.2.2 shared_paths, ADR index, read-time timeline, and MCP validate/timeline tests pass"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_v922_hardening_and_mcp.TestV922HardeningAndMcp"
+  - id: sensor_release_smoke_and_packaging
+    promise: capability.specplane_package
+    criteria:
+      - criterion.release_0_1_0a10_package_and_telemetry
+    must: "0.1.0a10 wheel smoke and version/init checks pass in isolated venv"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "first_run_smoke unittest passes"
+    run:
+      unittest: "tools.specplane.test_first_run_smoke.FirstRunSmokeTests"

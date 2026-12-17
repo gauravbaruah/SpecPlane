@@ -1,0 +1,32 @@
+id: release_0_1_0a10
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-16"
+opened: "2026-12-16"
+evidence_contract: required
+promise_ids:
+  - capability.specplane_accept
+  - capability.specplane_blast
+  - capability.specplane_change_folders
+  - capability.specplane_change_ledger
+  - capability.specplane_check_sync
+  - capability.specplane_init
+  - capability.specplane_list_gaps
+  - capability.specplane_package
+  - capability.specplane_reconcile
+  - capability.specplane_retrieve
+  - capability.specplane_run
+  - capability.specplane_telemetry_share
+  - capability.specplane_validate
+  - capability.specplane_viewer
+  - component.cli_accept
+  - component.cli_blast
+  - component.cli_check_sync
+  - component.cli_init
+  - component.cli_list_gaps
+  - component.cli_promote
+  - component.cli_reconcile
+  - component.cli_retrieve
+  - component.cli_run
+  - component.cli_validate
+why: "Self-dogfood SpecPlane v9.2.2 features on this repo (shared_paths for cli.py/kernel.py, graduate shipped capabilities from planned to active, wire capability.specplane_change_ledger realization, canonical ADRs), upgrade examples/tiny-saas with invariants/entities/ADR seams, and cut pre-release 0.1.0a10."
