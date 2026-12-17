@@ -10,10 +10,14 @@ meta:
   - ledger
   last_updated: '2026-12-17'
   status: active
-  version: "1.0.8"
+  version: "1.0.9"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-17"
+  author: "wave4_perf_focus_depth"
+  summary: "Batch git creation/rename provenance across specs/changes in a single git log pass and reuse computed ledgers across build_timeline/build_payload."
+  breaking: false
 - date: "2026-12-17"
   author: "wave4b_historical_integrity"
   summary: "Prefer git file-creation dates over promotion changelog dates when inferring undated packet opened timestamps (SP-11)."
@@ -89,6 +93,7 @@ responsibilities:
 - Graduate shipped capability.specplane_change_ledger from planned to active and join
   realized_by.components to component.cli_list_gaps.
 - "Prefer git file-creation dates over promotion changelog dates when inferring undated packet opened timestamps (SP-11)."
+- "Batch git creation/rename provenance across specs/changes in a single git log pass and reuse computed ledgers across build_timeline/build_payload."
 flows:
 - specplane history --spec-id <id> --spec-root specs
 - retrieve and context include a concise history slice for the selected id

@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "viewer"]
   last_updated: "2026-12-17"
   status: "draft"
-  version: "1.6.6"
+  version: "1.6.7"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-17"
+    author: "wave4_perf_focus_depth"
+    summary: "Reuse canonical change_ledger inside build_payload()/build_timeline(), add --focus-depth CLI flag with non-negative validation, and prune kept impacts to focus_depth."
+    breaking: false
   - date: "2026-12-17"
     author: "wave4c_projection_export_integrity"
     summary: "Implement _SafeNodeIds, cardinality-aware ER vs neutral flowchart projection, complete flow/lifecycle/information projection, change_ledger parity in build_payload(), and --focus / --exclude-adr-bodies scoped export_site with export_manifest.json."

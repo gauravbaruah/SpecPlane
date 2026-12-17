@@ -12,10 +12,14 @@ meta:
   - list_gaps
   last_updated: '2026-12-17'
   status: draft
-  version: "1.1.12"
+  version: "1.1.13"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-17"
+  author: "wave4_perf_focus_depth"
+  summary: "Implement _git_changes_provenance_index(), single-pass change_ledger(kernel) git resolution + ancestor cache, and build_timeline(..., ledger=...) reuse."
+  breaking: false
 - date: "2026-12-17"
   author: "wave4b_historical_integrity"
   summary: "Order _change_opened_info provenance as explicit -> git_inferred -> changelog_inferred -> mtime_inferred."

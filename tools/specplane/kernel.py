@@ -815,16 +815,203 @@ def _changelog_dates_by_author(kernel: Kernel) -> dict[str, str]:
     return dates
 
 
+def _git_changes_provenance_index(spec_root: Path) -> dict[str, Any]:
+    """Batch-collect git creation dates and archive rename provenance for specs/changes."""
+    empty: dict[str, Any] = {
+        "in_repo": False,
+        "shallow": False,
+        "repo_root": None,
+        "added_date": {},
+        "fallback_date": {},
+        "added_commit": {},
+        "renamed_from": {},
+    }
+    changes_dir = spec_root / "changes"
+    if not changes_dir.exists():
+        return empty
+    try:
+        meta_proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(changes_dir),
+                "rev-parse",
+                "--show-toplevel",
+                "--is-inside-work-tree",
+                "--is-shallow-repository",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return empty
+    if meta_proc.returncode != 0:
+        return empty
+    meta_lines = [line.strip() for line in meta_proc.stdout.splitlines() if line.strip()]
+    if len(meta_lines) < 3 or meta_lines[1].lower() != "true":
+        return empty
+    repo_root = Path(meta_lines[0]).resolve()
+    is_shallow = meta_lines[2].lower() == "true"
+    if is_shallow:
+        return {**empty, "in_repo": True, "shallow": True, "repo_root": repo_root}
+    try:
+        rel_changes = changes_dir.resolve().relative_to(repo_root).as_posix()
+    except ValueError:
+        return empty
+
+    try:
+        log_proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo_root),
+                "-c",
+                "core.quotePath=false",
+                "log",
+                "--name-status",
+                "--diff-filter=ARC",
+                "-M",
+                "--format=__SPECPLANE_COMMIT__\t%H\t%cs",
+                "--",
+                rel_changes,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {**empty, "in_repo": True, "repo_root": repo_root}
+    if log_proc.returncode != 0:
+        return {**empty, "in_repo": True, "repo_root": repo_root}
+
+    added_date: dict[str, str] = {}
+    fallback_date: dict[str, str] = {}
+    added_commit: dict[str, str] = {}
+    renamed_from: dict[str, str] = {}
+    curr_sha = ""
+    curr_date = ""
+    for line in log_proc.stdout.splitlines():
+        if not line:
+            continue
+        if line.startswith("__SPECPLANE_COMMIT__\t"):
+            parts = line.split("\t", 2)
+            curr_sha = parts[1].strip() if len(parts) > 1 else ""
+            raw_d = parts[2].strip() if len(parts) > 2 else ""
+            curr_date = raw_d if (len(raw_d) == 10 and raw_d[4:5] == "-" and raw_d[7:8] == "-") else ""
+            continue
+        if not curr_sha:
+            continue
+        cols = line.split("\t")
+        if len(cols) < 2:
+            continue
+        status = cols[0].strip()
+        if status.startswith("A") and len(cols) >= 2:
+            path_str = cols[1].strip()
+            if path_str:
+                added_commit.setdefault(path_str, curr_sha)
+                if curr_date:
+                    added_date.setdefault(path_str, curr_date)
+        elif (status.startswith("R") or status.startswith("C")) and len(cols) >= 3:
+            old_p = cols[1].strip()
+            new_p = cols[2].strip()
+            if new_p:
+                added_commit.setdefault(new_p, curr_sha)
+                if curr_date:
+                    fallback_date.setdefault(new_p, curr_date)
+                if status.startswith("R") and old_p and old_p != new_p:
+                    renamed_from.setdefault(new_p, old_p)
+
+    return {
+        "in_repo": True,
+        "shallow": False,
+        "repo_root": repo_root,
+        "added_date": added_date,
+        "fallback_date": fallback_date,
+        "added_commit": added_commit,
+        "renamed_from": renamed_from,
+    }
+
+
+def _git_rel_path(index: dict[str, Any], path: Path) -> str:
+    repo_root = index.get("repo_root")
+    if not index.get("in_repo") or index.get("shallow") or not isinstance(repo_root, Path):
+        return ""
+    try:
+        return path.resolve().relative_to(repo_root).as_posix()
+    except (OSError, ValueError):
+        return ""
+
+
+def _lookup_git_added_commit(index: dict[str, Any], path: Path) -> str:
+    rel = _git_rel_path(index, path)
+    if not rel:
+        return ""
+    added_commit: dict[str, str] = index.get("added_commit") or {}
+    if rel in added_commit:
+        return added_commit[rel]
+    if path.is_dir():
+        prefix = rel.rstrip("/") + "/"
+        for key, sha in added_commit.items():
+            if key.startswith(prefix) and sha:
+                return sha
+    return ""
+
+
+def _lookup_git_added_date(index: dict[str, Any], path: Path) -> str:
+    rel = _git_rel_path(index, path)
+    if not rel:
+        return ""
+    added_date: dict[str, str] = index.get("added_date") or {}
+    fallback_date: dict[str, str] = index.get("fallback_date") or {}
+    renamed_from: dict[str, str] = index.get("renamed_from") or {}
+
+    def _resolve_file(file_rel: str) -> str:
+        curr = file_rel
+        seen: set[str] = set()
+        first_fb = ""
+        while curr and curr not in seen:
+            seen.add(curr)
+            if curr in added_date:
+                return added_date[curr]
+            if not first_fb and curr in fallback_date:
+                first_fb = fallback_date[curr]
+            curr = renamed_from.get(curr, "")
+        return first_fb
+
+    direct = _resolve_file(rel)
+    if direct:
+        return direct
+    if path.is_dir():
+        prefix = rel.rstrip("/") + "/"
+        candidates = [
+            _resolve_file(k)
+            for k in sorted({*added_date.keys(), *fallback_date.keys()})
+            if k.startswith(prefix)
+        ]
+        valid = [c for c in candidates if c]
+        if valid:
+            return min(valid)
+    return ""
+
+
 def _change_opened_info(
     change: Change,
     *,
     changelog_dates: dict[str, str] | None = None,
+    git_index: dict[str, Any] | None = None,
 ) -> tuple[str, bool, str]:
     value = _date_str(change.data.get("opened"))
     if value:
         return value, False, "explicit"
     proposal = change.path / "proposal.yaml"
-    git_date = _git_file_added_date(proposal if proposal.is_file() else change.path)
+    target = proposal if proposal.is_file() else change.path
+    if git_index is not None:
+        git_date = _lookup_git_added_date(git_index, target)
+    else:
+        git_date = _git_file_added_date(target)
     if git_date:
         return git_date, True, "git_inferred"
     if changelog_dates:
@@ -924,6 +1111,9 @@ def _read_decision_meta(change: Change) -> dict[str, Any]:
 def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
     wanted = (spec_id or "").strip()
     changelog_dates = _changelog_dates_by_author(kernel)
+    git_index = _git_changes_provenance_index(kernel.spec_root)
+    in_repo = bool(git_index.get("in_repo"))
+    ancestor_cache: dict[str, bool] = {}
     rows: list[dict[str, Any]] = []
     for change in [*kernel.changes, *kernel.archived]:
         touched = _change_touched_ids(change)
@@ -933,7 +1123,7 @@ def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
         decision_meta = _read_decision_meta(change)
         evidence_meta = _read_evidence_summary(change)
         opened, opened_inferred, opened_source = _change_opened_info(
-            change, changelog_dates=changelog_dates
+            change, changelog_dates=changelog_dates, git_index=git_index
         )
         lifecycle = _change_lifecycle(change)
         promoted_at = _date_str(change.data.get("promoted_at")) or str(
@@ -948,12 +1138,11 @@ def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
         closed_at = _date_str(change.data.get("closed_at"))
         shipped_at = promoted_at or closed_at
         proposal_file = change.path / "proposal.yaml"
-        in_repo = _git_in_repo(change.path)
         is_archived = "_archive" in change.path.parts
         promoted_commit = ""
         if is_archived:
-            promoted_commit = _git_file_added_commit(
-                proposal_file if proposal_file.is_file() else change.path
+            promoted_commit = _lookup_git_added_commit(
+                git_index, proposal_file if proposal_file.is_file() else change.path
             )
         if not promoted_commit:
             for cand in (
@@ -962,7 +1151,12 @@ def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
             ):
                 if not cand:
                     continue
-                if not in_repo or _git_commit_is_ancestor(change.path, cand):
+                if not in_repo:
+                    promoted_commit = cand
+                    break
+                if cand not in ancestor_cache:
+                    ancestor_cache[cand] = _git_commit_is_ancestor(change.path, cand)
+                if ancestor_cache[cand]:
                     promoted_commit = cand
                     break
         pr_ref = str(change.data.get("pr") or "").strip()
@@ -2894,6 +3088,7 @@ def build_timeline(
     breaking_only: bool = False,
     decision_id: str = "",
     include_direct_changelogs: bool = True,
+    ledger: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Read-time timeline joining change packets, direct live changelogs, and specs/decisions/ ADRs."""
     wanted_spec = (spec_id or "").strip()
@@ -2925,7 +3120,8 @@ def build_timeline(
                         breaking_by_change[author] = True
 
     # Source 1: Change packets
-    ledger = change_ledger(kernel, wanted_spec or None)
+    if ledger is None or wanted_spec:
+        ledger = change_ledger(kernel, wanted_spec or None)
     covered_adrs: set[str] = set()
     for row in ledger.get("rows") or []:
         cid = str(row.get("change_id") or "")

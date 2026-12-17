@@ -528,11 +528,16 @@ def cmd_view(args: argparse.Namespace) -> int:
     project_id = current_project_id(args.config_dir.resolve())
     export_dir = getattr(args, "export", None)
     if export_dir is not None:
+        focus_depth = getattr(args, "focus_depth", None)
+        if focus_depth is not None and focus_depth < 0:
+            sys.stderr.write("--focus-depth must be >= 0\n")
+            return 2
         index_path = export_site(
             spec_root,
             export_dir,
             project_id,
             focus_ids=getattr(args, "focus", None),
+            focus_depth=focus_depth,
             exclude_adr_bodies=bool(getattr(args, "exclude_adr_bodies", False)),
         )
         print(str(index_path))
@@ -1051,6 +1056,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         help="Restrict --export payload to focused spec ID(s) and their blast neighborhood (repeatable or comma-separated)",
+    )
+    p_view.add_argument(
+        "--focus-depth",
+        type=int,
+        default=None,
+        help="Maximum blast hop distance included when using --export --focus (>= 0)",
     )
     p_view.add_argument(
         "--exclude-adr-bodies",
