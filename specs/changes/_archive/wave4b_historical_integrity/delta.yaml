@@ -1,0 +1,14 @@
+change_id: wave4b_historical_integrity
+kind: evolve
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_validate
+    summary: "Enforce acyclic ADR supersession graphs and lifecycle consistency (SP-10), resolve historical ADR spec refs against archive/retired history (SP-12), and validate calendar dates with date.fromisoformat (SP-13)."
+  - id: capability.specplane_change_ledger
+    summary: "Prefer git file-creation dates over promotion changelog dates when inferring undated packet opened timestamps (SP-11)."
+  - id: component.cli_validate
+    summary: "Detect multi-node ADR supersession cycles, reject proposed/deferred supersession, accept historical archived/retired spec IDs, and reject invalid ISO calendar dates."
+  - id: component.cli_list_gaps
+    summary: "Order _change_opened_info provenance as explicit -> git_inferred -> changelog_inferred -> mtime_inferred."
+REMOVED: []
+RENAMED: []

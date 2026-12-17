@@ -1,0 +1,13 @@
+id: wave4b_historical_integrity
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-17"
+opened: "2026-12-17"
+promise_ids:
+  - capability.specplane_validate
+  - capability.specplane_change_ledger
+  - component.cli_validate
+  - component.cli_list_gaps
+why: "Harden ADR supersession/date/reference validation (SP-10, SP-12, SP-13) and historical opened-date provenance ordering (SP-11)."
+scope_notes:
+  - "No schema version bump; hardens Rule 38 and read-time ledger provenance under v9.2.2."

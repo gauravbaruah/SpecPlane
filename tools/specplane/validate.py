@@ -9,6 +9,7 @@ import math
 import re
 import sys
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -2703,6 +2704,88 @@ def check_shared_paths_v922(doc: SpecDoc, report: Report, sev: str) -> None:
                     )
 
 
+def _is_valid_iso_date(value: str) -> bool:
+    if not ISO_DATE_RE.match(value):
+        return False
+    try:
+        date.fromisoformat(value)
+        return True
+    except ValueError:
+        return False
+
+
+def _historical_spec_ids(spec_root: Path, by_id: dict[str, SpecDoc]) -> set[str]:
+    """Collect live, replaced/retired, and change-ledger historical spec IDs."""
+    known = set(by_id.keys())
+    for doc in by_id.values():
+        meta = doc.data.get("meta")
+        if not isinstance(meta, dict):
+            continue
+        for key in ("replaces", "replaced_by"):
+            raw = meta.get(key)
+            if isinstance(raw, str) and raw.strip():
+                known.add(raw.strip())
+            elif isinstance(raw, list):
+                for item in raw:
+                    if isinstance(item, str) and item.strip():
+                        known.add(item.strip())
+
+    changes_dir = spec_root / "changes"
+    if not changes_dir.is_dir():
+        return known
+    folders: list[Path] = []
+    for entry in sorted(changes_dir.iterdir()):
+        if not entry.is_dir():
+            continue
+        if entry.name == "_archive":
+            folders.extend(p for p in sorted(entry.iterdir()) if p.is_dir())
+        else:
+            folders.append(entry)
+
+    def _collect_id_list(raw: Any) -> None:
+        if isinstance(raw, list):
+            for item in raw:
+                if isinstance(item, str) and item.strip():
+                    known.add(item.strip())
+                elif isinstance(item, dict):
+                    for field_name in ("id", "from", "to", "successor"):
+                        val = item.get(field_name)
+                        if isinstance(val, str) and val.strip():
+                            known.add(val.strip())
+
+    for folder in folders:
+        prop_path = folder / "proposal.yaml"
+        if prop_path.is_file():
+            try:
+                prop = yaml.safe_load(prop_path.read_text(encoding="utf-8"))
+            except (OSError, yaml.YAMLError):
+                prop = None
+            if isinstance(prop, dict):
+                _collect_id_list(prop.get("promise_ids"))
+                _collect_id_list(prop.get("affected_spec_ids"))
+        delta_path = folder / "delta.yaml"
+        if delta_path.is_file():
+            try:
+                delta = yaml.safe_load(delta_path.read_text(encoding="utf-8"))
+            except (OSError, yaml.YAMLError):
+                delta = None
+            if isinstance(delta, dict):
+                for sec in ("ADDED", "MODIFIED", "REMOVED", "RENAMED", "REPLACED", "RETIRED"):
+                    _collect_id_list(delta.get(sec))
+        for yml in sorted(folder.glob("*.yaml")):
+            if yml.name in {"proposal.yaml", "delta.yaml", "success.yaml"}:
+                continue
+            try:
+                doc = yaml.safe_load(yml.read_text(encoding="utf-8"))
+            except (OSError, yaml.YAMLError):
+                doc = None
+            if isinstance(doc, dict) and isinstance(doc.get("meta"), dict):
+                sid = doc["meta"].get("id")
+                if isinstance(sid, str) and sid.strip():
+                    known.add(sid.strip())
+    return known
+
+
 def validate_decisions(
     spec_root: Path, by_id: dict[str, SpecDoc], report: Report, sev: str
 ) -> None:
@@ -2713,6 +2796,7 @@ def validate_decisions(
     decision_files = sorted(
         p for p in decisions_dir.glob("*.md") if p.name.lower() != "readme.md"
     )
+    historical_ids = _historical_spec_ids(spec_root, by_id)
     records: dict[str, dict[str, Any]] = {}
     for path in decision_files:
         fm, _body, err = _parse_md_front_matter(path)
@@ -2767,9 +2851,9 @@ def validate_decisions(
         if "date" in fm and fm["date"] is not None and fm["date"] != "":
             raw_date = fm["date"]
             date_str = raw_date.isoformat()[:10] if hasattr(raw_date, "isoformat") else str(raw_date).strip()
-            if not ISO_DATE_RE.match(date_str):
+            if not _is_valid_iso_date(date_str):
                 report.findings.append(
-                    Finding(sev, "38", path, f"decision date must be YYYY-MM-DD (got {raw_date!r})")
+                    Finding(sev, "38", path, f"decision date must be a valid calendar date YYYY-MM-DD (got {raw_date!r})")
                 )
 
         if "affected_spec_ids" in fm and fm["affected_spec_ids"] is not None:
@@ -2789,7 +2873,7 @@ def validate_decisions(
                                 f"decision.affected_spec_ids[{idx}] must be a non-empty string",
                             )
                         )
-                    elif sid.strip() not in by_id:
+                    elif sid.strip() not in historical_ids:
                         report.findings.append(
                             Finding(
                                 sev,
@@ -2859,6 +2943,15 @@ def validate_decisions(
 
     for did, rec in records.items():
         path = rec["path"]
+        if rec["status"] in {"proposed", "deferred"} and rec["supersedes"]:
+            report.findings.append(
+                Finding(
+                    sev,
+                    "38",
+                    path,
+                    f"decision '{did}' with status '{rec['status']}' cannot supersede another decision",
+                )
+            )
         for target_id in rec["supersedes"]:
             if target_id == did:
                 report.findings.append(
@@ -2918,6 +3011,60 @@ def validate_decisions(
                             f"decision '{newer_id}' is listed in '{did}' superseded_by but lacks reciprocal supersedes",
                         )
                     )
+                if newer["status"] in {"proposed", "deferred"}:
+                    report.findings.append(
+                        Finding(
+                            sev,
+                            "38",
+                            newer["path"],
+                            f"decision '{newer_id}' with status '{newer['status']}' cannot supersede '{did}'",
+                        )
+                    )
+
+    # Enforce an acyclic supersession graph (multi-node cycle detection).
+    adj: dict[str, list[str]] = {did: [] for did in records}
+    for did, rec in records.items():
+        for target_id in rec["supersedes"]:
+            if target_id in records and target_id != did and target_id not in adj[did]:
+                adj[did].append(target_id)
+        for newer_id in rec["superseded_by"]:
+            if newer_id in records and newer_id != did and did not in adj[newer_id]:
+                adj[newer_id].append(did)
+
+    state: dict[str, int] = {}
+    stack: list[str] = []
+    seen_cycles: set[tuple[str, ...]] = set()
+
+    def _visit(node: str) -> None:
+        state[node] = 1
+        stack.append(node)
+        for nxt in sorted(adj.get(node, [])):
+            nxt_state = state.get(nxt, 0)
+            if nxt_state == 0:
+                _visit(nxt)
+            elif nxt_state == 1 and nxt in stack:
+                idx = stack.index(nxt)
+                raw_cycle = stack[idx:]
+                if len(raw_cycle) >= 2:
+                    min_i = min(range(len(raw_cycle)), key=lambda i: raw_cycle[i])
+                    norm = tuple(raw_cycle[min_i:] + raw_cycle[:min_i])
+                    if norm not in seen_cycles:
+                        seen_cycles.add(norm)
+                        cycle_display = " -> ".join(list(norm) + [norm[0]])
+                        report.findings.append(
+                            Finding(
+                                sev,
+                                "38",
+                                records[norm[0]]["path"],
+                                f"decision supersession cycle detected: {cycle_display}",
+                            )
+                        )
+        stack.pop()
+        state[node] = 2
+
+    for did in sorted(records):
+        if state.get(did, 0) == 0:
+            _visit(did)
 
 
 def validate(spec_root: Path, *, strict: bool = False) -> Report:

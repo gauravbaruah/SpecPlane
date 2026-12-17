@@ -1,0 +1,48 @@
+change_id: wave4b_historical_integrity
+kind: evolve
+criteria:
+  - id: criterion.sp10_acyclic_adr_lifecycle
+    promise: capability.specplane_validate
+    outcome: "Rule 38 rejects multi-node ADR supersession cycles and prevents proposed/deferred decisions from superseding effective decisions."
+  - id: criterion.sp11_git_before_changelog_opened
+    promise: capability.specplane_change_ledger
+    outcome: "Undated change packets prefer git creation dates over promotion changelog dates when inferring opened timestamps."
+  - id: criterion.sp12_historical_spec_refs
+    promise: capability.specplane_validate
+    outcome: "ADRs referencing spec IDs removed or retired in archived/open change history validate cleanly while unknown typos still fail."
+  - id: criterion.sp13_calendar_date_validation
+    promise: component.cli_validate
+    outcome: "Invalid calendar dates like 2026-99-99 or 2026-02-29 are rejected via date.fromisoformat."
+sensors:
+  - id: sensor_sp10_acyclic_adr_lifecycle
+    criteria: [criterion.sp10_acyclic_adr_lifecycle]
+    promise: capability.specplane_validate
+    must_not: "multi-node ADR supersession cycles or proposed/deferred decisions superseding active decisions pass validation"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4b_historical_integrity.TestWave4bHistoricalIntegrity.test_sp10_supersession_cycles_and_lifecycle_consistency
+  - id: sensor_sp11_git_before_changelog_opened
+    criteria: [criterion.sp11_git_before_changelog_opened]
+    promise: capability.specplane_change_ledger
+    must: "undated change packets resolve opened_source to git_inferred before changelog_inferred when git history exists"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4b_historical_integrity.TestWave4bHistoricalIntegrity.test_sp11_git_opened_precedes_changelog_date
+  - id: sensor_sp12_historical_spec_refs
+    criteria: [criterion.sp12_historical_spec_refs]
+    promise: capability.specplane_validate
+    must: "ADRs referencing retired or removed historical spec IDs validate while never-seen IDs fail"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4b_historical_integrity.TestWave4bHistoricalIntegrity.test_sp12_historical_spec_refs_in_decisions
+  - id: sensor_sp13_calendar_date_validation
+    criteria: [criterion.sp13_calendar_date_validation]
+    promise: component.cli_validate
+    must_not: "invalid calendar dates such as 2026-99-99 or 2026-02-29 pass decision date validation"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_wave4b_historical_integrity.TestWave4bHistoricalIntegrity.test_sp13_calendar_date_validation
