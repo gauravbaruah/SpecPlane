@@ -35,6 +35,6 @@ sensors:
     method: automated
     test_type: integration
     execution_mode: programmatic
-    expected: "first_run_smoke passes"
+    expected: "first_run_smoke unittest passes"
     run:
-      argv: [".venv/bin/python", "tools/specplane/test_first_run_smoke.py"]
+      unittest: "tools.specplane.test_first_run_smoke.FirstRunSmokeTests"

@@ -18,8 +18,8 @@ meta:
 changelog:
 - date: '2026-12-16'
   author: release_0_1_0a10
-  summary: Move shared tools/specplane/cli.py and kernel.py into implementation.realization.shared_paths
-    under v9.2.2.
+  summary: Realize capability.specplane_change_ledger and move shared tools/specplane/cli.py
+    and kernel.py into implementation.realization.shared_paths under v9.2.2.
   breaking: false
 - date: '2026-12-16'
   author: v922_hardening_and_mcp
@@ -82,6 +82,7 @@ changelog:
   breaking: false
 implements:
 - capability.specplane_list_gaps
+- capability.specplane_change_ledger
 uses:
 - foundation.error_handling
 planning:

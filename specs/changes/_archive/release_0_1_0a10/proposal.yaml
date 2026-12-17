@@ -8,6 +8,7 @@ promise_ids:
   - capability.specplane_accept
   - capability.specplane_blast
   - capability.specplane_change_folders
+  - capability.specplane_change_ledger
   - capability.specplane_check_sync
   - capability.specplane_init
   - capability.specplane_list_gaps
@@ -28,4 +29,4 @@ promise_ids:
   - component.cli_retrieve
   - component.cli_run
   - component.cli_validate
-why: "Self-dogfood SpecPlane v9.2.2 features on this repo (shared_paths for cli.py/kernel.py, graduate shipped capabilities from planned to active, canonical ADRs, clean archive provenance), upgrade examples/tiny-saas with invariants/entities/ADR seams, and cut pre-release 0.1.0a10."
+why: "Self-dogfood SpecPlane v9.2.2 features on this repo (shared_paths for cli.py/kernel.py, graduate shipped capabilities from planned to active, wire capability.specplane_change_ledger realization, canonical ADRs), upgrade examples/tiny-saas with invariants/entities/ADR seams, and cut pre-release 0.1.0a10."

@@ -14,6 +14,15 @@ MODIFIED:
     summary: "Graduate shipped capability.specplane_change_folders from planned to active for 0.1.0a10."
     patch:
       set_status: active
+  - id: capability.specplane_change_ledger
+    summary: "Graduate shipped capability.specplane_change_ledger from planned to active and join realized_by.components to component.cli_list_gaps."
+    patch:
+      set_status: active
+      set:
+        realized_by:
+          containers: []
+          components:
+            - "component.cli_list_gaps"
   - id: capability.specplane_check_sync
     summary: "Graduate shipped capability.specplane_check_sync from planned to active for 0.1.0a10."
     patch:
@@ -26,6 +35,11 @@ MODIFIED:
     summary: "Graduate shipped capability.specplane_list_gaps from planned to active for 0.1.0a10."
     patch:
       set_status: active
+  - id: capability.specplane_package
+    op: "replace"
+    old: "The current published pre-release is 0.1.0a9. The first publish remains 0.1.0a1."
+    new: "The current published pre-release is 0.1.0a10. The first publish remains 0.1.0a1."
+    summary: "The current published pre-release is 0.1.0a10. The first publish remains 0.1.0a1."
   - id: capability.specplane_package
     summary: "Graduate shipped capability.specplane_package from planned to active and cut pre-release 0.1.0a10 across manifests and install docs."
     patch:
@@ -89,8 +103,11 @@ MODIFIED:
         implementation.realization.shared_paths:
           - "tools/specplane/cli.py"
   - id: component.cli_list_gaps
-    summary: "Move shared tools/specplane/cli.py and kernel.py into implementation.realization.shared_paths under v9.2.2."
+    summary: "Realize capability.specplane_change_ledger and move shared tools/specplane/cli.py and kernel.py into implementation.realization.shared_paths under v9.2.2."
     patch:
+      append:
+        implements:
+          - "capability.specplane_change_ledger"
       set:
         implementation.realization.paths: []
         implementation.realization.shared_paths:

@@ -1,9 +1,0 @@
-id: graduate_change_ledger
-kind: evolve
-status: "promoted"
-promoted_at: "2026-12-16"
-opened: "2026-12-16"
-evidence_contract: required
-promise_ids:
-  - capability.specplane_change_ledger
-why: "Graduate shipped capability.specplane_change_ledger (history/timeline/ADR provenance) from planned to active."

@@ -15,6 +15,10 @@ changelog:
     author: "release_0_1_0a10"
     summary: "Graduate shipped capability.specplane_package from planned to active and cut pre-release 0.1.0a10 across manifests and install docs."
     breaking: false
+  - date: "2026-12-16"
+    author: "release_0_1_0a10"
+    summary: "The current published pre-release is 0.1.0a10. The first publish remains 0.1.0a1."
+    breaking: false
   - date: "2026-12-07"
     author: "release_0_1_0a9"
     summary: "Omit specplane/core_prompt/archived/ from the bundled kit and bundle examples/tiny-saas/{specs,src,README.md}; add --version/-V, prog=specplane, and a standing black-box wheel smoke suite."
