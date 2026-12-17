@@ -2,7 +2,7 @@
 
 All notable changes to SpecPlane are documented in this file.
 
-## [0.1.0a10] — 2026-12-16
+## [0.1.0a10] — 2026-12-17
 - **Schema `v9.2.2` (with `v9.2.1` frozen as shipped in `0.1.0a4`):** Archived the pre-`0.1.0a10` `v9.2.1` reference into `specplane/core_prompt/archived/` and promoted **v9.2.2** as the default schema (100% backward-compatible with `v9.2.1`, `v9.2.0`, and `v9.1.0`), gating Rules 37 (`runtime_assumptions`), 38 (`specs/decisions/` ADRs), and 39 (`implementation.realization.shared_paths`) on `schemaVersion >= 9.2.2` (or `--strict`).
 - **Field-seam hardening:** Kept foundations terminal in `blast()` while surfacing declared `invariants[]` (with `must_not`) and `waivers[]`, cross-capability `entities` / `uses_entities` seams, and container `container_architecture.runtime_assumptions[]` (Rule 37) in `blast` and `impact`; added first-class negative invariant sensors (`must_not:`) in `success.yaml`; added the 3-question Lifecycle Seam Trigger to `specplane-implement`; and shipped the milestone `specplane-review` skill.
 - **Durable ADRs & Git-Native Product Timeline:** Added validated Markdown ADRs (`specs/decisions/decision.<id>.md`, Rule 38) surfaced by `blast`, `impact`, `retrieve`, `context`, and `timeline`; added optional `promote --pr <#ref>` stamping and automatic `opened:` backfill on promote; resolved read-time `promoted_commit` from git archive history (with shallow-clone `fetch-depth: 0` warning and `shallow_clone_warning` flag); and added `specplane timeline` / `specplane history --timeline` (Markdown, JSON, and Mermaid output).
