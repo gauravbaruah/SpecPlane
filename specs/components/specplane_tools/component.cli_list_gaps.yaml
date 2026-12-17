@@ -10,12 +10,16 @@ meta:
   - kernel
   - cli
   - list_gaps
-  last_updated: '2026-12-16'
+  last_updated: '2026-12-17'
   status: draft
-  version: 1.1.11
+  version: "1.1.12"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-17"
+  author: "wave4b_historical_integrity"
+  summary: "Order _change_opened_info provenance as explicit -> git_inferred -> changelog_inferred -> mtime_inferred."
+  breaking: false
 - date: '2026-12-16'
   author: release_0_1_0a10
   summary: Realize capability.specplane_change_ledger and move shared tools/specplane/cli.py

@@ -823,14 +823,14 @@ def _change_opened_info(
     value = _date_str(change.data.get("opened"))
     if value:
         return value, False, "explicit"
-    if changelog_dates:
-        cl_date = changelog_dates.get(change.change_id) or changelog_dates.get(change.path.name)
-        if cl_date:
-            return cl_date, True, "changelog_inferred"
     proposal = change.path / "proposal.yaml"
     git_date = _git_file_added_date(proposal if proposal.is_file() else change.path)
     if git_date:
         return git_date, True, "git_inferred"
+    if changelog_dates:
+        cl_date = changelog_dates.get(change.change_id) or changelog_dates.get(change.path.name)
+        if cl_date:
+            return cl_date, True, "changelog_inferred"
     try:
         return date.fromtimestamp(change.path.stat().st_mtime).isoformat(), True, "mtime_inferred"
     except OSError:
