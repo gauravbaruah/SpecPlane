@@ -1,6 +1,7 @@
 id: "field_seam_hardening"
 kind: "evolve"
 status: "promoted"
+promoted_at: "2026-12-16"
 opened: "2026-12-16"
 evidence_contract: "required"
 promise_ids:

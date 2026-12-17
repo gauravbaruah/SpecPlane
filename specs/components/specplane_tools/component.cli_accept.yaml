@@ -1,66 +1,75 @@
 meta:
-  id: "component.cli_accept"
-  purpose: "Local accept command: named inferred ids become live"
-  level: "component"
-  type: "service"
-  domain: "infrastructure"
-  owner: "SpecPlane"
-  tags: ["kernel", "cli", "accept"]
-  last_updated: "2026-12-07"
-  status: "draft"
-  version: "1.0.5"
-  review_state: "unreviewed"
-  introduced_in: "1.0.0"
-
+  id: component.cli_accept
+  purpose: 'Local accept command: named inferred ids become live'
+  level: component
+  type: service
+  domain: infrastructure
+  owner: SpecPlane
+  tags:
+  - kernel
+  - cli
+  - accept
+  last_updated: '2026-12-16'
+  status: draft
+  version: 1.0.6
+  review_state: unreviewed
+  introduced_in: 1.0.0
 changelog:
-  - date: "2026-12-07"
-    author: "release_0_1_0a9"
-    summary: "Share cli.py parser improvements (--version, prog=specplane, telemetry-safe parse exits)."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a8"
-    summary: "Use package-relative imports when installed under the specplane/ Python package while preserving direct tools/specplane/cli.py script execution."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a7"
-    summary: "Shared cli.py/kernel.py update for retrieve/context --history flag and formatting; this CLI subcommand's behavior is unchanged."
-    breaking: false
-  - date: "2026-12-04"
-    author: "release_0_1_0a5_mcp_hardening"
-    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
-    breaking: false
-  - date: "2026-12-03"
-    author: "publish_0_1_0a4"
-    summary: "Declare implementation.realization.paths for cli.py and kernel.py."
-    breaking: false
-  - date: "2026-10-06"
-    author: "promote_change"
-    summary: "accept --ids drops inferred on named ids, bumps the changelog, and retrieve then shows live. CLI only. Not MCP. Does not parse application source."
-    breaking: false
-
+- date: '2026-12-16'
+  author: release_0_1_0a10
+  summary: Move shared tools/specplane/cli.py and kernel.py into implementation.realization.shared_paths
+    under v9.2.2.
+  breaking: false
+- date: '2026-12-07'
+  author: release_0_1_0a9
+  summary: Share cli.py parser improvements (--version, prog=specplane, telemetry-safe
+    parse exits).
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a8
+  summary: Use package-relative imports when installed under the specplane/ Python
+    package while preserving direct tools/specplane/cli.py script execution.
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a7
+  summary: Shared cli.py/kernel.py update for retrieve/context --history flag and
+    formatting; this CLI subcommand's behavior is unchanged.
+  breaking: false
+- date: '2026-12-04'
+  author: release_0_1_0a5_mcp_hardening
+  summary: Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry
+    parity; CLI command behavior unchanged.
+  breaking: false
+- date: '2026-12-03'
+  author: publish_0_1_0a4
+  summary: Declare implementation.realization.paths for cli.py and kernel.py.
+  breaking: false
+- date: '2026-10-06'
+  author: promote_change
+  summary: accept --ids drops inferred on named ids, bumps the changelog, and retrieve
+    then shows live. CLI only. Not MCP. Does not parse application source.
+  breaking: false
 implements:
-  - "capability.specplane_accept"
-
+- capability.specplane_accept
 uses:
-  - "foundation.epistemic_status"
-
+- foundation.epistemic_status
 planning:
   user_flows:
     actions:
-      - "accept --ids a,b --spec-root specs"
+    - accept --ids a,b --spec-root specs
     success:
-      - "Each named inferred id loses the inferred tag and gains a changelog row"
-      - "retrieve of that id then prints bit live"
+    - Each named inferred id loses the inferred tag and gains a changelog row
+    - retrieve of that id then prints bit live
     errors:
-      - "Missing --ids exits 1 and writes nothing"
-      - "Unknown id or an id that is not inferred exits 1 and writes nothing"
-      - "Must not read .py, .go, .ts, or other application source to invent ids"
-
+    - Missing --ids exits 1 and writes nothing
+    - Unknown id or an id that is not inferred exits 1 and writes nothing
+    - Must not read .py, .go, .ts, or other application source to invent ids
 implementation:
   realization:
-    paths:
-      - "tools/specplane/cli.py"
-      - "tools/specplane/kernel.py"
+    paths: []
+    shared_paths:
+    - tools/specplane/cli.py
+    - tools/specplane/kernel.py
   dependencies:
     internal: []
     external: []
@@ -69,9 +78,10 @@ implementation:
     containers: []
   validation:
     acceptance_criteria:
-      - "accept --ids rewrites only those spec files"
-      - "A second accept of the same id is not inferred and does not bump the version again"
-      - "Stdout lists accepted ids. There is no infer subcommand."
-      - "MCP catalog does not include accept, promote, or infer"
+    - accept --ids rewrites only those spec files
+    - A second accept of the same id is not inferred and does not bump the version
+      again
+    - Stdout lists accepted ids. There is no infer subcommand.
+    - MCP catalog does not include accept, promote, or infer
     open_questions: []
-    readiness: "ready"
+    readiness: ready

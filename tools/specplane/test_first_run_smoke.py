@@ -142,15 +142,15 @@ class FirstRunSmokeTests(unittest.TestCase):
 
         ver = self._run(["--version"], cwd=cwd, home=home)
         self.assertEqual(ver.returncode, 0, ver.stdout + ver.stderr)
-        self.assertEqual(ver.stdout.strip(), "specplane 0.1.0a9")
+        self.assertEqual(ver.stdout.strip(), "specplane 0.1.0a10")
 
         ver_short = self._run(["-V"], cwd=cwd, home=home)
         self.assertEqual(ver_short.returncode, 0, ver_short.stdout + ver_short.stderr)
-        self.assertEqual(ver_short.stdout.strip(), "specplane 0.1.0a9")
+        self.assertEqual(ver_short.stdout.strip(), "specplane 0.1.0a10")
 
         ver_mod = self._run(["--version"], cwd=cwd, home=home, module=True)
         self.assertEqual(ver_mod.returncode, 0, ver_mod.stdout + ver_mod.stderr)
-        self.assertEqual(ver_mod.stdout.strip(), "specplane 0.1.0a9")
+        self.assertEqual(ver_mod.stdout.strip(), "specplane 0.1.0a10")
 
         help_cli = self._run(["--help"], cwd=cwd, home=home)
         self.assertEqual(help_cli.returncode, 0)

@@ -1,154 +1,185 @@
 meta:
-  id: "component.cli_check_sync"
-  purpose: "Local check_sync command: fail moved named behavior and empty blast"
-  level: "component"
-  type: "service"
-  domain: "infrastructure"
-  owner: "SpecPlane"
-  tags: ["kernel", "cli"]
-  last_updated: "2026-12-16"
-  status: "draft"
-  version: "1.9.9"
-  review_state: "unreviewed"
-  introduced_in: "1.0.0"
-
+  id: component.cli_check_sync
+  purpose: 'Local check_sync command: fail moved named behavior and empty blast'
+  level: component
+  type: service
+  domain: infrastructure
+  owner: SpecPlane
+  tags:
+  - kernel
+  - cli
+  last_updated: '2026-12-16'
+  status: draft
+  version: 1.9.10
+  review_state: unreviewed
+  introduced_in: 1.0.0
 changelog:
-  - date: "2026-12-16"
-    author: "v922_hardening_and_mcp"
-    summary: "Group shared-path file hits in check_sync() so any covered component satisfies siblings sharing that file."
-    breaking: false
-  - date: "2026-12-07"
-    author: "release_0_1_0a9"
-    summary: "Suppress unmapped_changed noise for SpecPlane scaffold files, omit evidence_contract when unscoped, and emit plain-English empty-project guidance."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a8"
-    summary: "Use package-relative imports when installed under the specplane/ Python package while preserving direct tools/specplane/cli.py script execution."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a7"
-    summary: "Shared cli.py/kernel.py update for retrieve/context --history flag and formatting; this CLI subcommand's behavior is unchanged."
-    breaking: false
-  - date: "2026-12-04"
-    author: "release_0_1_0a5_mcp_hardening"
-    summary: "Move Git change-discovery helpers into kernel.py and re-export from cli.py so CLI and MCP check_sync execute the same discovery path."
-    breaking: false
-  - date: "2026-12-03"
-    author: "publish_0_1_0a4"
-    summary: "Declare implementation.realization.paths for cli.py, kernel.py, and ci_gate.py."
-    breaking: false
-  - date: "2026-12-03"
-    author: "wave_1b_promote_qa"
-    summary: "Integrate deferred/no_spec_impact governance in ci_gate.py and surface check_evidence_staleness findings in check_sync."
-    breaking: false
-  - date: "2026-11-02"
-    author: "evidence_contract"
-    summary: "Emit explicit evidence_contract findings: missing criteria, missing links, missing or unexecuted checks, pending manual verification, and declared exemptions."
-    breaking: false
-  - date: "2026-10-06"
-    author: "promote_change"
-    summary: "Scoped --change resolves OPEN or PROMOTED. Default covering includes archive-in-this-diff."
-    breaking: false
-  - date: "2026-10-02"
-    author: "practitioner_brief"
-    summary: "A scoped check with an unbound sensor exits non-zero and names the bind to add."
-    breaking: false
-  - date: "2026-10-01"
-    author: "receipt_next_step"
-    summary: "The sync receipt names uncovered ids, or the run command for declared sensors, or the Phase 1 warning."
-    breaking: false
-  - date: "2026-10-01"
-    author: "local_command_events"
-    summary: "check_sync completion can append one local command event. Nonzero is nonzero, not a prevented bug."
-    breaking: false
-  - date: "2026-10-01"
-    author: "command_receipts"
-    summary: "Prints the sync receipt."
-    breaking: false
-  - date: "2026-10-01"
-    author: "effective_context"
-    summary: "Each sensor row prints evidence and status UNVERIFIED."
-    breaking: false
-  - date: "2026-09-28"
-    author: "eval_papercuts"
-    summary: "Changed-file paths are relative to the repo, then to the config dir when that dir sits below the git toplevel."
-    breaking: false
-  - date: "2026-09-28"
-    author: "mcp_and_sync_speech"
-    summary: "Uncovered failure names the ids and the next commands. No --strict. Still does not stamp live."
-    breaking: false
-  - date: "2026-09-24"
-    author: "kernel-slice"
-    summary: "Optional realization.paths. Mapped files join the default changed-set. Unmapped app files are advisory. Missing paths do not fail coverage."
-    breaking: false
-  - date: "2026-09-24"
-    author: "kernel-slice"
-    summary: "A — CLI --change <slug>; unknown slug exits non-zero; default remains any-open-change covers"
-    breaking: false
-  - date: "2026-09-17"
-    author: "kernel-slice"
-    summary: "Q115+Q116 — untracked specs YAML in default set; Phase 1 advisory; linked empty blast still fails"
-    breaking: false
-  - date: "2026-09-17"
-    author: "kernel-slice"
-    summary: "v1 check_sync: changed ids vs open change coverage; empty blast fails; does not parse source"
-    breaking: false
-  - date: "2026-09-17"
-    author: "kernel-slice"
-    summary: "Planning + implements for check_sync CLI; no how"
-    breaking: false
-
+- date: '2026-12-16'
+  author: release_0_1_0a10
+  summary: Keep ci_gate.py in realization.paths and move shared cli.py and kernel.py
+    into implementation.realization.shared_paths.
+  breaking: false
+- date: '2026-12-16'
+  author: v922_hardening_and_mcp
+  summary: Group shared-path file hits in check_sync() so any covered component satisfies
+    siblings sharing that file.
+  breaking: false
+- date: '2026-12-07'
+  author: release_0_1_0a9
+  summary: Suppress unmapped_changed noise for SpecPlane scaffold files, omit evidence_contract
+    when unscoped, and emit plain-English empty-project guidance.
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a8
+  summary: Use package-relative imports when installed under the specplane/ Python
+    package while preserving direct tools/specplane/cli.py script execution.
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a7
+  summary: Shared cli.py/kernel.py update for retrieve/context --history flag and
+    formatting; this CLI subcommand's behavior is unchanged.
+  breaking: false
+- date: '2026-12-04'
+  author: release_0_1_0a5_mcp_hardening
+  summary: Move Git change-discovery helpers into kernel.py and re-export from cli.py
+    so CLI and MCP check_sync execute the same discovery path.
+  breaking: false
+- date: '2026-12-03'
+  author: publish_0_1_0a4
+  summary: Declare implementation.realization.paths for cli.py, kernel.py, and ci_gate.py.
+  breaking: false
+- date: '2026-12-03'
+  author: wave_1b_promote_qa
+  summary: Integrate deferred/no_spec_impact governance in ci_gate.py and surface
+    check_evidence_staleness findings in check_sync.
+  breaking: false
+- date: '2026-11-02'
+  author: evidence_contract
+  summary: 'Emit explicit evidence_contract findings: missing criteria, missing links,
+    missing or unexecuted checks, pending manual verification, and declared exemptions.'
+  breaking: false
+- date: '2026-10-06'
+  author: promote_change
+  summary: Scoped --change resolves OPEN or PROMOTED. Default covering includes archive-in-this-diff.
+  breaking: false
+- date: '2026-10-02'
+  author: practitioner_brief
+  summary: A scoped check with an unbound sensor exits non-zero and names the bind
+    to add.
+  breaking: false
+- date: '2026-10-01'
+  author: receipt_next_step
+  summary: The sync receipt names uncovered ids, or the run command for declared sensors,
+    or the Phase 1 warning.
+  breaking: false
+- date: '2026-10-01'
+  author: local_command_events
+  summary: check_sync completion can append one local command event. Nonzero is nonzero,
+    not a prevented bug.
+  breaking: false
+- date: '2026-10-01'
+  author: command_receipts
+  summary: Prints the sync receipt.
+  breaking: false
+- date: '2026-10-01'
+  author: effective_context
+  summary: Each sensor row prints evidence and status UNVERIFIED.
+  breaking: false
+- date: '2026-09-28'
+  author: eval_papercuts
+  summary: Changed-file paths are relative to the repo, then to the config dir when
+    that dir sits below the git toplevel.
+  breaking: false
+- date: '2026-09-28'
+  author: mcp_and_sync_speech
+  summary: Uncovered failure names the ids and the next commands. No --strict. Still
+    does not stamp live.
+  breaking: false
+- date: '2026-09-24'
+  author: kernel-slice
+  summary: Optional realization.paths. Mapped files join the default changed-set.
+    Unmapped app files are advisory. Missing paths do not fail coverage.
+  breaking: false
+- date: '2026-09-24'
+  author: kernel-slice
+  summary: A — CLI --change <slug>; unknown slug exits non-zero; default remains any-open-change
+    covers
+  breaking: false
+- date: '2026-09-17'
+  author: kernel-slice
+  summary: Q115+Q116 — untracked specs YAML in default set; Phase 1 advisory; linked
+    empty blast still fails
+  breaking: false
+- date: '2026-09-17'
+  author: kernel-slice
+  summary: 'v1 check_sync: changed ids vs open change coverage; empty blast fails;
+    does not parse source'
+  breaking: false
+- date: '2026-09-17'
+  author: kernel-slice
+  summary: Planning + implements for check_sync CLI; no how
+  breaking: false
 implements:
-  - "capability.specplane_check_sync"
-
+- capability.specplane_check_sync
 uses:
-  - "foundation.epistemic_status"
-  - "foundation.join_key"
-  - "foundation.error_handling"
-  - "foundation.observability_standards"
-
+- foundation.epistemic_status
+- foundation.join_key
+- foundation.error_handling
+- foundation.observability_standards
 planning:
   user_flows:
     actions:
-      - "check_sync --change after an agent edits code against live + that open delta"
+    - check_sync --change after an agent edits code against live + that open delta
     success:
-      - "In sync: exit 0"
-      - "Named behavior moved, live spec unchanged: fail"
-      - "Empty blast on a linked id: fail; Phase 1 (no join edges): advisory, exit 0"
+    - 'In sync: exit 0'
+    - 'Named behavior moved, live spec unchanged: fail'
+    - 'Empty blast on a linked id: fail; Phase 1 (no join edges): advisory, exit 0'
     errors:
-      - "Must not auto-write live"
-      - "Must not be invoked as self-grade by the same maker session as the only check"
-
+    - Must not auto-write live
+    - Must not be invoked as self-grade by the same maker session as the only check
 implementation:
   realization:
     paths:
-      - "tools/specplane/cli.py"
-      - "tools/specplane/kernel.py"
-      - "tools/specplane/ci_gate.py"
+    - tools/specplane/ci_gate.py
+    shared_paths:
+    - tools/specplane/cli.py
+    - tools/specplane/kernel.py
   dependencies:
     internal:
-      - "component.cli_retrieve"
-      - "component.cli_blast"
+    - component.cli_retrieve
+    - component.cli_blast
     external: []
   depended_on_by:
     components:
-      - "component.mcp_stdio"
+    - component.mcp_stdio
     containers: []
   validation:
     acceptance_criteria:
-      - "Pass when each changed id is named in an open change promise_ids or implements a promised capability"
-      - "Fail + DECISION REQUIRED when a changed id has no covering open change"
-      - "Fail when a changed id has join edges and an empty blast"
-      - "Phase-1-shaped id: phase1_advisory, exit 0 (not uncovered / empty_blast fail)"
-      - "Default changed-set includes untracked specs/**/*.yaml; skips specs/changes/"
-      - "Default changed-set also includes a component id when a changed file matches implementation.realization.paths. --changed-ids does not add those ids."
-      - "An unmapped changed app file is advisory and does not fail coverage. A missing declared path does not fail coverage and is not deleted."
-      - "A changed file path is relative to the repo, then to the config dir when that dir sits below the git toplevel, before it is matched to realization.paths."
-      - "Optional --change <slug> scopes coverage to that folder; unknown slug exits non-zero; default without --change remains any-open-change"
-      - "Never auto-write live. Does not parse source to learn values (e.g. timeout 60)"
-      - "Uncovered failure prints retrieve, open or extend the change folder, and check_sync again. No --strict flag."
-      - "Each sensor row prints evidence and status UNVERIFIED. check_sync does not run the bind. A scoped check with an unbound sensor exits non-zero and names the bind to add. Default check_sync without --change does not fail for unbound sentences elsewhere."
-      - "The sync receipt names uncovered ids and says to put them on an open change, or names the run command for declared sensors, or says a Phase 1 empty impact list is a warning."
-      - "check_sync completion can append one local command event. Nonzero is nonzero, not a prevented bug."
+    - Pass when each changed id is named in an open change promise_ids or implements
+      a promised capability
+    - Fail + DECISION REQUIRED when a changed id has no covering open change
+    - Fail when a changed id has join edges and an empty blast
+    - 'Phase-1-shaped id: phase1_advisory, exit 0 (not uncovered / empty_blast fail)'
+    - Default changed-set includes untracked specs/**/*.yaml; skips specs/changes/
+    - Default changed-set also includes a component id when a changed file matches
+      implementation.realization.paths. --changed-ids does not add those ids.
+    - An unmapped changed app file is advisory and does not fail coverage. A missing
+      declared path does not fail coverage and is not deleted.
+    - A changed file path is relative to the repo, then to the config dir when that
+      dir sits below the git toplevel, before it is matched to realization.paths.
+    - Optional --change <slug> scopes coverage to that folder; unknown slug exits
+      non-zero; default without --change remains any-open-change
+    - Never auto-write live. Does not parse source to learn values (e.g. timeout 60)
+    - Uncovered failure prints retrieve, open or extend the change folder, and check_sync
+      again. No --strict flag.
+    - Each sensor row prints evidence and status UNVERIFIED. check_sync does not run
+      the bind. A scoped check with an unbound sensor exits non-zero and names the
+      bind to add. Default check_sync without --change does not fail for unbound sentences
+      elsewhere.
+    - The sync receipt names uncovered ids and says to put them on an open change,
+      or names the run command for declared sensors, or says a Phase 1 empty impact
+      list is a warning.
+    - check_sync completion can append one local command event. Nonzero is nonzero,
+      not a prevented bug.
     open_questions: []
-    readiness: "ready"
+    readiness: ready

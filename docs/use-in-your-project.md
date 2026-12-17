@@ -6,14 +6,14 @@ This page puts the **kit** into *your* product repo. Your `specs/` is your overl
 
 ## Setup (once)
 
-The consumer obtain path is an isolated install (`uv tool install specplane==0.1.0a9`, `uvx specplane==0.1.0a9`, or `pip install "specplane==0.1.0a9"`).
+The consumer obtain path is an isolated install (`uv tool install specplane==0.1.0a10`, `uvx specplane==0.1.0a10`, or `pip install "specplane==0.1.0a10"`).
 
 In the **product** repo (must not be the SpecPlane kit root):
 
 ```bash
-uv tool install specplane==0.1.0a9
-# or run without a global install: uvx specplane==0.1.0a9 init
-# or: pip install "specplane==0.1.0a9"
+uv tool install specplane==0.1.0a10
+# or run without a global install: uvx specplane==0.1.0a10 init
+# or: pip install "specplane==0.1.0a10"
 specplane init
 # optional: --example tiny-saas  seed a runnable tiny-saas graph + src/ (no clone needed)
 #           --vendor-cli         also copy tools/specplane CLI + viewer for offline/CI repos
@@ -21,7 +21,7 @@ specplane init
 #           --dest PATH          if you are not already in the product repo
 ```
 
-The current PyPI release is the pre-release `0.1.0a9` (schema v9.2.1, slim default `init` with `--vendor-cli` & `--example tiny-saas`, quiet first `check_sync`, `--version`, `specplane/` Python package layout, 10-tool stdio MCP server, honest kernel, promote-before-merge, QA handshake, and live-watch viewer). Python 3.10 or newer. There is no `npx` package. Local usage logging stays on your machine in `~/.specplane/events` with zero upload; run `specplane usage disable` to turn it off. To pin a commit: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init`.
+The current PyPI release is the pre-release `0.1.0a10` (schema v9.2.2, slim default `init` with `--vendor-cli` & `--example tiny-saas`, quiet first `check_sync`, `--version`, `specplane/` Python package layout, 12-tool stdio MCP server, honest kernel, promote-before-merge, `timeline`, `view --export`, QA handshake, and live-watch viewer). Python 3.10 or newer. There is no `npx` package. Local usage logging stays on your machine in `~/.specplane/events` with zero upload; run `specplane usage disable` to turn it off. To pin a commit: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init`. Use `fetch-depth: 0` in CI checkouts when building timelines or exports so git archive provenance stays intact.
 
 Fallback from a checkout (Python 3.10+):
 

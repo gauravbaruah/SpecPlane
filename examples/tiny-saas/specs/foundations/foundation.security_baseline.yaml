@@ -16,6 +16,14 @@ changelog:
 provides:
   - "Reset-link expiry and PKCE rules"
 
+invariants:
+  - id: inv_reset_token_single_use
+    rule: "Password reset tokens expire within configured TTL and are single-use."
+    must_not: "Expired or already-consumed reset tokens MUST NOT establish a session."
+  - id: inv_bearer_auth_only
+    rule: "API sessions use explicit bearer tokens verified per request."
+    must_not: "Cross-tenant state MUST NOT be exposed without verifying membership."
+
 used_by:
   containers:
     - container.api

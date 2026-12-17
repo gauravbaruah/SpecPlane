@@ -2,7 +2,6 @@ id: "wave1_adr_timeline"
 kind: "evolve"
 status: "promoted"
 promoted_at: "2026-12-16"
-promoted_commit: "ceac5fce7341579715bee1dfe217d44d1615e5b1"
 opened: "2026-12-16"
 evidence_contract: "required"
 promise_ids:

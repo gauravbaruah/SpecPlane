@@ -2,7 +2,6 @@ id: wave3_viewer_v2
 kind: evolve
 status: "promoted"
 promoted_at: "2026-12-16"
-promoted_commit: "551446cefeed35c74a40738657630916fe4b31be"
 opened: "2026-12-16"
 promise_ids:
   - capability.specplane_viewer

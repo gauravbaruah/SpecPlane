@@ -2,7 +2,6 @@ id: wave2_promote_fidelity
 kind: evolve
 status: "promoted"
 promoted_at: "2026-12-16"
-promoted_commit: "fb5996c99ffe863fb4233dbdb980ee218903a061"
 opened: "2026-12-16"
 promise_ids:
   - capability.specplane_change_folders

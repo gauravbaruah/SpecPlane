@@ -5,12 +5,16 @@ meta:
   owner: "SpecPlane"
   tags: ["kernel", "history", "retrieve", "ledger"]
   last_updated: "2026-12-16"
-  status: "planned"
-  version: "1.0.6"
+  status: "active"
+  version: "1.0.7"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "graduate_change_ledger"
+    summary: "Graduate shipped capability.specplane_change_ledger from planned to active for 0.1.0a10."
+    breaking: false
   - date: "2026-12-16"
     author: "v922_hardening_and_mcp"
     summary: "Resolve promoted_commit at read time from archived proposal git history with ancestor validation and shallow-clone guard (emitting shallow_clone_warning on build_timeline), stopping pre-commit HEAD stamping during promote."
@@ -52,6 +56,7 @@ responsibilities:
   - "Replace mtime_inferred bias with changelog and git-aware opened date resolution, surface decision.md summary and decision_ids plus promoted_at/shipped_at, and add read-time timeline aggregation (history --timeline and specplane timeline) joining packets, direct changelogs, and ADRs."
   - "Preserve optional deferred, recovery, and has_attempted metadata on change_ledger and build_timeline rows."
   - "Resolve promoted_commit at read time from archived proposal git history with ancestor validation and shallow-clone guard (emitting shallow_clone_warning on build_timeline), stopping pre-commit HEAD stamping during promote."
+  - "Graduate shipped capability.specplane_change_ledger from planned to active for 0.1.0a10."
 
 flows:
   - "specplane history --spec-id <id> --spec-root specs"

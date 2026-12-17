@@ -1,101 +1,118 @@
 meta:
-  id: "component.cli_list_gaps"
-  purpose: "Local list_gaps command: kernel-generic advisory queue; CLI is source of truth"
-  level: "component"
-  type: "service"
-  domain: "infrastructure"
-  owner: "SpecPlane"
-  tags: ["kernel", "cli", "list_gaps"]
-  last_updated: "2026-12-16"
-  status: "draft"
-  version: "1.1.10"
-  review_state: "unreviewed"
-  introduced_in: "1.0.0"
-
+  id: component.cli_list_gaps
+  purpose: 'Local list_gaps command: kernel-generic advisory queue; CLI is source
+    of truth'
+  level: component
+  type: service
+  domain: infrastructure
+  owner: SpecPlane
+  tags:
+  - kernel
+  - cli
+  - list_gaps
+  last_updated: '2026-12-16'
+  status: draft
+  version: 1.1.11
+  review_state: unreviewed
+  introduced_in: 1.0.0
 changelog:
-  - date: "2026-12-16"
-    author: "v922_hardening_and_mcp"
-    summary: "Compute and format planned_after_promotion and unmapped_realization cleanly in list_gaps(), plus timeline in cli.py --help usage."
-    breaking: false
-  - date: "2026-12-16"
-    author: "wave2_promote_fidelity"
-    summary: "Compute planned_with_unmapped_realization and capability_hotspots advisories in list_gaps() and format_list_gaps(), plus surface organic packet metadata in change_ledger() and build_timeline()."
-    breaking: false
-  - date: "2026-12-16"
-    author: "wave1_adr_timeline"
-    summary: "Expose --timeline and filter flags on history plus the top-level timeline CLI subcommand in cli.py backed by build_timeline() and format_timeline()."
-    breaking: false
-  - date: "2026-12-07"
-    author: "release_0_1_0a9"
-    summary: "Emit plain-English get-started guidance when a repo has no specs or changes yet."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a8"
-    summary: "Use package-relative imports when installed under the specplane/ Python package while preserving direct tools/specplane/cli.py script execution."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a7"
-    summary: "Shared cli.py/kernel.py update for retrieve/context --history flag and formatting; this CLI subcommand's behavior is unchanged."
-    breaking: false
-  - date: "2026-12-04"
-    author: "release_0_1_0a5_mcp_hardening"
-    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
-    breaking: false
-  - date: "2026-12-03"
-    author: "publish_0_1_0a4"
-    summary: "Declare implementation.realization.paths for cli.py and kernel.py."
-    breaking: false
-  - date: "2026-12-03"
-    author: "wave_1b_promote_qa"
-    summary: "Include acceptance/activation lifecycle status and check_evidence_staleness warnings in list_gaps output."
-    breaking: false
-  - date: "2026-12-03"
-    author: "honest_kernel_v2"
-    summary: "Treat all non-terminal change statuses as open and aggregate sensor_breakdown across open changes."
-    breaking: false
-  - date: "2026-09-24"
-    author: "kernel-slice"
-    summary: "Print inferred_unpromoted. Still advisory exit 0. Do not parse application source."
-    breaking: false
-  - date: "2026-09-18"
-    author: "kernel-slice"
-    summary: "list_gaps CLI personality; same kernel as MCP; advisory exit 0"
-    breaking: false
-
+- date: '2026-12-16'
+  author: release_0_1_0a10
+  summary: Move shared tools/specplane/cli.py and kernel.py into implementation.realization.shared_paths
+    under v9.2.2.
+  breaking: false
+- date: '2026-12-16'
+  author: v922_hardening_and_mcp
+  summary: Compute and format planned_after_promotion and unmapped_realization cleanly
+    in list_gaps(), plus timeline in cli.py --help usage.
+  breaking: false
+- date: '2026-12-16'
+  author: wave2_promote_fidelity
+  summary: Compute planned_with_unmapped_realization and capability_hotspots advisories
+    in list_gaps() and format_list_gaps(), plus surface organic packet metadata in
+    change_ledger() and build_timeline().
+  breaking: false
+- date: '2026-12-16'
+  author: wave1_adr_timeline
+  summary: Expose --timeline and filter flags on history plus the top-level timeline
+    CLI subcommand in cli.py backed by build_timeline() and format_timeline().
+  breaking: false
+- date: '2026-12-07'
+  author: release_0_1_0a9
+  summary: Emit plain-English get-started guidance when a repo has no specs or changes
+    yet.
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a8
+  summary: Use package-relative imports when installed under the specplane/ Python
+    package while preserving direct tools/specplane/cli.py script execution.
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a7
+  summary: Shared cli.py/kernel.py update for retrieve/context --history flag and
+    formatting; this CLI subcommand's behavior is unchanged.
+  breaking: false
+- date: '2026-12-04'
+  author: release_0_1_0a5_mcp_hardening
+  summary: Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry
+    parity; CLI command behavior unchanged.
+  breaking: false
+- date: '2026-12-03'
+  author: publish_0_1_0a4
+  summary: Declare implementation.realization.paths for cli.py and kernel.py.
+  breaking: false
+- date: '2026-12-03'
+  author: wave_1b_promote_qa
+  summary: Include acceptance/activation lifecycle status and check_evidence_staleness
+    warnings in list_gaps output.
+  breaking: false
+- date: '2026-12-03'
+  author: honest_kernel_v2
+  summary: Treat all non-terminal change statuses as open and aggregate sensor_breakdown
+    across open changes.
+  breaking: false
+- date: '2026-09-24'
+  author: kernel-slice
+  summary: Print inferred_unpromoted. Still advisory exit 0. Do not parse application
+    source.
+  breaking: false
+- date: '2026-09-18'
+  author: kernel-slice
+  summary: list_gaps CLI personality; same kernel as MCP; advisory exit 0
+  breaking: false
 implements:
-  - "capability.specplane_list_gaps"
-
+- capability.specplane_list_gaps
 uses:
-  - "foundation.error_handling"
-
+- foundation.error_handling
 planning:
   user_flows:
     actions:
-      - "list_gaps --spec-root specs"
+    - list_gaps --spec-root specs
     success:
-      - "Prints phase1_no_join, open_changes, replaced, missing_success_sensor, inferred_unpromoted"
-      - "Exit 0 when the spec root exists"
+    - Prints phase1_no_join, open_changes, replaced, missing_success_sensor, inferred_unpromoted
+    - Exit 0 when the spec root exists
     errors:
-      - "Missing spec root → exit 1"
-      - "Must not parse application source"
-      - "Must not take --bar= or compliance packs"
-
+    - Missing spec root → exit 1
+    - Must not parse application source
+    - Must not take --bar= or compliance packs
 implementation:
   realization:
-    paths:
-      - "tools/specplane/cli.py"
-      - "tools/specplane/kernel.py"
+    paths: []
+    shared_paths:
+    - tools/specplane/cli.py
+    - tools/specplane/kernel.py
   dependencies:
     internal: []
     external: []
   depended_on_by:
     components:
-      - "component.mcp_stdio"
+    - component.mcp_stdio
     containers: []
   validation:
     acceptance_criteria:
-      - "Golden messy_auth: capability.orphan under phase1_no_join; add_passkeys under open_changes; capability.auth_v1 under replaced"
-      - "Open change with no success.yaml listed under missing_success_sensor"
-      - "Exit 0 on a tree that has gaps"
+    - 'Golden messy_auth: capability.orphan under phase1_no_join; add_passkeys under
+      open_changes; capability.auth_v1 under replaced'
+    - Open change with no success.yaml listed under missing_success_sensor
+    - Exit 0 on a tree that has gaps
     open_questions: []
-    readiness: "in-progress"
+    readiness: in-progress

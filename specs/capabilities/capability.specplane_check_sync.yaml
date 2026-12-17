@@ -5,12 +5,16 @@ meta:
   owner: "SpecPlane"
   tags: ["kernel", "cli", "check_sync"]
   last_updated: "2026-12-16"
-  status: "planned"
-  version: "1.9.6"
+  status: "active"
+  version: "1.9.7"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "release_0_1_0a10"
+    summary: "Graduate shipped capability.specplane_check_sync from planned to active for 0.1.0a10."
+    breaking: false
   - date: "2026-12-16"
     author: "v922_hardening_and_mcp"
     summary: "Satisfy shared_paths coverage when at least one sibling component sharing the changed file is covered."
@@ -110,6 +114,7 @@ responsibilities:
   - "Share Git change discovery and unmapped_changed reporting between CLI check_sync and MCP check_sync when changed_ids is omitted."
   - "Ignore SpecPlane scaffold paths (specplane/, tools/specplane/, specplane.config.json) when computing unmapped_changed, omit evidence_contract: legacy when no --change slug is scoped, and print a plain-English empty-project next step when a repo has no specs yet."
   - "Satisfy shared_paths coverage when at least one sibling component sharing the changed file is covered."
+  - "Graduate shipped capability.specplane_check_sync from planned to active for 0.1.0a10."
 
 flows:
   - "After implement: check_sync --change <slug> --changed-ids against live + that open delta"

@@ -35,6 +35,25 @@ constraints:
     - "PKCE required for OAuth"
   data_classification: confidential
 
+entities:
+  - id: account_session
+    name: "Account Session"
+    states: ["active", "revoked", "deleted"]
+    terminal_states: ["deleted"]
+    transitions:
+      - from: "active"
+        to: "revoked"
+        trigger: "sign_out_or_password_reset"
+      - from: "active"
+        to: "deleted"
+        trigger: "account_deletion"
+      - from: "revoked"
+        to: "deleted"
+        trigger: "account_deletion"
+    disposal:
+      policy: "cascade"
+      delete_cascade: ["session_tokens", "reset_tokens"]
+
 realized_by:
   containers:
     - container.api

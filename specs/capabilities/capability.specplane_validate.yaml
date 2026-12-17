@@ -5,12 +5,16 @@ meta:
   owner: "SpecPlane"
   tags: ["kernel", "cli", "validate"]
   last_updated: "2026-12-16"
-  status: "planned"
-  version: "1.2.8"
+  status: "active"
+  version: "1.2.9"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "release_0_1_0a10"
+    summary: "Graduate shipped capability.specplane_validate from planned to active for 0.1.0a10."
+    breaking: false
   - date: "2026-12-16"
     author: "v922_hardening_and_mcp"
     summary: "Freeze v9.2.1 rules as shipped, bump default schema to v9.2.2 gating Rules 37, 38, and Rule 39 (implementation.realization.shared_paths), and keep v9.2.1 specs warning-only for v9.2.2 additions."
@@ -75,6 +79,7 @@ responsibilities:
   - "Validate optional container_architecture.runtime_assumptions[] (Rule 37, schema-version-aware) and enforce mutual exclusivity and string validity for must and must_not on success.yaml sensors."
   - "Validate specs/decisions/decision.<id>.md YAML front matter, affected_spec_ids references, and bidirectional supersedes/superseded_by links (Rule 38, schema-version-aware)."
   - "Freeze v9.2.1 rules as shipped, bump default schema to v9.2.2 gating Rules 37, 38, and Rule 39 (implementation.realization.shared_paths), and keep v9.2.1 specs warning-only for v9.2.2 additions."
+  - "Graduate shipped capability.specplane_validate from planned to active for 0.1.0a10."
 
 flows:
   - "Point at a spec root and report errors/warnings"

@@ -44,12 +44,12 @@ Local usage logging stays on this machine in `~/.specplane/events` with zero upl
 
 ## Use it in your project
 
-Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a9` (see [`CHANGELOG.md`](./CHANGELOG.md) and [specplane.dev](https://specplane.dev)). There is no `npx` package. Isolated install is recommended:
+Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a10` (see [`CHANGELOG.md`](./CHANGELOG.md) and [specplane.dev](https://specplane.dev)). There is no `npx` package. Isolated install is recommended:
 
 ```bash
-uv tool install specplane==0.1.0a9
-# or run without a global install: uvx specplane==0.1.0a9 init
-# or: pip install "specplane==0.1.0a9" (pip install specplane)
+uv tool install specplane==0.1.0a10
+# or run without a global install: uvx specplane==0.1.0a10 init
+# or: pip install "specplane==0.1.0a10" (pip install specplane)
 specplane init
 # optional: specplane init --example tiny-saas   (try a populated graph in 30s)
 #           specplane init --vendor-cli          (vendor tools/specplane/ for offline/CI repos)
@@ -57,7 +57,7 @@ specplane init
 
 From **your** app repo (not onto SpecPlane itself). `specplane init` copies the slim kit (`specplane/`, skills, rules, `AGENTS.md`, `CLAUDE.md`, `specplane.config.json`) without vendoring `tools/specplane/` or `core_prompt/archived/`, and creates empty `specs/` folders. It does not copy this repo’s kernel `specs/`. If the repo already has an `AGENTS.md` or `CLAUDE.md`, `init` appends cleanly and `specplane uninstall` strips its own additions and `.specplane/` while leaving `specs/` in place. Other skills stay.
 
-To pin a commit instead of the published release: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@<sha> specplane init`. The same shape with `@main` also works. Then ask for a capability: what the product should do, before any architecture. Schema **v9.2.1** (backward-compatible with v9.2.0 and v9.1.0). More: [`docs/use-in-your-project.md`](./docs/use-in-your-project.md).
+To pin a commit instead of the published release: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@<sha> specplane init`. The same shape with `@main` also works. Then ask for a capability: what the product should do, before any architecture. Schema **v9.2.2** (backward-compatible with v9.2.1, v9.2.0, and v9.1.0). More: [`docs/use-in-your-project.md`](./docs/use-in-your-project.md).
 
 ### Advanced
 
@@ -73,7 +73,9 @@ A hand copy of the toolkit (including `impact.py`, `view.py`, and `viewer/`) is 
 
 Already have a repo? Ask the agent to map what is here. That uses the **specplane-infer** skill: the agent walks one named root and writes at most seven Phase 1 capabilities tagged `inferred`, with path cites. You name which ids become live. The agent then runs `accept --ids`. SpecPlane does not ship a scan command. The coding agent does the walk.
 
-Already know which files realize a component? Declare them as `implementation.realization.paths` (a repo-relative file, or a directory prefix ending in `/`). Maps are optional. Greenfield can declare maps without infer. `reconcile` reports a missing declared path and an unmapped changed app file. SpecPlane does not write your code, does not parse source to learn values, and does not turn an infer cite into a map. When a mapped file changes, `check_sync`'s default changed-set can include that component id. `--changed-ids` still overrides. A coverage pass is still declared coverage, not behavioral agreement. `reconcile` is a CLI command, not an MCP tool.
+Already know which files realize a component? Declare them as `implementation.realization.paths` (or `implementation.realization.shared_paths` for co-realized files like shared CLI dispatchers or kernels, where covering any owning sibling satisfies `check_sync`). Maps are optional. Greenfield can declare maps without infer. `reconcile` reports a missing declared path and an unmapped changed app file. SpecPlane does not write your code, does not parse source to learn values, and does not turn an infer cite into a map. When a mapped file changes, `check_sync`'s default changed-set includes matching components. `--changed-ids` still overrides. A coverage pass is still declared coverage, not behavioral agreement. `reconcile` is a CLI command, not an MCP tool.
+
+Specs also support `must_not:` negative invariants in `success.yaml`, durable ADRs under `specs/decisions/decision.<id>.md`, declarative `delta.yaml` `patch:` ops (`set_status`, `set`, `append`) applied on `promote`, read-time chronological `specplane timeline` (use `fetch-depth: 0` in CI checkouts when building timelines or exports so git archive provenance stays intact), and offline static bundles via `specplane view --export <dir>` (with deep links and `?embed=1`).
 
 Issues are welcome when `pip install specplane` or the try path fails.
 
@@ -126,7 +128,7 @@ The terminal recordings are optional: [ask](./docs/ask.gif), [impact](./docs/imp
 
 Ceremony scales with **semantic consequence**, not diff size. Full transcript: [`docs/golden-journey.md`](./docs/golden-journey.md).
 
-**Works with your coding agent.** Cursor, Claude Code, and Codex use the same deterministic kernel through **skills** today. Local MCP exposes retrieve, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence when you want tool-native calls. You are not meant to type those commands.
+**Works with your coding agent.** Cursor, Claude Code, and Codex use the same deterministic kernel through **skills** today (including `specplane-review` for milestone cross-slice seam audits). Local MCP exposes 12 tools (`retrieve`, `context`, `blast`, `impact`, `check_sync`, `validate`, `list_gaps`, `history`, `timeline`, `run`, `get_acceptance_criteria`, `record_evidence`) when you want tool-native calls. You are not meant to type those commands.
 
 ## Try the demo
 
@@ -156,9 +158,9 @@ This example already has an open billing change:
 
 ## Optional: local MCP
 
-Skills already call the kernel. MCP is optional. Ten tools: retrieve, context, blast, impact, check_sync, list_gaps, history, run, get_acceptance_criteria, record_evidence. Validate, reconcile, promote, accept, and checklist stay CLI-only.
+Skills already call the kernel. MCP is optional. Twelve tools: `retrieve`, `context`, `blast`, `impact`, `check_sync`, `validate`, `list_gaps`, `history`, `timeline`, `run`, `get_acceptance_criteria`, `record_evidence`. Mutating or interactive commands (`reconcile`, `promote`, `accept`, `checklist`, `init`, `view`) stay CLI-only.
 
-After installing `specplane` (e.g., `uv tool install specplane==0.1.0a9` or `pip install -e .` from this checkout), `specplane mcp` starts the stdio MCP server. Prefer **per-project** configuration with an explicit `--spec-root` pointing to your project’s `specs/` directory so clients do not depend on an ambiguous working directory.
+After installing `specplane` (e.g., `uv tool install specplane==0.1.0a10` or `pip install -e .` from this checkout), `specplane mcp` starts the stdio MCP server. Prefer **per-project** configuration with an explicit `--spec-root` pointing to your project’s `specs/` directory so clients do not depend on an ambiguous working directory.
 
 **Cursor** (per-project `.cursor/mcp.json`):
 
@@ -202,7 +204,7 @@ Not a GRC or HIPAA company. Not OpenAPI-as-source-of-truth. Not “we cut rework
 | `docs/golden-journey.md` | Intended human+agent loop |
 | `legacy/` | Archived viewer — not the product path |
 
-Default schema **v9.2.1** (Capability, System, Container, Component, plus Foundations; backward-compatible with v9.2.0 and v9.1.0) is the structural model inside the graph. `impact` projects one affected subgraph as system, product, quality, governance, and ownership. Detail: [`docs/impact-perspectives.md`](./docs/impact-perspectives.md). Agent loading: [`AGENTS.md`](./AGENTS.md). You do not need that ontology to try the loop.
+Default schema **v9.2.2** (Capability, System, Container, Component, plus Foundations; backward-compatible with v9.2.1, v9.2.0, and v9.1.0) is the structural model inside the graph. `impact` projects one affected subgraph as system, product, quality, governance, and ownership. Detail: [`docs/impact-perspectives.md`](./docs/impact-perspectives.md). Agent loading: [`AGENTS.md`](./AGENTS.md). You do not need that ontology to try the loop.
 
 ## License
 

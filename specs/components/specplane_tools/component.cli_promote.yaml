@@ -1,88 +1,107 @@
 meta:
-  id: "component.cli_promote"
-  purpose: "Local promote command: apply an open change and archive it"
-  level: "component"
-  type: "service"
-  domain: "infrastructure"
-  owner: "SpecPlane"
-  tags: ["kernel", "cli", "promote"]
-  last_updated: "2026-12-16"
-  status: "draft"
-  version: "1.0.11"
-  review_state: "unreviewed"
-  introduced_in: "1.0.0"
-
+  id: component.cli_promote
+  purpose: 'Local promote command: apply an open change and archive it'
+  level: component
+  type: service
+  domain: infrastructure
+  owner: SpecPlane
+  tags:
+  - kernel
+  - cli
+  - promote
+  last_updated: '2026-12-16'
+  status: draft
+  version: 1.0.12
+  review_state: unreviewed
+  introduced_in: 1.0.0
 changelog:
-  - date: "2026-12-16"
-    author: "v922_hardening_and_mcp"
-    summary: "Stop stamping pre-commit HEAD as promoted_commit in promote_change() and read promoted_commit from git archive commit in change_ledger()."
-    breaking: false
-  - date: "2026-12-16"
-    author: "wave2_promote_fidelity"
-    summary: "Implement _apply_delta_patch, packet_inconsistencies patch checks, _promote_structural_drift_warnings, and rollback safety in promote_change inside kernel.py."
-    breaking: false
-  - date: "2026-12-16"
-    author: "wave1_adr_timeline"
-    summary: "Update _mark_promoted(), _prepend_changelog(), and promote_change() in kernel.py to stamp promoted_at/promoted_commit, propagate decision_ids, and emit non-blocking warnings for open decisions."
-    breaking: false
-  - date: "2026-12-16"
-    author: "field_seam_hardening"
-    summary: "Support must_not sensors in change_has_success_sensor() and check_sync/promote evidence readiness checks in kernel.py."
-    breaking: false
-  - date: "2026-12-07"
-    author: "release_0_1_0a9"
-    summary: "Share cli.py parser improvements (--version, prog=specplane, telemetry-safe parse exits)."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a8"
-    summary: "Use package-relative imports when installed under the specplane/ Python package while preserving direct tools/specplane/cli.py script execution."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a7"
-    summary: "Shared cli.py/kernel.py update for retrieve/context --history flag and formatting; this CLI subcommand's behavior is unchanged."
-    breaking: false
-  - date: "2026-12-04"
-    author: "release_0_1_0a5_mcp_hardening"
-    summary: "Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry parity; CLI command behavior unchanged."
-    breaking: false
-  - date: "2026-12-03"
-    author: "publish_0_1_0a4"
-    summary: "Declare implementation.realization.paths for cli.py and kernel.py."
-    breaking: false
-  - date: "2026-12-03"
-    author: "wave_1b_promote_qa"
-    summary: "Add --dry-run, --repo, and --record flags, unified diff preview without writes, cross-change conflict detection, stale evidence.json enforcement, and replace/retire delta execution."
-    breaking: false
-  - date: "2026-10-06"
-    author: "promote_change"
-    summary: "promote <slug> applies the open change into live YAML, archives the folder, validates. Idempotent if already promoted. MIXED fails. CLI only. promote --ids is an error that names accept --ids."
-    breaking: false
-  - date: "2026-09-24"
-    author: "kernel-slice"
-    summary: "CLI promote --ids. Not an MCP tool. Does not parse application source."
-    breaking: false
-
+- date: '2026-12-16'
+  author: release_0_1_0a10
+  summary: Move shared tools/specplane/cli.py and kernel.py into implementation.realization.shared_paths
+    under v9.2.2.
+  breaking: false
+- date: '2026-12-16'
+  author: v922_hardening_and_mcp
+  summary: Stop stamping pre-commit HEAD as promoted_commit in promote_change() and
+    read promoted_commit from git archive commit in change_ledger().
+  breaking: false
+- date: '2026-12-16'
+  author: wave2_promote_fidelity
+  summary: Implement _apply_delta_patch, packet_inconsistencies patch checks, _promote_structural_drift_warnings,
+    and rollback safety in promote_change inside kernel.py.
+  breaking: false
+- date: '2026-12-16'
+  author: wave1_adr_timeline
+  summary: Update _mark_promoted(), _prepend_changelog(), and promote_change() in
+    kernel.py to stamp promoted_at/promoted_commit, propagate decision_ids, and emit
+    non-blocking warnings for open decisions.
+  breaking: false
+- date: '2026-12-16'
+  author: field_seam_hardening
+  summary: Support must_not sensors in change_has_success_sensor() and check_sync/promote
+    evidence readiness checks in kernel.py.
+  breaking: false
+- date: '2026-12-07'
+  author: release_0_1_0a9
+  summary: Share cli.py parser improvements (--version, prog=specplane, telemetry-safe
+    parse exits).
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a8
+  summary: Use package-relative imports when installed under the specplane/ Python
+    package while preserving direct tools/specplane/cli.py script execution.
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a7
+  summary: Shared cli.py/kernel.py update for retrieve/context --history flag and
+    formatting; this CLI subcommand's behavior is unchanged.
+  breaking: false
+- date: '2026-12-04'
+  author: release_0_1_0a5_mcp_hardening
+  summary: Shared cli.py/kernel.py refactor for check_sync Git discovery and MCP telemetry
+    parity; CLI command behavior unchanged.
+  breaking: false
+- date: '2026-12-03'
+  author: publish_0_1_0a4
+  summary: Declare implementation.realization.paths for cli.py and kernel.py.
+  breaking: false
+- date: '2026-12-03'
+  author: wave_1b_promote_qa
+  summary: Add --dry-run, --repo, and --record flags, unified diff preview without
+    writes, cross-change conflict detection, stale evidence.json enforcement, and
+    replace/retire delta execution.
+  breaking: false
+- date: '2026-10-06'
+  author: promote_change
+  summary: promote <slug> applies the open change into live YAML, archives the folder,
+    validates. Idempotent if already promoted. MIXED fails. CLI only. promote --ids
+    is an error that names accept --ids.
+  breaking: false
+- date: '2026-09-24'
+  author: kernel-slice
+  summary: CLI promote --ids. Not an MCP tool. Does not parse application source.
+  breaking: false
 implements:
-  - "capability.specplane_change_folders"
-
+- capability.specplane_change_folders
 planning:
   user_flows:
     actions:
-      - "promote <slug> --spec-root specs"
+    - promote <slug> --spec-root specs
     success:
-      - "An OPEN change is applied into live YAML and the folder is archived"
-      - "A second promote of an already consistent archive is a no-op"
+    - An OPEN change is applied into live YAML and the folder is archived
+    - A second promote of an already consistent archive is a no-op
     errors:
-      - "Missing slug exits 1 and writes nothing"
-      - "promote --ids exits 1 and names accept --ids"
-      - "MIXED or PARTIAL exits 1 and writes nothing"
-      - "RENAMED or ADDED that the live graph does not already match exits 1 and writes nothing"
-
+    - Missing slug exits 1 and writes nothing
+    - promote --ids exits 1 and names accept --ids
+    - MIXED or PARTIAL exits 1 and writes nothing
+    - RENAMED or ADDED that the live graph does not already match exits 1 and writes
+      nothing
 implementation:
   realization:
-    paths:
-      - "tools/specplane/cli.py"
-      - "tools/specplane/kernel.py"
+    paths: []
+    shared_paths:
+    - tools/specplane/cli.py
+    - tools/specplane/kernel.py
   dependencies:
     internal: []
     external: []
@@ -91,9 +110,9 @@ implementation:
     containers: []
   validation:
     acceptance_criteria:
-      - "promote <slug> applies MODIFIED summaries and archives the folder"
-      - "A second promote of a consistent archive does not rewrite the live files"
-      - "promote --ids is an error that names accept --ids"
-      - "MCP catalog does not include promote or accept"
+    - promote <slug> applies MODIFIED summaries and archives the folder
+    - A second promote of a consistent archive does not rewrite the live files
+    - promote --ids is an error that names accept --ids
+    - MCP catalog does not include promote or accept
     open_questions: []
-    readiness: "ready"
+    readiness: ready
