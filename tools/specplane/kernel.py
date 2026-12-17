@@ -441,11 +441,23 @@ def _read_evidence_summary(change: Change) -> dict[str, Any]:
                     s = str(item.get("source") or "").strip()
                     if s:
                         sources.add(s)
+    sensors_list = loaded.get("sensors")
+    bound_checks_passed = (
+        loaded.get("ok") is True
+        and isinstance(sensors_list, list)
+        and len(sensors_list) > 0
+        and all(
+            isinstance(item, dict)
+            and str(item.get("result") or item.get("outcome") or "").strip().lower() == "pass"
+            for item in sensors_list
+        )
+    )
     return {
         "exists": True,
         "latest_run_id": str(loaded.get("latest_run_id") or "").strip(),
         "promoted_at": _date_str(loaded.get("promoted_at")),
         "commit_sha": str(loaded.get("commit_sha") or "").strip(),
+        "bound_checks_passed": bound_checks_passed,
         "bit": str(lifecycle.get("bit") or "").strip(),
         "acceptance": str(lifecycle.get("acceptance") or "").strip(),
         "activation": str(lifecycle.get("activation") or "").strip(),
@@ -613,6 +625,9 @@ def retrieve(kernel: Kernel, spec_id: str) -> dict[str, Any] | None:
             "Implementation is underway and no implementation relationships are declared."
         )
     payload["history"] = history_for_spec(kernel, spec_id)
+    decisions = _collect_related_decisions(kernel, {spec_id})
+    if decisions:
+        payload["decisions"] = decisions
     return payload
 
 
@@ -655,11 +670,99 @@ def _change_lifecycle(change: Change) -> str:
     return "unknown"
 
 
+def _git_is_shallow(cwd: Path) -> bool:
+    target = cwd if cwd.is_dir() else cwd.parent
+    if not target.exists():
+        return False
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(target), "rev-parse", "--is-shallow-repository"],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0 and proc.stdout.strip().lower() == "true"
+
+
+def _git_in_repo(cwd: Path) -> bool:
+    target = cwd if cwd.is_dir() else cwd.parent
+    if not target.exists():
+        return False
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(target), "rev-parse", "--is-inside-work-tree"],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0 and proc.stdout.strip().lower() == "true"
+
+
+def _git_commit_is_ancestor(cwd: Path, sha: str) -> bool:
+    clean = (sha or "").strip()
+    target = cwd if cwd.is_dir() else cwd.parent
+    if not clean or not target.exists():
+        return False
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(target), "merge-base", "--is-ancestor", clean, "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0
+
+
+def _git_file_added_commit(path: Path) -> str:
+    target = path if path.is_file() else path.parent
+    if not target.exists():
+        return ""
+    cwd = target.parent if target.is_file() else target
+    if _git_is_shallow(cwd):
+        return ""
+    try:
+        proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(cwd),
+                "log",
+                "--diff-filter=A",
+                "--format=%H",
+                "-n",
+                "1",
+                "--",
+                path.name if path.is_file() else ".",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if proc.returncode != 0:
+        return ""
+    out = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    return out[-1] if out else ""
+
+
 def _git_file_added_date(path: Path) -> str:
     target = path if path.is_file() else path.parent
     if not target.exists():
         return ""
     cwd = target.parent if target.is_file() else target
+    if _git_is_shallow(cwd):
+        return ""
     try:
         proc = subprocess.run(
             [
@@ -844,9 +947,32 @@ def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
             ).strip()
         closed_at = _date_str(change.data.get("closed_at"))
         shipped_at = promoted_at or closed_at
-        promoted_commit = str(
-            change.data.get("promoted_commit") or evidence_meta.get("commit_sha") or ""
-        ).strip()
+        proposal_file = change.path / "proposal.yaml"
+        in_repo = _git_in_repo(change.path)
+        is_archived = "_archive" in change.path.parts
+        promoted_commit = ""
+        if is_archived:
+            promoted_commit = _git_file_added_commit(
+                proposal_file if proposal_file.is_file() else change.path
+            )
+        if not promoted_commit:
+            for cand in (
+                str(change.data.get("promoted_commit") or "").strip(),
+                str(evidence_meta.get("commit_sha") or "").strip(),
+            ):
+                if not cand:
+                    continue
+                if not in_repo or _git_commit_is_ancestor(change.path, cand):
+                    promoted_commit = cand
+                    break
+        pr_ref = str(change.data.get("pr") or "").strip()
+        if not pr_ref and isinstance(change.data.get("recovery"), dict):
+            raw_pr = change.data["recovery"].get("source_pull_request")
+            if isinstance(raw_pr, int) and not isinstance(raw_pr, bool):
+                pr_ref = f"#{raw_pr}"
+            elif isinstance(raw_pr, str) and raw_pr.strip():
+                s_pr = raw_pr.strip()
+                pr_ref = f"#{s_pr}" if s_pr.isdigit() else s_pr
         row_payload: dict[str, Any] = {
             "change_id": change.change_id,
             "kind": change.kind,
@@ -858,6 +984,7 @@ def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
             "closed_at": closed_at,
             "shipped_at": shipped_at,
             "promoted_commit": promoted_commit,
+            "pr": pr_ref,
             "promise_ids": sorted(set(change.promise_ids)),
             "touched_ids": touched,
             "added_ids": sorted(
@@ -1151,14 +1278,15 @@ def _collect_runtime_assumptions(
 
 def _collect_related_decisions(
     kernel: Kernel,
-    spec_ids: set[str],
+    spec_ids: set[str] | list[str] | tuple[str, ...],
 ) -> list[dict[str, Any]]:
     """Collect specs/decisions/ ADRs whose affected_spec_ids intersect spec_ids."""
-    if not kernel.decisions or not spec_ids:
+    target_ids = {s for s in spec_ids if s}
+    if not kernel.decisions or not target_ids:
         return []
     out: list[dict[str, Any]] = []
     for d in kernel.decisions:
-        if not (set(d.affected_spec_ids) & spec_ids):
+        if not (set(d.affected_spec_ids) & target_ids):
             continue
         out.append(
             {
@@ -1962,18 +2090,39 @@ def component_realization_paths(kernel: Kernel) -> list[tuple[str, str]]:
     return rows
 
 
+def component_realization_shared_paths(kernel: Kernel) -> list[tuple[str, str]]:
+    """(component id, declared shared path) from implementation.realization.shared_paths.
+
+    Components only. Replaced specs are skipped.
+    """
+    rows: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for doc in kernel.docs:
+        if doc.level != "component" or bit_of(doc) == "replaced":
+            continue
+        raw = dig(doc.data, "implementation", "realization", "shared_paths")
+        for path in as_str_list(raw):
+            key = (doc.spec_id, path)
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append(key)
+    return rows
+
+
 def reconcile(
     kernel: Kernel,
     changed_files: list[str],
     *,
     repo: Path,
 ) -> dict[str, Any]:
-    """Compare declared paths to the tree and to changed paths.
+    """Compare declared paths (and shared_paths) to the tree and to changed paths.
 
     Does not read file bodies and does not write.
     """
     repo = repo.resolve()
     declared = component_realization_paths(kernel)
+    declared_shared = component_realization_shared_paths(kernel)
     changed = []
     seen_changed: set[str] = set()
     for raw in changed_files:
@@ -1984,17 +2133,31 @@ def reconcile(
         changed.append(rel)
 
     missing: list[dict[str, str]] = []
-    for spec_id, path in declared:
+    seen_missing: set[tuple[str, str]] = set()
+    for spec_id, path in [*declared, *declared_shared]:
+        norm_path = _norm_rel(path) or path
+        if (spec_id, norm_path) in seen_missing:
+            continue
         if not _declared_present(repo, path):
-            missing.append({"id": spec_id, "path": _norm_rel(path) or path})
+            seen_missing.add((spec_id, norm_path))
+            missing.append({"id": spec_id, "path": norm_path})
     missing.sort(key=lambda row: (row["id"], row["path"]))
 
-    mapped: list[dict[str, str]] = []
+    mapped: list[dict[str, Any]] = []
+    mapped_pairs: set[tuple[str, str]] = set()
     mapped_paths: set[str] = set()
     for rel in changed:
         for spec_id, path in declared:
             if _declared_matches(path, rel):
-                mapped.append({"path": rel, "id": spec_id})
+                if (rel, spec_id) not in mapped_pairs:
+                    mapped_pairs.add((rel, spec_id))
+                    mapped.append({"path": rel, "id": spec_id})
+                mapped_paths.add(rel)
+        for spec_id, path in declared_shared:
+            if _declared_matches(path, rel):
+                if (rel, spec_id) not in mapped_pairs:
+                    mapped_pairs.add((rel, spec_id))
+                    mapped.append({"path": rel, "id": spec_id, "shared": True})
                 mapped_paths.add(rel)
     mapped.sort(key=lambda row: (row["path"], row["id"]))
 
@@ -2004,7 +2167,9 @@ def reconcile(
     total_components = sum(
         1 for doc in kernel.docs if doc.level == "component" and bit_of(doc) != "replaced"
     )
-    mapped_components = len({spec_id for spec_id, _ in declared})
+    mapped_components = len(
+        {spec_id for spec_id, _ in [*declared, *declared_shared]}
+    )
     mapping_warning = ""
     if total_components > 0 and mapped_components == 0:
         mapping_warning = (
@@ -2188,7 +2353,34 @@ def check_sync(
     uncovered: list[str] = []
     empty_blasts: list[str] = []
     if not unknown_change:
-        uncovered = [cid for cid in linked if not id_covered(kernel, cid, only=scoped, extra=extra)]
+        shared_satisfied_exempt: set[str] = set()
+        if changed_files:
+            report = reconcile(kernel, changed_files, repo=(repo or kernel.spec_root.parent))
+            required_ids = set(map_changed_files(kernel, changed_files))
+            groups_by_file: dict[str, set[str]] = {}
+            for row in report.get("mapped_changed") or []:
+                cid = str(row.get("id") or "").strip()
+                fpath = str(row.get("path") or "").strip()
+                if not cid:
+                    continue
+                if row.get("shared"):
+                    groups_by_file.setdefault(fpath, set()).add(cid)
+                else:
+                    required_ids.add(cid)
+            for grp in groups_by_file.values():
+                if any(id_covered(kernel, sid, only=scoped, extra=extra) for sid in grp):
+                    for sid in grp:
+                        if sid not in required_ids and not id_covered(
+                            kernel, sid, only=scoped, extra=extra
+                        ):
+                            shared_satisfied_exempt.add(sid)
+
+        uncovered = [
+            cid
+            for cid in linked
+            if cid not in shared_satisfied_exempt
+            and not id_covered(kernel, cid, only=scoped, extra=extra)
+        ]
         if scoped is not None:
             for cid in changed_ids:
                 if cid in kernel.by_id or cid not in known:
@@ -2196,6 +2388,8 @@ def check_sync(
                 if cid not in scoped.promise_ids and cid not in uncovered:
                     uncovered.append(cid)
         for cid in linked:
+            if cid in shared_satisfied_exempt:
+                continue
             result = blast(kernel, cid)
             if result and result["empty"]:
                 empty_blasts.append(cid)
@@ -2454,10 +2648,11 @@ def list_gaps(kernel: Kernel, *, repo: Path | None = None) -> dict[str, Any]:
                     "current_commit_sha": str(staleness.get("current_commit_sha") or ""),
                 }
             )
-    promoted_touched: set[str] = set()
+    promoted_verified_touched: set[str] = set()
     for ch in kernel.archived:
         if _change_lifecycle(ch) in {"promoted", "applied"}:
-            promoted_touched.update(_change_touched_ids(ch))
+            if _read_evidence_summary(ch).get("bound_checks_passed"):
+                promoted_verified_touched.update(_change_touched_ids(ch))
 
     realizing_by_cap: dict[str, set[str]] = {}
     for doc in kernel.docs:
@@ -2469,21 +2664,29 @@ def list_gaps(kernel: Kernel, *, repo: Path | None = None) -> dict[str, Any]:
             for cap_id in as_str_list(doc.data.get("implements")):
                 realizing_by_cap.setdefault(cap_id, set()).add(doc.spec_id)
 
-    planned_with_unmapped_realization: list[str] = []
+    any_realization_declared = bool(
+        component_realization_paths(kernel)
+        or component_realization_shared_paths(kernel)
+    )
+    planned_after_promotion: list[str] = []
+    unmapped_realization_set: set[str] = set()
     capability_hotspots: list[dict[str, Any]] = []
     for doc in sorted(kernel.docs, key=lambda d: d.spec_id):
         if doc.level != "capability" or bit_of(doc) != "live":
             continue
         meta_status = str(doc.meta.get("status") or "").strip().lower()
         comp_ids = sorted(realizing_by_cap.get(doc.spec_id) or set())
-        if meta_status == "planned":
-            has_unmapped = any(
-                (comp_doc := kernel.by_id.get(cid)) is not None
-                and not as_str_list(dig(comp_doc.data, "implementation", "realization", "paths"))
-                for cid in comp_ids
-            )
-            if has_unmapped or doc.spec_id in promoted_touched:
-                planned_with_unmapped_realization.append(doc.spec_id)
+        if any_realization_declared:
+            for cid in comp_ids:
+                comp_doc = kernel.by_id.get(cid)
+                if (
+                    comp_doc is not None
+                    and not as_str_list(dig(comp_doc.data, "implementation", "realization", "paths"))
+                    and not as_str_list(dig(comp_doc.data, "implementation", "realization", "shared_paths"))
+                ):
+                    unmapped_realization_set.add(cid)
+        if meta_status == "planned" and doc.spec_id in promoted_verified_touched:
+            planned_after_promotion.append(doc.spec_id)
         raw_cl = doc.data.get("changelog")
         cl_rows = len(raw_cl) if isinstance(raw_cl, list) else 0
         if cl_rows > 30 or len(comp_ids) > 8:
@@ -2495,6 +2698,7 @@ def list_gaps(kernel: Kernel, *, repo: Path | None = None) -> dict[str, Any]:
                     "advisory": "consider decomposing capability",
                 }
             )
+    unmapped_realization = sorted(unmapped_realization_set)
 
     sensor_breakdown = _sensor_breakdown_for_open_changes(kernel)
     payload: dict[str, Any] = {
@@ -2514,8 +2718,10 @@ def list_gaps(kernel: Kernel, *, repo: Path | None = None) -> dict[str, Any]:
         payload["inactive_live"] = inactive_live
     if stale_evidence:
         payload["stale_evidence"] = stale_evidence
-    if planned_with_unmapped_realization:
-        payload["planned_with_unmapped_realization"] = planned_with_unmapped_realization
+    if planned_after_promotion:
+        payload["planned_after_promotion"] = planned_after_promotion
+    if unmapped_realization:
+        payload["unmapped_realization"] = unmapped_realization
     if capability_hotspots:
         payload["capability_hotspots"] = capability_hotspots
     return payload
@@ -2538,7 +2744,12 @@ def format_list_gaps(payload: dict[str, Any]) -> str:
             lines.append("  (none)")
         for item in values:
             lines.append(f"  - {item}")
-    for key in ("pending_acceptance", "inactive_live", "planned_with_unmapped_realization"):
+    for key in (
+        "pending_acceptance",
+        "inactive_live",
+        "planned_after_promotion",
+        "unmapped_realization",
+    ):
         values = payload.get(key) or []
         if values:
             lines.append(f"{key}:")
@@ -2612,6 +2823,8 @@ def format_history(payload: dict[str, Any]) -> str:
             lines.append(f"    shipped_at: {row.get('shipped_at')}")
         if row.get("promoted_commit"):
             lines.append(f"    promoted_commit: {row.get('promoted_commit')}")
+        if row.get("pr"):
+            lines.append(f"    pr: {row.get('pr')}")
         summary = str(row.get("summary") or "").strip()
         if summary:
             lines.append(f"    summary: {summary}")
@@ -2746,7 +2959,7 @@ def build_timeline(
             "supersedes": supersedes,
             "superseded_by": str(row.get("decision_superseded_by") or ""),
             "commit": str(row.get("promoted_commit") or ""),
-            "pr": "",
+            "pr": str(row.get("pr") or ""),
             "ref": str(row.get("proposal_ref") or row.get("delta_ref") or ""),
         }
         if row.get("deferred"):
@@ -2871,12 +3084,15 @@ def build_timeline(
         key=lambda row: (str(row.get("date") or ""), str(row.get("id") or "")),
         reverse=True,
     )
-    return {
+    out: dict[str, Any] = {
         "spec_id": wanted_spec,
         "decision_id": wanted_dec,
         "count": len(filtered),
         "entries": filtered,
     }
+    if _git_is_shallow(kernel.spec_root):
+        out["shallow_clone_warning"] = True
+    return out
 
 
 def _tl_node_id(raw: str, index: int) -> str:
@@ -2907,6 +3123,10 @@ def format_timeline(payload: dict[str, Any], *, fmt: str = "md") -> str:
         return "\n".join(lines) + "\n"
 
     lines = ["# SpecPlane Timeline"]
+    if payload.get("shallow_clone_warning"):
+        lines.append(
+            "> Note: shallow git clone detected; undated packets may lack full commit history (use fetch-depth: 0)."
+        )
     if payload.get("spec_id"):
         lines.append(f"Filtered spec: `{payload['spec_id']}`")
     if payload.get("decision_id"):
@@ -3324,6 +3544,8 @@ def _mark_promoted(
     *,
     promoted_at: str = "",
     promoted_commit: str = "",
+    pr: str = "",
+    opened_fallback: str = "",
 ) -> str:
     if re.search(r"(?m)^status:", text):
         out = re.sub(r'(?m)^status:.*$', 'status: "promoted"', text, count=1)
@@ -3337,14 +3559,23 @@ def _mark_promoted(
                 inserted = True
                 break
         out = "".join(lines) if inserted else row + text
+    if opened_fallback and not re.search(r"(?m)^opened:", out):
+        out = _set_top_scalar(out, "opened", opened_fallback, after_keys=("status", "kind"))
     if promoted_at:
         out = _set_top_scalar(out, "promoted_at", promoted_at, after_keys=("status", "kind"))
+    if pr:
+        out = _set_top_scalar(
+            out,
+            "pr",
+            pr,
+            after_keys=("promoted_at", "status", "kind"),
+        )
     if promoted_commit:
         out = _set_top_scalar(
             out,
             "promoted_commit",
             promoted_commit,
-            after_keys=("promoted_at", "status", "kind"),
+            after_keys=("pr", "promoted_at", "status", "kind"),
         )
     return out
 
@@ -4096,6 +4327,7 @@ def promote_change(
     dry_run: bool = False,
     repo: Path | None = None,
     record: bool = False,
+    pr: str = "",
 ) -> dict[str, Any]:
     """Apply an OPEN change into live YAML, archive it, and validate.
 
@@ -4189,6 +4421,26 @@ def promote_change(
             f"decision.md status is '{decision_meta['status']}' (expected 'decided' before promote)"
         )
     promote_warnings.extend(_promote_structural_drift_warnings(kernel, change))
+    evidence_meta = _read_evidence_summary(change)
+    if evidence_meta.get("bound_checks_passed"):
+        patched_status_ids: set[str] = set()
+        for entry in _iter_delta_ops(change):
+            if entry["op"] == "MODIFIED":
+                p = entry["row"].get("patch") if isinstance(entry["row"].get("patch"), dict) else {}
+                if _patch_touches(p, "meta.status"):
+                    patched_status_ids.add(entry["id"])
+        for tid in _change_touched_ids(change):
+            doc = kernel.by_id.get(tid)
+            if (
+                doc is not None
+                and doc.level == "capability"
+                and str(doc.meta.get("status") or "").strip().lower() == "planned"
+                and tid not in patched_status_ids
+                and not any(w.startswith(f"{tid}: ") for w in promote_warnings)
+            ):
+                promote_warnings.append(
+                    f"{tid}: bound checks passed while meta.status is 'planned' (add patch: {{set_status: active}} in delta.yaml to graduate)"
+                )
     plan_problems, pending = _plan_modified(
         kernel, change, name, stamp, decision_ids=decision_ids
     )
@@ -4199,14 +4451,18 @@ def promote_change(
     if staleness.get("exists") and staleness.get("stale"):
         reasons = ", ".join(staleness.get("stale_reasons") or ["stale"])
         problems.append(f"stale evidence.json: {reasons}")
-    commit_sha = _git_revision(repo_root)
     proposal = change.path / "proposal.yaml"
     proposal_text = ""
     if proposal.is_file():
+        raw_proposal = proposal.read_text(encoding="utf-8")
+        opened_fallback = ""
+        if not re.search(r"(?m)^opened:", raw_proposal):
+            opened_fallback = _git_file_added_date(proposal) or stamp
         proposal_text = _mark_promoted(
-            proposal.read_text(encoding="utf-8"),
+            raw_proposal,
             promoted_at=stamp,
-            promoted_commit=commit_sha,
+            pr=(pr or "").strip(),
+            opened_fallback=opened_fallback,
         )
     pre_lifecycle = _change_lifecycle_snapshot(kernel, change)
     if dry_run:
@@ -4615,6 +4871,13 @@ def format_retrieve(payload: dict[str, Any], *, history_mode: str = "recent") ->
         lines.append(receipt)
     else:
         lines.append("in-flight: (none)")
+    decisions = payload.get("decisions") or []
+    if decisions:
+        lines.append("decisions:")
+        for dec in decisions:
+            st = dec.get("status") or ""
+            st_part = f" [{st}]" if st else ""
+            lines.append(f"  - {dec.get('id') or ''}{st_part}: {dec.get('summary') or ''}")
     _format_history_section(
         lines,
         payload.get("history") or [],
@@ -4688,6 +4951,7 @@ def _context_body(kernel: Kernel, spec_id: str, change_slug: str | None) -> dict
         "in_flight": in_flight,
         "readiness": readiness,
         "sensors": _context_sensors(spec_id, covering),
+        "decisions": payload.get("decisions") or [],
         "history": payload.get("history") or [],
         "named_change_missing": missing,
     }
@@ -4702,11 +4966,14 @@ def _implementation_lines(kernel: Kernel, body: dict[str, Any]) -> list[str]:
     for spec_id, path in component_realization_paths(kernel):
         if spec_id in wanted:
             lines.append(f"{spec_id}: {path}")
+    for spec_id, path in component_realization_shared_paths(kernel):
+        if spec_id in wanted:
+            lines.append(f"{spec_id}: {path} (shared)")
     return lines
 
 
 def build_context(kernel: Kernel, target: str, change_slug: str | None = None) -> dict[str, Any]:
-    """Task slice. A path with no realization.paths match stays unmapped."""
+    """Task slice. A path with no realization.paths or shared_paths match stays unmapped."""
     text = target.strip()
     if looks_like_spec_id(text):
         body = _context_body(kernel, text, change_slug)
@@ -4716,7 +4983,10 @@ def build_context(kernel: Kernel, target: str, change_slug: str | None = None) -
     rel = _norm_rel(text)
     matched = [
         spec_id
-        for spec_id, declared in component_realization_paths(kernel)
+        for spec_id, declared in [
+            *component_realization_paths(kernel),
+            *component_realization_shared_paths(kernel),
+        ]
         if _declared_matches(declared, rel)
     ]
     components = sorted(set(matched))
@@ -4836,6 +5106,22 @@ def format_context(
     bodies = payload.get("bodies") or []
     for body in bodies:
         _format_context_body(lines, kernel, body)
+    seen_decisions: set[str] = set()
+    merged_decisions: list[dict[str, Any]] = []
+    for body in bodies:
+        for dec in body.get("decisions") or []:
+            did = str(dec.get("id") or "").strip()
+            if did and did in seen_decisions:
+                continue
+            if did:
+                seen_decisions.add(did)
+            merged_decisions.append(dec)
+    if merged_decisions:
+        lines.append("decisions:")
+        for dec in merged_decisions:
+            st = dec.get("status") or ""
+            st_part = f" [{st}]" if st else ""
+            lines.append(f"  - {dec.get('id') or ''}{st_part}: {dec.get('summary') or ''}")
     seen_changes: set[str] = set()
     merged_history: list[dict[str, Any]] = []
     for body in bodies:

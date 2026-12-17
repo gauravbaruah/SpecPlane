@@ -1,8 +1,8 @@
 """Thin stdio MCP wrapping the same kernel as the CLI.
 
-Catalog: retrieve, context, blast, impact, check_sync, list_gaps, history, run,
+Catalog: retrieve, context, blast, impact, check_sync, validate, list_gaps, history, timeline, run,
 get_acceptance_criteria, record_evidence.
-Validate, promote, accept, and reconcile are CLI-only.
+Promote, accept, and reconcile are CLI-only.
 No infer, specify, or implement tools.
 """
 
@@ -24,6 +24,7 @@ if __package__:
         blast,
         build_acceptance_criteria,
         build_context,
+        build_timeline,
         change_ledger,
         check_sync,
         default_changed_ids,
@@ -35,13 +36,16 @@ if __package__:
         format_not_found_id,
         format_retrieve,
         format_run,
+        format_timeline,
         git_changed_files,
         list_gaps,
         load_kernel,
         paths_for_config_dir,
+        receipt_validate,
         record_external_evidence,
         retrieve,
         run_sensors,
+        structural_validate,
     )
     from .telemetry import VERSION, record_command
     from .validate import resolve_spec_root
@@ -55,6 +59,7 @@ else:
         blast,
         build_acceptance_criteria,
         build_context,
+        build_timeline,
         change_ledger,
         check_sync,
         default_changed_ids,
@@ -66,13 +71,16 @@ else:
         format_not_found_id,
         format_retrieve,
         format_run,
+        format_timeline,
         git_changed_files,
         list_gaps,
         load_kernel,
         paths_for_config_dir,
+        receipt_validate,
         record_external_evidence,
         retrieve,
         run_sensors,
+        structural_validate,
     )
     from telemetry import VERSION, record_command  # type: ignore[no-redef]  # noqa: E402
     from validate import resolve_spec_root  # type: ignore[no-redef]  # noqa: E402
@@ -83,8 +91,10 @@ MCP_TOOLS = (
     "blast",
     "impact",
     "check_sync",
+    "validate",
     "list_gaps",
     "history",
+    "timeline",
     "run",
     "get_acceptance_criteria",
     "record_evidence",
@@ -130,6 +140,10 @@ _DESCRIPTIONS: dict[str, str] = {
         "files alongside mapped SpecPlane IDs. A coverage pass establishes declared "
         "coverage, not behavioral verification."
     ),
+    "validate": (
+        "Validate SpecPlane YAML structure, bidirectional references, changelogs, "
+        "decision ADRs, and schema rules across the spec tree in read-only mode."
+    ),
     "list_gaps": (
         "List advisory specification and verification gaps across the spec tree "
         "(missing sensors, unverified criteria, orphan nodes)."
@@ -137,6 +151,10 @@ _DESCRIPTIONS: dict[str, str] = {
     "history": (
         "Show the generated change ledger from open and archived change packets, "
         "optionally filtered to one SpecPlane ID."
+    ),
+    "timeline": (
+        "Build a chronological timeline joining change packets, direct live changelog "
+        "edits, and canonical specs/decisions/ ADRs with kind, lifecycle, date, and decision filters."
     ),
     "run": (
         "Execute automated checks already bound in a change's success.yaml and return "
@@ -183,6 +201,12 @@ _ANNOTATIONS: dict[str, dict[str, bool]] = {
         "idempotentHint": True,
         "openWorldHint": False,
     },
+    "validate": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
     "list_gaps": {
         "readOnlyHint": True,
         "destructiveHint": False,
@@ -190,6 +214,12 @@ _ANNOTATIONS: dict[str, dict[str, bool]] = {
         "openWorldHint": False,
     },
     "history": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
+    "timeline": {
         "readOnlyHint": True,
         "destructiveHint": False,
         "idempotentHint": True,
@@ -298,6 +328,17 @@ _SCHEMAS: dict[str, dict[str, Any]] = {
         },
         "required": [],
     },
+    "validate": {
+        "type": "object",
+        "properties": {
+            "spec_root": _SPEC_ROOT_PROP,
+            "strict": {
+                "type": "boolean",
+                "description": "When true, treat validation warnings as errors (default: false).",
+            },
+        },
+        "required": [],
+    },
     "list_gaps": {
         "type": "object",
         "properties": {"spec_root": _SPEC_ROOT_PROP},
@@ -310,6 +351,50 @@ _SCHEMAS: dict[str, dict[str, Any]] = {
             "spec_id": {
                 "type": "string",
                 "description": "Optional SpecPlane ID to filter change ledger entries.",
+            },
+        },
+        "required": [],
+    },
+    "timeline": {
+        "type": "object",
+        "properties": {
+            "spec_root": _SPEC_ROOT_PROP,
+            "spec_id": {
+                "type": "string",
+                "description": "Optional SpecPlane ID to filter timeline entries.",
+            },
+            "decision": {
+                "type": "string",
+                "description": "Optional ADR or decision ID to filter timeline entries.",
+            },
+            "kind": {
+                "type": "string",
+                "description": "Optional comma-separated kind filter (evolve, fix, learn, direct, decision).",
+            },
+            "lifecycle": {
+                "type": "string",
+                "description": "Optional comma-separated lifecycle filter (promoted, applied, deferred, etc.).",
+            },
+            "since": {
+                "type": "string",
+                "description": "Optional inclusive start date (YYYY-MM-DD).",
+            },
+            "until": {
+                "type": "string",
+                "description": "Optional inclusive end date (YYYY-MM-DD).",
+            },
+            "decisions_only": {
+                "type": "boolean",
+                "description": "When true, include only entries linked to decisions or ADRs.",
+            },
+            "breaking_only": {
+                "type": "boolean",
+                "description": "When true, include only breaking changes.",
+            },
+            "format": {
+                "type": "string",
+                "enum": ["md", "json", "mermaid"],
+                "description": "Timeline output format: md (default), json, or mermaid.",
             },
         },
         "required": [],
@@ -526,9 +611,50 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
         return format_run(
             run_sensors(kernel, change, repo=repo, timeout=timeout, record=record)
         )
+    if name == "validate":
+        strict = bool(arguments.get("strict", False))
+        report = structural_validate(kernel.spec_root, strict=strict)
+        lines = [finding.format() for finding in report.findings]
+        error_count = len(report.errors)
+        warn_count = len(report.warnings)
+        lines.append(
+            f"Checked {report.file_count} spec(s): {error_count} error(s), {warn_count} warning(s)."
+        )
+        ok = error_count == 0 and (not strict or warn_count == 0)
+        lines.append(f"ok: {'true' if ok else 'false'}")
+        receipt = receipt_validate(error_count)
+        if receipt:
+            lines.append(receipt)
+        return "\n".join(lines) + "\n"
     if name == "history":
         spec_id = str(arguments.get("spec_id") or "").strip() or None
         return format_history(change_ledger(kernel, spec_id))
+    if name == "timeline":
+        kinds = {
+            part.strip().lower()
+            for part in str(arguments.get("kind") or "").split(",")
+            if part.strip()
+        }
+        lifecycles = {
+            part.strip().lower()
+            for part in str(arguments.get("lifecycle") or "").split(",")
+            if part.strip()
+        }
+        fmt = str(arguments.get("format") or "md").strip().lower() or "md"
+        if fmt not in ("md", "json", "mermaid"):
+            raise ValueError("format must be one of: md, json, mermaid")
+        payload = build_timeline(
+            kernel,
+            spec_id=str(arguments.get("spec_id") or "").strip(),
+            kinds=kinds or None,
+            lifecycles=lifecycles or None,
+            since=str(arguments.get("since") or "").strip(),
+            until=str(arguments.get("until") or "").strip(),
+            decisions_only=bool(arguments.get("decisions_only", False)),
+            breaking_only=bool(arguments.get("breaking_only", False)),
+            decision_id=str(arguments.get("decision") or "").strip(),
+        )
+        return format_timeline(payload, fmt=fmt)
     if name == "get_acceptance_criteria":
         change = str(arguments.get("change") or "").strip()
         if not change:

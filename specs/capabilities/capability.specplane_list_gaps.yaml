@@ -6,11 +6,15 @@ meta:
   tags: ["kernel", "cli", "mcp", "list_gaps"]
   last_updated: "2026-12-16"
   status: "planned"
-  version: "1.2.4"
+  version: "1.2.5"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "v922_hardening_and_mcp"
+    summary: "Split planned_with_unmapped_realization into honest planned_after_promotion (planned capabilities touched by promoted changes) and unmapped_realization (components lacking both paths and shared_paths)."
+    breaking: false
   - date: "2026-12-16"
     author: "wave2_promote_fidelity"
     summary: "Surface non-blocking graduation advisories (planned capabilities with unmapped realization paths or promoted changes) and capability hotspot advisories (>30 changelog rows or >8 realizing components) in list_gaps."
@@ -55,6 +59,7 @@ responsibilities:
   - "Surface 3-dimension lifecycle gaps (pending acceptance, inactive live) and committed evidence.json staleness in list_gaps."
   - "Print a plain-English get-started hint on empty projects with no specs yet instead of raw empty gap buckets."
   - "Surface non-blocking graduation advisories (planned capabilities with unmapped realization paths or promoted changes) and capability hotspot advisories (>30 changelog rows or >8 realizing components) in list_gaps."
+  - "Split planned_with_unmapped_realization into honest planned_after_promotion (planned capabilities touched by promoted changes) and unmapped_realization (components lacking both paths and shared_paths)."
 
 flows:
   - "specplane list_gaps --spec-root specs"

@@ -2,7 +2,7 @@
 
 Git-native YAML specifications for what a system should do and how well — not how it is implemented.
 
-Default schema: **v9.2.1** (5C: Capability, System, Container, Component, plus Foundations; backward-compatible with **v9.2.0** and **v9.1.0**). Simpler C4-only path: **v6.1.0**.
+Default schema: **v9.2.2** (5C: Capability, System, Container, Component, plus Foundations; backward-compatible with **v9.2.1**, **v9.2.0**, and **v9.1.0**). Simpler C4-only path: **v6.1.0**.
 
 ## Two trees in this repo
 
@@ -23,7 +23,7 @@ Please leave the full master prompt out of a coding session.
 
 1. Read this file.
 2. For spec work, open [`specplane/core_prompt/applicable/README.md`](specplane/core_prompt/applicable/README.md) and load **only** the section that matches the task.
-3. Open [`specplane/core_prompt/specplane_schema_prompt_v9.2.1.md`](specplane/core_prompt/specplane_schema_prompt_v9.2.1.md) only when changing the schema itself or when the user asks for the complete reference.
+3. Open [`specplane/core_prompt/specplane_schema_prompt_v9.2.2.md`](specplane/core_prompt/specplane_schema_prompt_v9.2.2.md) only when changing the schema itself or when the user asks for the complete reference.
 
 | Task | Skill | Applicable sections |
 |---|---|---|

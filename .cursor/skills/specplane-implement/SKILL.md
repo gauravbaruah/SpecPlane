@@ -86,7 +86,7 @@ specplane checklist --spec-root specs --change <slug> --sign-off <criterion_id> 
 specplane history --spec-root specs --timeline --format md
 specplane timeline --spec-root specs --format md
 specplane promote --dry-run <slug> --spec-root specs
-specplane promote <slug> --spec-root specs
+specplane promote <slug> --spec-root specs [--pr #<num>]
 ```
 
 When you run the CLI, set `SPECPLANE_CALLER=cursor_skill`. That is the only signal that a skill invoked it. A local event is recorded unless the human has run `usage disable`. Nothing is uploaded. Do not put a path, a spec id, or a secret in `SPECPLANE_CALLER`, `SPECPLANE_RUN_ID`, or `SPECPLANE_SESSION_ID`.
@@ -114,7 +114,7 @@ Do not invent a graph by reading the whole tree. You may open files the CLI alre
 3. **Intent gate when retrieve missed.** If no live capability matches, do not open a change yet. Offer two or three interpretations and the likely flows. **Wait.** A narrower reading may mean no new capability.
 
 4. **Open a change** unless trivial, and unless that intent gate is still open. Create `specs/changes/<slug>/`:
-   - `proposal.yaml` — `kind`, `promise_ids`, `why`
+   - `proposal.yaml` — `kind`, `opened` (`YYYY-MM-DD`), `promise_ids`, `why`
    - `delta.yaml` — ADDED / MODIFIED / REMOVED (when populating structured live fields like `meta.status`, `system_context.external_systems`, `implementation.realization.paths`, or `entities`, declare an optional `patch:` block `{set_status, set, append}` on the `MODIFIED` entry so `promote` applies it atomically instead of leaving live arrays empty)
    - `success.yaml` — named sensors (`must:` lines are enough; or `must_not:` for negative invariants), plus acceptance `criteria` for behavior-changing work. Link criteria to checks (`checks:` and/or sensor `criteria:`). Whenever a change touches **billing, tenancy/auth, deletion, or webhooks/async workers**, include 1–2 negative invariants (`must_not:`) in `success.yaml` (e.g., an older subscription cancellation MUST NOT overwrite a newer plan; a business-rule 403 MUST NOT wipe local auth/workspace state). If this change already has a check, bind it (`run.unittest` or `run.argv`). Do not invent a test so SpecPlane has something to run. Do not parse `test_strategy`. Unbound `must:` / `must_not:` is `not_run` on `run`, not a pass and not a certificate.
    - `proposal.yaml` may set `evidence_contract: exempt` with a reason for typo/cosmetic/no-behavior edits. Otherwise set `evidence_contract: required` for behavior-changing work.

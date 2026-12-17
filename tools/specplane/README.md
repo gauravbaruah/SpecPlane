@@ -1,6 +1,6 @@
 # SpecPlane toolkit
 
-Optional local commands for v9.2.1 (and backward-compatible v9.2.0 / v9.1.0) specs. Copy `tools/specplane/` into a product repo alongside `specplane/` and `specs/` if you want the agent (or you) to run checks in a session.
+Optional local commands for v9.2.2 (and backward-compatible v9.2.1 / v9.2.0 / v9.1.0) specs. Copy `tools/specplane/` into a product repo alongside `specplane/` and `specs/` if you want the agent (or you) to run checks in a session.
 
 Requires Python 3.10+ and PyYAML. Editable and wheel metadata tests need the dev extra (`setuptools`).
 
@@ -12,7 +12,7 @@ uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init
 
 Five-minute try: [`docs/try.md`](../../docs/try.md) (`examples/tiny-saas`). Intended loop: [`docs/golden-journey.md`](../../docs/golden-journey.md).
 
-**Works with your coding agent.** Skills call this kernel today. Local MCP is available for retrieve, blast, impact, check_sync, list_gaps, and run. Humans should not have to type those commands.
+**Works with your coding agent.** Skills call this kernel today. Local MCP exposes 12 tools (`retrieve`, `context`, `blast`, `impact`, `check_sync`, `list_gaps`, `validate`, `timeline`, `run`, `promote`, `get_acceptance_criteria`, `record_evidence`). Humans should not have to type those commands.
 
 ## Kernel CLI
 

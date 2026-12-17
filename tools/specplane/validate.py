@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate SpecPlane YAML against v9.2.1 (and backward-compatible v9.2.0 / v9.1.0) structural rules (applicable section 08)."""
+"""Validate SpecPlane YAML against v9.2.2 (and backward-compatible v9.2.1 / v9.2.0 / v9.1.0) structural rules (applicable section 08)."""
 
 from __future__ import annotations
 
@@ -2517,7 +2517,7 @@ def check_ai_native_v921(
 def check_runtime_assumptions_v921(
     doc: SpecDoc, by_id: dict[str, SpecDoc], report: Report, sev: str
 ) -> None:
-    """Rule 37 (v9.2.1): container_architecture.runtime_assumptions[] shape and component refs."""
+    """Rule 37 (v9.2.2): container_architecture.runtime_assumptions[] shape and component refs."""
     if doc.level != "container":
         return
     raw = dig(doc.data, "container_architecture", "runtime_assumptions")
@@ -2640,10 +2640,73 @@ def _parse_md_front_matter(path: Path) -> tuple[dict[str, Any] | None, str, str]
     return loaded, "\n".join(lines[end + 1 :]), ""
 
 
+def _norm_realization_path(raw: str) -> str:
+    text = raw.strip().replace("\\", "/")
+    while text.startswith("./"):
+        text = text[2:]
+    return text.rstrip("/")
+
+
+def check_shared_paths_v922(doc: SpecDoc, report: Report, sev: str) -> None:
+    """Rule 39 (v9.2.2): implementation.realization.shared_paths must be a list of non-empty strings on components and not duplicate paths."""
+    raw = dig(doc.data, "implementation", "realization", "shared_paths")
+    if raw is None:
+        return
+    if doc.level != "component":
+        report.findings.append(
+            Finding(
+                sev,
+                "39",
+                doc.path,
+                f"implementation.realization.shared_paths is only valid on components (found on {doc.level})",
+            )
+        )
+        return
+    if not isinstance(raw, list):
+        report.findings.append(
+            Finding(
+                sev,
+                "39",
+                doc.path,
+                "implementation.realization.shared_paths must be a list of non-empty path strings",
+            )
+        )
+        return
+    shared_norm: set[str] = set()
+    for idx, item in enumerate(raw):
+        if not isinstance(item, str) or not item.strip():
+            report.findings.append(
+                Finding(
+                    sev,
+                    "39",
+                    doc.path,
+                    f"implementation.realization.shared_paths[{idx}] must be a non-empty string",
+                )
+            )
+        else:
+            norm = _norm_realization_path(item)
+            if norm:
+                shared_norm.add(norm)
+    raw_paths = dig(doc.data, "implementation", "realization", "paths")
+    if isinstance(raw_paths, list) and shared_norm:
+        for p in raw_paths:
+            if isinstance(p, str) and p.strip():
+                norm_p = _norm_realization_path(p)
+                if norm_p and norm_p in shared_norm:
+                    report.findings.append(
+                        Finding(
+                            sev,
+                            "39",
+                            doc.path,
+                            f"path '{p.strip()}' appears in both implementation.realization.paths and shared_paths",
+                        )
+                    )
+
+
 def validate_decisions(
     spec_root: Path, by_id: dict[str, SpecDoc], report: Report, sev: str
 ) -> None:
-    """Rule 38 (v9.2.1): specs/decisions/decision.<id>.md front matter and bidirectional supersession."""
+    """Rule 38 (v9.2.2): specs/decisions/decision.<id>.md front matter and bidirectional supersession."""
     decisions_dir = spec_root / "decisions"
     if not decisions_dir.is_dir():
         return
@@ -2862,6 +2925,7 @@ def validate(spec_root: Path, *, strict: bool = False) -> Report:
     schema_version = load_schema_version(spec_root)
     v92_sev = "error" if (strict or schema_version >= (9, 2, 0)) else "warning"
     v921_sev = "error" if (strict or schema_version >= (9, 2, 1)) else "warning"
+    v922_sev = "error" if (strict or schema_version >= (9, 2, 2)) else "warning"
 
     docs, load_findings = load_specs(spec_root)
     report.findings.extend(load_findings)
@@ -2881,7 +2945,8 @@ def validate(spec_root: Path, *, strict: bool = False) -> Report:
         check_diagram_roles(doc, report, v92_sev)
         check_observability_v921(doc, report, v921_sev)
         check_ai_native_v921(doc, by_id, report, v921_sev)
-        check_runtime_assumptions_v921(doc, by_id, report, v921_sev)
+        check_runtime_assumptions_v921(doc, by_id, report, v922_sev)
+        check_shared_paths_v922(doc, report, v922_sev)
 
     check_foundations_v92(docs, by_id, report, v92_sev)
     check_entities_v92(docs, report, v92_sev)
@@ -2890,7 +2955,7 @@ def validate(spec_root: Path, *, strict: bool = False) -> Report:
     check_classification(docs, by_id, report)
     check_analytics(docs, by_id, report)
     validate_open_changes(spec_root, by_id, report)
-    validate_decisions(spec_root, by_id, report, v921_sev)
+    validate_decisions(spec_root, by_id, report, v922_sev)
     return report
 
 

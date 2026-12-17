@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "list_gaps"]
   last_updated: "2026-12-16"
   status: "draft"
-  version: "1.1.9"
+  version: "1.1.10"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-16"
+    author: "v922_hardening_and_mcp"
+    summary: "Compute and format planned_after_promotion and unmapped_realization cleanly in list_gaps(), plus timeline in cli.py --help usage."
+    breaking: false
   - date: "2026-12-16"
     author: "wave2_promote_fidelity"
     summary: "Compute planned_with_unmapped_realization and capability_hotspots advisories in list_gaps() and format_list_gaps(), plus surface organic packet metadata in change_ledger() and build_timeline()."

@@ -1,0 +1,29 @@
+id: v922_hardening_and_mcp
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-16"
+opened: "2026-12-16"
+promise_ids:
+  - capability.specplane_change_ledger
+  - capability.specplane_change_folders
+  - capability.specplane_list_gaps
+  - capability.specplane_reconcile
+  - capability.specplane_check_sync
+  - capability.specplane_retrieve
+  - capability.specplane_validate
+  - capability.specplane_blast
+  - capability.specplane_init
+  - component.cli_accept
+  - component.cli_blast
+  - component.cli_check_sync
+  - component.cli_init
+  - component.cli_list_gaps
+  - component.cli_promote
+  - component.cli_reconcile
+  - component.cli_retrieve
+  - component.cli_run
+  - component.cli_validate
+  - component.cli_view
+  - component.mcp_stdio
+why: "Resolve promoted_commit at read time with shallow-clone guard, split misleading list_gaps graduation key, add implementation.realization.shared_paths (Rule 39), freeze v9.2.1 and bump default schema to v9.2.2, expose read-only timeline and validate tools on MCP plus ADRs on retrieve/context, and include timeline in specplane --help usage."
+evidence_contract: required

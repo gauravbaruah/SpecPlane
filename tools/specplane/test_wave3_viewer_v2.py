@@ -37,7 +37,7 @@ def _write_md(path: Path, fm: dict, body: str) -> None:
     path.write_text(f"---\n{front}\n---\n\n{body.strip()}\n", encoding="utf-8")
 
 
-def _write_config(repo_dir: Path, schema_version: str = "v9.2.1") -> None:
+def _write_config(repo_dir: Path, schema_version: str = "v9.2.2") -> None:
     (repo_dir / "specplane.config.json").write_text(
         json.dumps({"version": 1, "schemaVersion": schema_version, "specRoot": "specs"}) + "\n",
         encoding="utf-8",

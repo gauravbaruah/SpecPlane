@@ -1,0 +1,94 @@
+change_id: "v922_hardening_and_mcp"
+kind: "evolve"
+criteria:
+  - id: criterion.read_time_git_provenance_and_shallow_guard
+    promise: capability.specplane_change_ledger
+    outcome: "change_ledger resolves promoted_commit from git archive history (never pre-commit HEAD), guards against shallow clones, and build_timeline flags shallow_clone_warning."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_read_time_git_provenance_and_shallow_guard
+  - id: criterion.honest_list_gaps_split
+    promise: capability.specplane_list_gaps
+    outcome: "list_gaps emits separate planned_after_promotion and unmapped_realization keys (omitted when empty) and format_list_gaps renders both."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_honest_list_gaps_split
+  - id: criterion.shared_paths_reconcile_and_check_sync
+    promise: capability.specplane_reconcile
+    outcome: "implementation.realization.shared_paths maps in reconcile and context, satisfies check_sync when at least one sibling component is covered, and fails when zero siblings are covered."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_shared_paths_reconcile_and_check_sync
+  - id: criterion.v922_schema_version_freeze
+    promise: capability.specplane_validate
+    outcome: "Schema v9.2.2 enforces Rules 37, 38, and 39 as errors while frozen v9.2.1 emits warnings for v9.2.2-only rules."
+    test_type: unit
+    execution_mode: programmatic
+    checks:
+      - sensor_v922_schema_version_freeze
+  - id: criterion.mcp_12_tools_adr_retrieve_context_and_help
+    promise: component.mcp_stdio
+    outcome: "retrieve and context surface linked ADRs, MCP exposes 12 tools including read-only timeline and validate, and specplane --help includes timeline in the usage line."
+    test_type: integration
+    execution_mode: programmatic
+    checks:
+      - sensor_mcp_12_tools_adr_retrieve_context_and_help
+sensors:
+  - id: sensor_read_time_git_provenance_and_shallow_guard
+    promise: capability.specplane_change_ledger
+    criteria:
+      - criterion.read_time_git_provenance_and_shallow_guard
+    must: "change_ledger resolves promoted_commit at read time from git archive commit and respects shallow-clone guard"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_v922_hardening_and_mcp.TestV922HardeningAndMcp.test_read_time_promoted_commit_and_shallow_clone_guard"
+  - id: sensor_honest_list_gaps_split
+    promise: capability.specplane_list_gaps
+    criteria:
+      - criterion.honest_list_gaps_split
+    must: "list_gaps splits planned_after_promotion and unmapped_realization cleanly"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_v922_hardening_and_mcp.TestV922HardeningAndMcp.test_honest_list_gaps_split"
+  - id: sensor_shared_paths_reconcile_and_check_sync
+    promise: capability.specplane_reconcile
+    criteria:
+      - criterion.shared_paths_reconcile_and_check_sync
+    must: "shared_paths maps in reconcile and context and requires at least one covered sibling component in check_sync"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_v922_hardening_and_mcp.TestV922HardeningAndMcp.test_shared_paths_reconcile_check_sync_and_context"
+  - id: sensor_v922_schema_version_freeze
+    promise: capability.specplane_validate
+    criteria:
+      - criterion.v922_schema_version_freeze
+    must: "v9.2.2 enforces Rules 37, 38, and 39 as errors while frozen v9.2.1 warns"
+    method: automated
+    test_type: unit
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_v922_hardening_and_mcp.TestV922HardeningAndMcp.test_v922_schema_freeze_vs_v921"
+  - id: sensor_mcp_12_tools_adr_retrieve_context_and_help
+    promise: component.mcp_stdio
+    criteria:
+      - criterion.mcp_12_tools_adr_retrieve_context_and_help
+    must: "retrieve/context surface ADRs, MCP exposes read-only timeline and validate, and specplane --help includes timeline"
+    method: automated
+    test_type: integration
+    execution_mode: programmatic
+    expected: "unittest passes"
+    run:
+      unittest: "tools.specplane.test_v922_hardening_and_mcp.TestV922HardeningAndMcp.test_mcp_12_tools_retrieve_context_adrs_and_cli_help"
