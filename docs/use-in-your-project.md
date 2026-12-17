@@ -46,7 +46,7 @@ That copies the slim kit (`specplane/` without `core_prompt/archived/`, skills, 
 | `tools/specplane/` | `tools/specplane/` | Optional: kernel CLI (`cli.py`, `kernel.py`, `validate.py`, `drift.py`) for the agent to run locally |
 | `tools/specplane/specplane.config.json.example` | `specplane.config.json` | Spec root and schema version |
 
-Copy the `specplane/` directory, skills, and rules — **not** the whole SpecPlane git repo, and **not** this repo’s `specs/` folder. Pin the SpecPlane commit you copied from (schema **v9.2.1**, backward-compatible with v9.2.0 and v9.1.0; default branch `main`).
+Copy the `specplane/` directory, skills, and rules — **not** the whole SpecPlane git repo, and **not** this repo’s `specs/` folder. Pin the SpecPlane commit you copied from (schema **v9.2.2**, backward-compatible with v9.2.1, v9.2.0, and v9.1.0; default branch `main`).
 
 Prefer `specplane init`. Manual rsync is the fallback:
 
@@ -93,7 +93,7 @@ If you already have an `AGENTS.md`, keep your project rules and append the SpecP
 
 ### Optional local MCP
 
-Skills already call the kernel. To expose all 10 MCP tools (`retrieve`, `context`, `blast`, `impact`, `check_sync`, `list_gaps`, `history`, `run`, `get_acceptance_criteria`, `record_evidence`), start the stdio server with `specplane mcp`. `validate`, `reconcile`, `promote`, `accept`, and `checklist` stay CLI-only.
+Skills already call the kernel. To expose all 12 MCP tools (`retrieve`, `context`, `blast`, `impact`, `check_sync`, `validate`, `list_gaps`, `history`, `timeline`, `run`, `get_acceptance_criteria`, `record_evidence`), start the stdio server with `specplane mcp`. `reconcile`, `promote`, `accept`, `checklist`, `init`, and `view` stay CLI-only.
 
 Configure MCP **per-project** with an explicit `--spec-root` pointing to your project’s `specs/` directory so clients do not depend on an ambiguous working directory.
 
@@ -154,7 +154,7 @@ Rules:
 
 After `init`, empty `specs/` folders already exist. Ask the agent:
 
-> Use schema v9.2.1. Add a Phase 1 capability for \<name\> and a system spec.
+> Use schema v9.2.2. Add a Phase 1 capability for \<name\> and a system spec.
 
 That should trigger `specplane-bootstrap` / `specplane-author`. You should get:
 
@@ -165,6 +165,7 @@ specs/
 ├── system.<product>.yaml
 ├── containers/
 ├── components/
+├── decisions/            # durable ADRs (decision.<id>.md)
 └── changes/              # empty until a real evolve/fix/learn
 ```
 
@@ -182,6 +183,8 @@ You speak product language. The agent should run the ritual in [`golden-journey.
 | Move that button 4px / typo / rename helper | No retrieve. Just do it. “No spec impact.” |
 | Add a capability / foundation / component (explicit spec work) | `specplane-author` → applicable sections 03 + 04–07. If the thing already exists and behavior is changing, switch to implement. |
 | Review / validate specs | `specplane-validate` → `cli.py validate` / `check_sync`, then sections 08 and 11 |
+| Pre-production cross-slice seam review | `specplane-review` → audits live capabilities, containers, and foundations for delete/cascade collisions, async races, tenancy gaps, and `runtime_assumptions` drift |
+| Inspect history or share a static view | Run `specplane timeline` (git-aware chronology) or `specplane view --export <dir>` (supports `--focus`, `--focus-depth`, `--exclude-adr-bodies`) |
 | “Ship it” | Run `specplane promote <slug>`: apply the delta into live YAML and archive the folder |
 
 Authoring order for a **new** tree: **capability Phase 1** → foundations you actually need → system/containers → components with `implements` / `uses`. After that, in-flight work belongs in `specs/changes/`. Index of nouns, verbs, and the loop: [`specplane/dialect.md`](../specplane/dialect.md).
