@@ -468,6 +468,7 @@ def cmd_promote(args: argparse.Namespace) -> int:
         dry_run=bool(getattr(args, "dry_run", False)),
         repo=getattr(args, "repo", None),
         record=bool(getattr(args, "record", False)),
+        pr=str(getattr(args, "pr", "") or "").strip(),
     )
     if not payload["ok"]:
         for problem in payload["problems"]:
@@ -916,6 +917,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--record",
         action="store_true",
         help="Mirror lifecycle state into evidence.json on promote",
+    )
+    p_promote.add_argument(
+        "--pr",
+        default="",
+        help="Optional PR reference to stamp on archived proposal.yaml (e.g. #95); survives squash merges",
     )
     p_promote.add_argument(
         "--ids",

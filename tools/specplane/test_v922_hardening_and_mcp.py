@@ -28,6 +28,7 @@ from kernel import (  # noqa: E402
     check_sync,
     default_changed_ids,
     format_context,
+    format_history,
     format_list_gaps,
     format_retrieve,
     format_timeline,
@@ -139,13 +140,13 @@ class TestV922HardeningAndMcp(unittest.TestCase):
             _write_config(repo, "9.2.2")
             specs = repo / "specs"
             _seed_cap(specs, "capability.billing")
+            # Omit opened: intentionally to verify promote backfills opened and stamps --pr
             _write_yaml(
                 specs / "changes" / "add_billing" / "proposal.yaml",
                 {
                     "id": "add_billing",
                     "kind": "evolve",
                     "status": "draft",
-                    "opened": "2026-12-15",
                     "promise_ids": ["capability.billing"],
                     "why": "Add billing capability",
                 },
@@ -164,17 +165,25 @@ class TestV922HardeningAndMcp(unittest.TestCase):
             _git_init_and_commit(repo, "initial")
 
             kernel = load_kernel(specs)
-            res = promote_change(kernel, "add_billing", today="2026-12-16", repo=repo)
+            res = promote_change(kernel, "add_billing", today="2026-12-16", repo=repo, pr="#95")
             self.assertTrue(res["ok"], res)
             archived_prop = yaml.safe_load(
                 (specs / "changes" / "_archive" / "add_billing" / "proposal.yaml").read_text(encoding="utf-8")
             )
             self.assertEqual(str(archived_prop["promoted_at"])[:10], "2026-12-16")
+            self.assertTrue(str(archived_prop.get("opened") or ""))
+            self.assertEqual(archived_prop["pr"], "#95")
             self.assertNotIn("promoted_commit", archived_prop)
 
             # Before the archive commit lands on git history, no bogus HEAD commit is returned
             pre_ledger = change_ledger(load_kernel(specs))
             self.assertEqual(pre_ledger["rows"][0]["promoted_commit"], "")
+            self.assertEqual(pre_ledger["rows"][0]["pr"], "#95")
+            self.assertIn("pr: #95", format_history(pre_ledger))
+            pre_tl = build_timeline(load_kernel(specs))
+            tl_by_id = {e["id"]: e for e in pre_tl["entries"]}
+            self.assertEqual(tl_by_id["add_billing"]["pr"], "#95")
+            self.assertIn("pr=#95", format_timeline(pre_tl))
 
             # Commit the archive and verify read-time resolution returns the archive commit
             subprocess.run(["git", "add", "."], cwd=repo, check=True)
@@ -237,7 +246,22 @@ class TestV922HardeningAndMcp(unittest.TestCase):
             self.assertNotIn("planned_after_promotion", clean)
             self.assertNotIn("unmapped_realization", clean)
 
-            # 2) Planned capability touched by a promoted change (even with mapped paths) -> planned_after_promotion ONLY
+            # 2) Promoted change WITHOUT passing bound evidence -> NOT flagged in planned_after_promotion
+            _write_yaml(
+                specs / "changes" / "_archive" / "ship_future_unverified" / "proposal.yaml",
+                {
+                    "id": "ship_future_unverified",
+                    "kind": "evolve",
+                    "status": "promoted",
+                    "opened": "2026-12-11",
+                    "promise_ids": ["capability.future"],
+                    "why": "Unverified promotion",
+                },
+            )
+            unverified_gaps = list_gaps(load_kernel(specs))
+            self.assertNotIn("planned_after_promotion", unverified_gaps)
+
+            # 3) Planned capability touched by a promoted change WITH passing bound evidence -> planned_after_promotion ONLY
             _write_yaml(
                 specs / "changes" / "_archive" / "ship_future" / "proposal.yaml",
                 {
@@ -249,7 +273,17 @@ class TestV922HardeningAndMcp(unittest.TestCase):
                     "why": "Shipped without graduating status",
                 },
             )
-            # 3) Active capability realized by component with no paths/shared_paths -> unmapped_realization ONLY
+            (specs / "changes" / "_archive" / "ship_future" / "evidence.json").write_text(
+                json.dumps(
+                    {
+                        "schema": "specplane-evidence/v1",
+                        "ok": True,
+                        "sensors": [{"sensor_id": "s1", "outcome": "pass", "result": "pass"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            # 4) Active capability realized by component with no paths/shared_paths -> unmapped_realization ONLY
             _seed_cap(specs, "capability.active_unmapped", status="active", realized_by_components=["component.bare"])
             _seed_comp(specs, "component.bare", ["capability.active_unmapped"], paths=[])
 
@@ -260,6 +294,45 @@ class TestV922HardeningAndMcp(unittest.TestCase):
             self.assertIn("planned_after_promotion:", rendered)
             self.assertIn("unmapped_realization:", rendered)
             self.assertNotIn("planned_with_unmapped_realization", rendered)
+
+            # 5) Proactive graduation advisory on promote when bound checks pass for a planned capability
+            _write_yaml(
+                specs / "changes" / "open_verified" / "proposal.yaml",
+                {
+                    "id": "open_verified",
+                    "kind": "evolve",
+                    "status": "draft",
+                    "opened": "2026-12-16",
+                    "promise_ids": ["capability.future"],
+                    "why": "Verify feature without patch.set_status",
+                },
+            )
+            _write_yaml(
+                specs / "changes" / "open_verified" / "delta.yaml",
+                {
+                    "change_id": "open_verified",
+                    "kind": "evolve",
+                    "ADDED": [],
+                    "MODIFIED": [{"id": "capability.future", "summary": "Add feature flow"}],
+                    "REMOVED": [],
+                    "RENAMED": [],
+                },
+            )
+            (specs / "changes" / "open_verified" / "evidence.json").write_text(
+                json.dumps(
+                    {
+                        "schema": "specplane-evidence/v1",
+                        "ok": True,
+                        "sensors": [{"sensor_id": "s1", "outcome": "pass", "result": "pass"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            dry_res = promote_change(load_kernel(specs), "open_verified", dry_run=True, repo=repo)
+            self.assertTrue(
+                any("set_status: active" in w and "capability.future" in w for w in dry_res.get("warnings") or []),
+                dry_res,
+            )
 
     def test_shared_paths_reconcile_check_sync_and_context(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

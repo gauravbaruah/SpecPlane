@@ -5,12 +5,12 @@
     "local_run"
   ],
   "change_id": "v922_hardening_and_mcp",
-  "latest_run_id": "20261217T003716Z_de82b747",
-  "timestamp": "2026-12-17T00:37:16Z",
-  "spec_revision": "sha256:b04cd1345a220a72d7a09b0a4bf76e2872847951ccefd002c46b88cd4952c424",
-  "commit_sha": "1a6141ca7555745e65cc94c872b58c9a69989788",
-  "local_run_spec_revision": "sha256:b04cd1345a220a72d7a09b0a4bf76e2872847951ccefd002c46b88cd4952c424",
-  "local_run_commit_sha": "1a6141ca7555745e65cc94c872b58c9a69989788",
+  "latest_run_id": "20261217T113823Z_954fd22f",
+  "timestamp": "2026-12-17T11:38:23Z",
+  "spec_revision": "sha256:53d66f81a5b090417d87ad3978e582659172a364687103ea341ba1da21cd5b98",
+  "commit_sha": "edf8b80fac207dd88e9e6f3cb11cd407675d2361",
+  "local_run_spec_revision": "sha256:53d66f81a5b090417d87ad3978e582659172a364687103ea341ba1da21cd5b98",
+  "local_run_commit_sha": "edf8b80fac207dd88e9e6f3cb11cd407675d2361",
   "ok": true,
   "lifecycle": {
     "bit": "live",
@@ -205,7 +205,7 @@
         "tools.specplane.test_v922_hardening_and_mcp.TestV922HardeningAndMcp.test_read_time_promoted_commit_and_shallow_clone_guard"
       ],
       "skips": 0,
-      "duration_ms": 401,
+      "duration_ms": 452,
       "failure_detail": ""
     },
     {
@@ -222,7 +222,7 @@
         "tools.specplane.test_v922_hardening_and_mcp.TestV922HardeningAndMcp.test_honest_list_gaps_split"
       ],
       "skips": 0,
-      "duration_ms": 54,
+      "duration_ms": 72,
       "failure_detail": ""
     },
     {
@@ -273,7 +273,7 @@
         "tools.specplane.test_v922_hardening_and_mcp.TestV922HardeningAndMcp.test_mcp_12_tools_retrieve_context_adrs_and_cli_help"
       ],
       "skips": 0,
-      "duration_ms": 121,
+      "duration_ms": 122,
       "failure_detail": ""
     }
   ]

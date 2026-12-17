@@ -441,11 +441,23 @@ def _read_evidence_summary(change: Change) -> dict[str, Any]:
                     s = str(item.get("source") or "").strip()
                     if s:
                         sources.add(s)
+    sensors_list = loaded.get("sensors")
+    bound_checks_passed = (
+        loaded.get("ok") is True
+        and isinstance(sensors_list, list)
+        and len(sensors_list) > 0
+        and all(
+            isinstance(item, dict)
+            and str(item.get("result") or item.get("outcome") or "").strip().lower() == "pass"
+            for item in sensors_list
+        )
+    )
     return {
         "exists": True,
         "latest_run_id": str(loaded.get("latest_run_id") or "").strip(),
         "promoted_at": _date_str(loaded.get("promoted_at")),
         "commit_sha": str(loaded.get("commit_sha") or "").strip(),
+        "bound_checks_passed": bound_checks_passed,
         "bit": str(lifecycle.get("bit") or "").strip(),
         "acceptance": str(lifecycle.get("acceptance") or "").strip(),
         "activation": str(lifecycle.get("activation") or "").strip(),
@@ -953,6 +965,14 @@ def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
                 if not in_repo or _git_commit_is_ancestor(change.path, cand):
                     promoted_commit = cand
                     break
+        pr_ref = str(change.data.get("pr") or "").strip()
+        if not pr_ref and isinstance(change.data.get("recovery"), dict):
+            raw_pr = change.data["recovery"].get("source_pull_request")
+            if isinstance(raw_pr, int) and not isinstance(raw_pr, bool):
+                pr_ref = f"#{raw_pr}"
+            elif isinstance(raw_pr, str) and raw_pr.strip():
+                s_pr = raw_pr.strip()
+                pr_ref = f"#{s_pr}" if s_pr.isdigit() else s_pr
         row_payload: dict[str, Any] = {
             "change_id": change.change_id,
             "kind": change.kind,
@@ -964,6 +984,7 @@ def change_ledger(kernel: Kernel, spec_id: str | None = None) -> dict[str, Any]:
             "closed_at": closed_at,
             "shipped_at": shipped_at,
             "promoted_commit": promoted_commit,
+            "pr": pr_ref,
             "promise_ids": sorted(set(change.promise_ids)),
             "touched_ids": touched,
             "added_ids": sorted(
@@ -2627,10 +2648,11 @@ def list_gaps(kernel: Kernel, *, repo: Path | None = None) -> dict[str, Any]:
                     "current_commit_sha": str(staleness.get("current_commit_sha") or ""),
                 }
             )
-    promoted_touched: set[str] = set()
+    promoted_verified_touched: set[str] = set()
     for ch in kernel.archived:
         if _change_lifecycle(ch) in {"promoted", "applied"}:
-            promoted_touched.update(_change_touched_ids(ch))
+            if _read_evidence_summary(ch).get("bound_checks_passed"):
+                promoted_verified_touched.update(_change_touched_ids(ch))
 
     realizing_by_cap: dict[str, set[str]] = {}
     for doc in kernel.docs:
@@ -2663,7 +2685,7 @@ def list_gaps(kernel: Kernel, *, repo: Path | None = None) -> dict[str, Any]:
                     and not as_str_list(dig(comp_doc.data, "implementation", "realization", "shared_paths"))
                 ):
                     unmapped_realization_set.add(cid)
-        if meta_status == "planned" and doc.spec_id in promoted_touched:
+        if meta_status == "planned" and doc.spec_id in promoted_verified_touched:
             planned_after_promotion.append(doc.spec_id)
         raw_cl = doc.data.get("changelog")
         cl_rows = len(raw_cl) if isinstance(raw_cl, list) else 0
@@ -2801,6 +2823,8 @@ def format_history(payload: dict[str, Any]) -> str:
             lines.append(f"    shipped_at: {row.get('shipped_at')}")
         if row.get("promoted_commit"):
             lines.append(f"    promoted_commit: {row.get('promoted_commit')}")
+        if row.get("pr"):
+            lines.append(f"    pr: {row.get('pr')}")
         summary = str(row.get("summary") or "").strip()
         if summary:
             lines.append(f"    summary: {summary}")
@@ -2935,7 +2959,7 @@ def build_timeline(
             "supersedes": supersedes,
             "superseded_by": str(row.get("decision_superseded_by") or ""),
             "commit": str(row.get("promoted_commit") or ""),
-            "pr": "",
+            "pr": str(row.get("pr") or ""),
             "ref": str(row.get("proposal_ref") or row.get("delta_ref") or ""),
         }
         if row.get("deferred"):
@@ -3520,6 +3544,8 @@ def _mark_promoted(
     *,
     promoted_at: str = "",
     promoted_commit: str = "",
+    pr: str = "",
+    opened_fallback: str = "",
 ) -> str:
     if re.search(r"(?m)^status:", text):
         out = re.sub(r'(?m)^status:.*$', 'status: "promoted"', text, count=1)
@@ -3533,14 +3559,23 @@ def _mark_promoted(
                 inserted = True
                 break
         out = "".join(lines) if inserted else row + text
+    if opened_fallback and not re.search(r"(?m)^opened:", out):
+        out = _set_top_scalar(out, "opened", opened_fallback, after_keys=("status", "kind"))
     if promoted_at:
         out = _set_top_scalar(out, "promoted_at", promoted_at, after_keys=("status", "kind"))
+    if pr:
+        out = _set_top_scalar(
+            out,
+            "pr",
+            pr,
+            after_keys=("promoted_at", "status", "kind"),
+        )
     if promoted_commit:
         out = _set_top_scalar(
             out,
             "promoted_commit",
             promoted_commit,
-            after_keys=("promoted_at", "status", "kind"),
+            after_keys=("pr", "promoted_at", "status", "kind"),
         )
     return out
 
@@ -4292,6 +4327,7 @@ def promote_change(
     dry_run: bool = False,
     repo: Path | None = None,
     record: bool = False,
+    pr: str = "",
 ) -> dict[str, Any]:
     """Apply an OPEN change into live YAML, archive it, and validate.
 
@@ -4385,6 +4421,26 @@ def promote_change(
             f"decision.md status is '{decision_meta['status']}' (expected 'decided' before promote)"
         )
     promote_warnings.extend(_promote_structural_drift_warnings(kernel, change))
+    evidence_meta = _read_evidence_summary(change)
+    if evidence_meta.get("bound_checks_passed"):
+        patched_status_ids: set[str] = set()
+        for entry in _iter_delta_ops(change):
+            if entry["op"] == "MODIFIED":
+                p = entry["row"].get("patch") if isinstance(entry["row"].get("patch"), dict) else {}
+                if _patch_touches(p, "meta.status"):
+                    patched_status_ids.add(entry["id"])
+        for tid in _change_touched_ids(change):
+            doc = kernel.by_id.get(tid)
+            if (
+                doc is not None
+                and doc.level == "capability"
+                and str(doc.meta.get("status") or "").strip().lower() == "planned"
+                and tid not in patched_status_ids
+                and not any(w.startswith(f"{tid}: ") for w in promote_warnings)
+            ):
+                promote_warnings.append(
+                    f"{tid}: bound checks passed while meta.status is 'planned' (add patch: {{set_status: active}} in delta.yaml to graduate)"
+                )
     plan_problems, pending = _plan_modified(
         kernel, change, name, stamp, decision_ids=decision_ids
     )
@@ -4398,9 +4454,15 @@ def promote_change(
     proposal = change.path / "proposal.yaml"
     proposal_text = ""
     if proposal.is_file():
+        raw_proposal = proposal.read_text(encoding="utf-8")
+        opened_fallback = ""
+        if not re.search(r"(?m)^opened:", raw_proposal):
+            opened_fallback = _git_file_added_date(proposal) or stamp
         proposal_text = _mark_promoted(
-            proposal.read_text(encoding="utf-8"),
+            raw_proposal,
             promoted_at=stamp,
+            pr=(pr or "").strip(),
+            opened_fallback=opened_fallback,
         )
     pre_lifecycle = _change_lifecycle_snapshot(kernel, change)
     if dry_run:

@@ -401,14 +401,30 @@ class TestWave2PromoteFidelity(unittest.TestCase):
                 specs / "components" / "api" / "component.unmapped.yaml",
                 _comp_doc("component.unmapped", ["capability.ungraduated"], realization_paths=[]),
             )
-            # Also add a planned capability touched by a promoted archive (even with mapped paths -> planned_after_promotion)
+            # Unverified promoted archive on a planned capability should NOT trigger planned_after_promotion
             _write_yaml(
-                specs / "capabilities" / "capability.shipped_ungraduated.yaml",
-                _cap_doc("capability.shipped_ungraduated", status="planned", realized_by_components=["component.mapped"]),
+                specs / "capabilities" / "capability.unverified_planned.yaml",
+                _cap_doc("capability.unverified_planned", status="planned", realized_by_components=["component.mapped"]),
             )
             _write_yaml(
                 specs / "components" / "api" / "component.mapped.yaml",
-                _comp_doc("component.mapped", ["capability.shipped_ungraduated"], realization_paths=["src/mapped.py"]),
+                _comp_doc("component.mapped", ["capability.shipped_ungraduated", "capability.unverified_planned"], realization_paths=["src/mapped.py"]),
+            )
+            _write_yaml(
+                specs / "changes" / "_archive" / "unverified_slice" / "proposal.yaml",
+                {
+                    "id": "unverified_slice",
+                    "kind": "evolve",
+                    "status": "promoted",
+                    "opened": "2026-12-09",
+                    "promise_ids": ["capability.unverified_planned"],
+                    "why": "Promoted without passing bound checks",
+                },
+            )
+            # Planned capability touched by a promoted archive WITH passing bound checks -> planned_after_promotion
+            _write_yaml(
+                specs / "capabilities" / "capability.shipped_ungraduated.yaml",
+                _cap_doc("capability.shipped_ungraduated", status="planned", realized_by_components=["component.mapped"]),
             )
             _write_yaml(
                 specs / "changes" / "_archive" / "shipped_slice" / "proposal.yaml",
@@ -420,6 +436,16 @@ class TestWave2PromoteFidelity(unittest.TestCase):
                     "promise_ids": ["capability.shipped_ungraduated"],
                     "why": "Shipped before graduation",
                 },
+            )
+            (specs / "changes" / "_archive" / "shipped_slice" / "evidence.json").write_text(
+                json.dumps(
+                    {
+                        "schema": "specplane-evidence/v1",
+                        "ok": True,
+                        "sensors": [{"sensor_id": "s1", "outcome": "pass", "result": "pass"}],
+                    }
+                ),
+                encoding="utf-8",
             )
             # Add hotspot capability (>30 changelog rows)
             many_rows = [
