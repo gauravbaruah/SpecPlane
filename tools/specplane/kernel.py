@@ -59,6 +59,17 @@ LIVE_STATUSES = {
     "",
 }
 REPLACED_STATUSES = {"deprecated", "archived"}
+SPEC_STATUSES = frozenset(
+    {"draft", "planned", "in_progress", "active", "launched", "deprecated", "archived", "inferred"}
+)
+RESERVED_PATCH_PATHS: tuple[tuple[str, ...], ...] = (
+    ("meta", "id"),
+    ("meta", "level"),
+    ("meta", "version"),
+    ("meta", "introduced_in"),
+    ("meta", "last_updated"),
+    ("changelog",),
+)
 INFERRED_MARKERS = {"inferred"}
 TERMINAL_CHANGE_STATUSES = {
     "promoted",
@@ -3869,9 +3880,11 @@ def _classify_list_item(existing: list[Any], item: Any) -> str:
     return "absent"
 
 
-def _validate_delta_patch(patch: Any, target_id: str) -> list[str]:
+def _collect_patch_write_targets(
+    patch: Any, target_id: str
+) -> tuple[list[str], list[tuple[str, tuple[str, ...], str]]]:
     if not isinstance(patch, dict):
-        return [f"invalid delta patch on {target_id}: expected mapping"]
+        return [f"invalid delta patch on {target_id}: expected mapping"], []
     problems: list[str] = []
     allowed = {"set_status", "set", "append"}
     for key in patch:
@@ -3882,6 +3895,10 @@ def _validate_delta_patch(patch: Any, target_id: str) -> list[str]:
         val = str(patch.get("set_status") or "").strip()
         if not val:
             problems.append(f"patch.set_status must be non-empty on {target_id}")
+        elif val not in SPEC_STATUSES:
+            problems.append(
+                f"invalid patch.set_status {val!r} on {target_id} (expected one of: {', '.join(sorted(SPEC_STATUSES))})"
+            )
         else:
             write_targets.append(("set_status", ("meta", "status"), "meta.status"))
     if "set" in patch:
@@ -3889,12 +3906,31 @@ def _validate_delta_patch(patch: Any, target_id: str) -> list[str]:
         if not isinstance(raw_set, dict):
             problems.append(f"patch.set must be a mapping on {target_id}")
         else:
-            for k in raw_set:
+            for k, v in raw_set.items():
                 parts, perr = _parse_dot_path(k)
                 if perr:
                     problems.append(f"patch.set {perr} on {target_id}")
-                else:
-                    write_targets.append(("set", tuple(parts), str(k)))
+                    continue
+                t_parts = tuple(parts)
+                reserved_hit = False
+                for reserved in RESERVED_PATCH_PATHS:
+                    n = min(len(t_parts), len(reserved))
+                    if t_parts[:n] == reserved[:n]:
+                        problems.append(
+                            f"patch.set cannot modify reserved field '{k}' on {target_id}"
+                        )
+                        reserved_hit = True
+                        break
+                if reserved_hit:
+                    continue
+                if t_parts == ("meta", "status"):
+                    s_val = str(v or "").strip()
+                    if s_val not in SPEC_STATUSES:
+                        problems.append(
+                            f"invalid meta.status {v!r} in patch.set on {target_id} (expected one of: {', '.join(sorted(SPEC_STATUSES))})"
+                        )
+                        continue
+                write_targets.append(("set", t_parts, str(k)))
     if "append" in patch:
         raw_append = patch.get("append")
         if not isinstance(raw_append, dict):
@@ -3904,10 +3940,30 @@ def _validate_delta_patch(patch: Any, target_id: str) -> list[str]:
                 parts, perr = _parse_dot_path(k)
                 if perr:
                     problems.append(f"patch.append {perr} on {target_id}")
-                elif not isinstance(items, list):
+                    continue
+                t_parts = tuple(parts)
+                reserved_hit = False
+                for reserved in RESERVED_PATCH_PATHS:
+                    n = min(len(t_parts), len(reserved))
+                    if t_parts[:n] == reserved[:n]:
+                        problems.append(
+                            f"patch.append cannot modify reserved field '{k}' on {target_id}"
+                        )
+                        reserved_hit = True
+                        break
+                if reserved_hit:
+                    continue
+                if not isinstance(items, list):
                     problems.append(f"patch.append '{k}' must be a list on {target_id}")
                 else:
-                    write_targets.append(("append", tuple(parts), str(k)))
+                    write_targets.append(("append", t_parts, str(k)))
+    return problems, write_targets
+
+
+def _find_patch_write_overlaps(
+    write_targets: list[tuple[str, tuple[str, ...], str]], target_id: str
+) -> list[str]:
+    problems: list[str] = []
     for i in range(len(write_targets)):
         op_a, path_a, label_a = write_targets[i]
         for j in range(i + 1, len(write_targets)):
@@ -3918,6 +3974,12 @@ def _validate_delta_patch(patch: Any, target_id: str) -> list[str]:
                     f"conflicting patch operations on {target_id}: "
                     f"{op_a} '{label_a}' overlaps {op_b} '{label_b}'"
                 )
+    return problems
+
+
+def _validate_delta_patch(patch: Any, target_id: str) -> list[str]:
+    problems, write_targets = _collect_patch_write_targets(patch, target_id)
+    problems.extend(_find_patch_write_overlaps(write_targets, target_id))
     return problems
 
 
@@ -4204,7 +4266,26 @@ def _plan_modified(
         bumped_paths[path] = new_ver
         return bumped, new_ver
 
+    promise_set = {str(p).strip() for p in change.promise_ids if str(p).strip()}
+    modify_groups: dict[str, list[dict[str, Any]]] = {}
+    modify_order: list[str] = []
+    other_ops: list[dict[str, Any]] = []
     for entry in _iter_delta_ops(change):
+        op = entry["op"]
+        row = entry["row"]
+        spec_id = str(row.get("id") or "").strip()
+        if op == "modify":
+            if not spec_id:
+                continue
+            target_id = _rename_target(change, spec_id)
+            if target_id not in modify_groups:
+                modify_groups[target_id] = []
+                modify_order.append(target_id)
+            modify_groups[target_id].append({"spec_id": spec_id, "row": row})
+        else:
+            other_ops.append(entry)
+
+    for entry in other_ops:
         op = entry["op"]
         row = entry["row"]
         spec_id = str(row.get("id") or "").strip()
@@ -4289,27 +4370,63 @@ def _plan_modified(
             _set_text(doc.path, text)
             continue
 
-        if op not in {"modify", "replace", "retire"}:
-            problems.append(f"invalid delta op '{op}' on {target_id}")
+        problems.append(f"invalid delta op '{op}' on {target_id}")
+
+    for target_id in modify_order:
+        group_items = modify_groups[target_id]
+        doc = kernel.by_id.get(target_id)
+        if doc is None:
+            problems.append(f"not found: {target_id}")
+            continue
+        text = _get_text(doc.path)
+        loaded = yaml.safe_load(text)
+        if not isinstance(loaded, dict):
+            problems.append(f"not a mapping: {target_id}")
             continue
 
-        # Default op == "modify"
-        summary = str(row.get("summary") or "").strip()
-        expected = _promoted_summary(summary)
+        unique_summaries: list[str] = []
+        patches: list[dict[str, Any]] = []
+        combined_write_targets: list[tuple[str, tuple[str, ...], str]] = []
+        group_failed = False
+
+        for item in group_items:
+            raw_spec_id = item["spec_id"]
+            row = item["row"]
+            summary = str(row.get("summary") or "").strip()
+            if summary and summary not in unique_summaries:
+                unique_summaries.append(summary)
+            if "patch" in row and row.get("patch") is not None:
+                if raw_spec_id not in promise_set and target_id not in promise_set:
+                    problems.append(
+                        f"patch target '{target_id}' is not declared in proposal.promise_ids"
+                    )
+                    group_failed = True
+                    continue
+                patch_probs, write_targets = _collect_patch_write_targets(row.get("patch"), target_id)
+                if patch_probs:
+                    problems.extend(patch_probs)
+                    group_failed = True
+                    continue
+                combined_write_targets.extend(write_targets)
+                patches.append(dict(row["patch"]))
+
+        overlap_probs = _find_patch_write_overlaps(combined_write_targets, target_id)
+        if overlap_probs:
+            problems.extend(overlap_probs)
+            group_failed = True
+        if group_failed:
+            continue
+
+        combined_summary = "; ".join(unique_summaries)
+        expected = _promoted_summary(combined_summary)
         need_changelog = not _changelog_has(loaded, slug, expected)
         resp = loaded.get("responsibilities")
-        need_resp = bool(summary) and isinstance(resp, list) and summary not in resp
-        has_patch = "patch" in row and row.get("patch") is not None
-        need_patch = False
-        patch: dict[str, Any] = {}
-        if has_patch:
-            patch_problems = _validate_delta_patch(row.get("patch"), target_id)
-            if patch_problems:
-                problems.extend(patch_problems)
-                continue
-            patch = dict(row["patch"])
-            need_patch = _patch_needs_apply(loaded, patch)
-        if not need_changelog and not need_resp and not need_patch:
+        missing_resps = [
+            s for s in unique_summaries if isinstance(resp, list) and s not in resp
+        ]
+        need_resp = bool(missing_resps)
+        patches_needed = [p for p in patches if _patch_needs_apply(loaded, p)]
+        if not need_changelog and not need_resp and not patches_needed:
             continue
         if need_changelog:
             bumped, _ = _ensure_bumped(doc.path, text, target_id)
@@ -4318,20 +4435,26 @@ def _plan_modified(
             text = _prepend_changelog(
                 bumped, today, slug, expected, decision_ids=decision_ids
             )
-        if need_resp:
-            text = _append_responsibility(text, summary)
-        if need_patch:
-            has_nested_ops = bool(patch.get("set") or patch.get("append"))
-            if not has_nested_ops and "set_status" in patch:
-                text = _set_meta_scalar(text, "status", str(patch["set_status"]).strip())
+        for rs in missing_resps:
+            text = _append_responsibility(text, rs)
+        if patches_needed:
+            has_nested_ops = any(bool(p.get("set") or p.get("append")) for p in patches_needed)
+            if not has_nested_ops:
+                for p in patches_needed:
+                    if "set_status" in p:
+                        text = _set_meta_scalar(text, "status", str(p["set_status"]).strip())
             else:
                 parsed_doc = yaml.safe_load(text)
                 if not isinstance(parsed_doc, dict):
                     problems.append(f"not a mapping after edits: {target_id}")
                     continue
-                patch_err = _apply_delta_patch(parsed_doc, patch, target_id)
-                if patch_err:
-                    problems.extend(patch_err)
+                for p in patches_needed:
+                    patch_err = _apply_delta_patch(parsed_doc, p, target_id)
+                    if patch_err:
+                        problems.extend(patch_err)
+                        group_failed = True
+                        break
+                if group_failed:
                     continue
                 text = yaml.safe_dump(parsed_doc, sort_keys=False, allow_unicode=True)
         _set_text(doc.path, text)
@@ -4682,18 +4805,21 @@ def promote_change(
     decision_ids = list(decision_meta.get("decision_ids") or [])
     promote_warnings: list[str] = []
     if decision_meta.get("exists") and decision_meta.get("status") in {"open", "proposed"}:
+        dec_st = decision_meta["status"]
+        qualifier = "legacy change-decision status; " if dec_st == "open" else ""
         promote_warnings.append(
-            f"decision.md status is '{decision_meta['status']}' (expected 'decided' before promote)"
+            f"decision.md status is '{dec_st}' ({qualifier}expected 'decided' before promote)"
         )
     promote_warnings.extend(_promote_structural_drift_warnings(kernel, change))
     evidence_meta = _read_evidence_summary(change)
     if evidence_meta.get("bound_checks_passed"):
         patched_status_ids: set[str] = set()
         for entry in _iter_delta_ops(change):
-            if entry["op"] == "MODIFIED":
+            if entry["op"] == "modify":
                 p = entry["row"].get("patch") if isinstance(entry["row"].get("patch"), dict) else {}
-                if _patch_touches(p, "meta.status"):
-                    patched_status_ids.add(entry["id"])
+                raw_eid = str(entry["row"].get("id") or "").strip()
+                if raw_eid and _patch_touches(p, "meta.status"):
+                    patched_status_ids.add(_rename_target(change, raw_eid))
         for tid in _change_touched_ids(change):
             doc = kernel.by_id.get(tid)
             if (

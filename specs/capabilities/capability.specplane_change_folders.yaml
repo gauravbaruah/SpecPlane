@@ -6,11 +6,15 @@ meta:
   tags: ["kernel", "changes", "in-flight"]
   last_updated: "2026-12-17"
   status: "active"
-  version: "1.3.9"
+  version: "1.3.10"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-17"
+    author: "wave4_polish_and_kit_verify"
+    summary: "Enforce proposal.promise_ids scoping on delta patches, reject reserved promote-managed patch fields, combine duplicate MODIFIED entries per spec before overlap checks/changelog emission, and clarify decision status warnings on promote."
+    breaking: false
   - date: "2026-12-17"
     author: "wave4a_promotion_integrity"
     summary: "Reject identity-conflicting patch.append writes, malformed dot paths, and overlapping/contradictory patch operations in preflight/apply/verify, and roll back unconditionally on promote failures."
@@ -91,6 +95,7 @@ responsibilities:
   - "Support optional structured patch operations (set_status, set, append) on delta MODIFIED entries with atomic dry-run preview, idempotent consistency verification, rollback on validation failure, and preflight structural-drift warnings."
   - "Graduate shipped capability.specplane_change_folders from planned to active for 0.1.0a10."
   - "Reject identity-conflicting patch.append writes, malformed dot paths, and overlapping/contradictory patch operations in preflight/apply/verify, and roll back unconditionally on promote failures."
+  - "Enforce proposal.promise_ids scoping on delta patches, reject reserved promote-managed patch fields, combine duplicate MODIFIED entries per spec before overlap checks/changelog emission, and clarify decision status warnings on promote."
 
 flows:
   - "Open specs/changes/<id>/ for a signal (bug, eval fail, this kernel slice)"

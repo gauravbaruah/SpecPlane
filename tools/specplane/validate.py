@@ -79,6 +79,9 @@ GUARDRAIL_SCOPES = {"input", "output", "tool", "runtime"}
 GUARDRAIL_ENFORCEMENTS = {"block", "redact", "confirm", "fallback", "log"}
 GUARDRAIL_FAIL_MODES = {"fail_closed", "fail_open"}
 DECISION_STATUSES = frozenset({"proposed", "decided", "superseded", "deferred"})
+SPEC_STATUSES = frozenset(
+    {"draft", "planned", "in_progress", "active", "launched", "deprecated", "archived", "inferred"}
+)
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SPEC_ID_LIKE_RE = re.compile(r"^(capability|foundation|system|container|component)\.\S+$")
 
@@ -1045,7 +1048,16 @@ def check_meta_and_layout(doc: SpecDoc, spec_root: Path, report: Report) -> None
             Finding("error", "12", doc.path, "meta.introduced_in is required semver")
         )
 
-    status = str(doc.meta.get("status") or "")
+    status = str(doc.meta.get("status") or "").strip()
+    if status and status not in SPEC_STATUSES:
+        report.findings.append(
+            Finding(
+                "error",
+                "meta-status",
+                doc.path,
+                f"invalid meta.status {status!r} (expected one of: {', '.join(sorted(SPEC_STATUSES))})",
+            )
+        )
     if status == "deprecated":
         if not SEMVER_RE.match(str(doc.meta.get("deprecated_in") or "")):
             report.findings.append(
@@ -2848,6 +2860,7 @@ def validate_decisions(
                 Finding(sev, "38", path, "decision requires a non-empty 'summary' string")
             )
 
+        valid_date_str = ""
         if "date" in fm and fm["date"] is not None and fm["date"] != "":
             raw_date = fm["date"]
             date_str = raw_date.isoformat()[:10] if hasattr(raw_date, "isoformat") else str(raw_date).strip()
@@ -2855,6 +2868,8 @@ def validate_decisions(
                 report.findings.append(
                     Finding(sev, "38", path, f"decision date must be a valid calendar date YYYY-MM-DD (got {raw_date!r})")
                 )
+            else:
+                valid_date_str = date_str
 
         if "affected_spec_ids" in fm and fm["affected_spec_ids"] is not None:
             affected = fm["affected_spec_ids"]
@@ -2937,12 +2952,22 @@ def validate_decisions(
             records[did] = {
                 "path": path,
                 "status": status,
+                "date": valid_date_str,
                 "supersedes": supersedes_list,
                 "superseded_by": superseded_by_list,
             }
 
     for did, rec in records.items():
         path = rec["path"]
+        if rec["status"] == "superseded" and not rec["superseded_by"]:
+            report.findings.append(
+                Finding(
+                    sev,
+                    "38",
+                    path,
+                    f"decision '{did}' has status 'superseded' without superseded_by",
+                )
+            )
         if rec["status"] in {"proposed", "deferred"} and rec["supersedes"]:
             report.findings.append(
                 Finding(
@@ -2984,6 +3009,15 @@ def validate_decisions(
                             "38",
                             target["path"],
                             f"decision '{target_id}' is superseded by '{did}' so status must be 'superseded' (got '{target['status']}')",
+                        )
+                    )
+                if rec["date"] and target["date"] and rec["date"] < target["date"]:
+                    report.findings.append(
+                        Finding(
+                            sev,
+                            "38",
+                            path,
+                            f"decision '{did}' (date {rec['date']}) supersedes newer decision '{target_id}' (date {target['date']})",
                         )
                     )
         for newer_id in rec["superseded_by"]:

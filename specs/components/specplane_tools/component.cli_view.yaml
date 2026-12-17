@@ -8,11 +8,15 @@ meta:
   tags: ["kernel", "cli", "viewer"]
   last_updated: "2026-12-17"
   status: "draft"
-  version: "1.6.7"
+  version: "1.6.8"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-17"
+    author: "wave4_polish_and_kit_verify"
+    summary: "Sanitize local activity telemetry inside _filter_payload_for_export() and handle exported-activity notice in viewer/app.js."
+    breaking: false
   - date: "2026-12-17"
     author: "wave4_perf_focus_depth"
     summary: "Reuse canonical change_ledger inside build_payload()/build_timeline(), add --focus-depth CLI flag with non-negative validation, and prune kept impacts to focus_depth."
