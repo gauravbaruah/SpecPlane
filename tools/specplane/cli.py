@@ -591,9 +591,23 @@ def cmd_pr_summary(args: argparse.Namespace) -> int:
 
 def cmd_view(args: argparse.Namespace) -> int:
     if __package__:
-        from .view import build_payload_safe, current_project_id, export_site, serve, write_site
+        from .view import (
+            build_payload_safe,
+            current_project_id,
+            export_site,
+            parse_focus_depth,
+            serve,
+            write_site,
+        )
     else:
-        from view import build_payload_safe, current_project_id, export_site, serve, write_site  # type: ignore[no-redef]
+        from view import (  # type: ignore[no-redef]
+            build_payload_safe,
+            current_project_id,
+            export_site,
+            parse_focus_depth,
+            serve,
+            write_site,
+        )
 
     spec_root = resolve_spec_root(args.spec_root, args.config_dir)
     if not spec_root.is_dir():
@@ -602,16 +616,18 @@ def cmd_view(args: argparse.Namespace) -> int:
     project_id = current_project_id(args.config_dir.resolve())
     export_dir = getattr(args, "export", None)
     if export_dir is not None:
-        focus_depth = getattr(args, "focus_depth", None)
-        if focus_depth is not None and focus_depth < 0:
-            sys.stderr.write("--focus-depth must be >= 0\n")
+        raw_depth = getattr(args, "focus_depth", None)
+        try:
+            parse_focus_depth(raw_depth)
+        except ValueError as exc:
+            sys.stderr.write(f"{exc}\n")
             return 2
         index_path = export_site(
             spec_root,
             export_dir,
             project_id,
             focus_ids=getattr(args, "focus", None),
-            focus_depth=focus_depth,
+            focus_depth=raw_depth,
             exclude_adr_bodies=bool(getattr(args, "exclude_adr_bodies", False)),
         )
         print(str(index_path))
@@ -692,7 +708,7 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="specplane",
-        description="SpecPlane kernel CLI (validate / retrieve / context / blast / impact / check_sync / reconcile / list_gaps / history / timeline / run / promote / accept / init / uninstall / view / usage)",
+        description="SpecPlane kernel CLI (validate / retrieve / context / blast / impact / check_sync / reconcile / list_gaps / history / timeline / run / promote / accept / pr-summary / init / uninstall / view / usage)",
     )
     parser.add_argument(
         "-V",
@@ -1163,9 +1179,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_view.add_argument(
         "--focus-depth",
-        type=int,
+        type=str,
         default=None,
-        help="Maximum blast hop distance included when using --export --focus (>= 0)",
+        help="Maximum blast hop distance for --export --focus (>= 0, default: 1; use 'all' for full blast)",
     )
     p_view.add_argument(
         "--exclude-adr-bodies",

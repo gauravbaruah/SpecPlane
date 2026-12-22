@@ -1,6 +1,6 @@
 ---
 name: specplane-explain
-description: Explain how something works from the specification, the open change, the implementation, and the evidence, kept apart. Use when the user asks how something works, why the code does this, or what the spec says versus the change. Do not use to author a spec or to implement a product change.
+description: Explain how something works from the specification, the open change, the implementation, and the evidence, kept apart (plus ADR decision rationale and on-demand local provenance diagnostics). Use when the user asks how something works, why the code does this, why a decision was made, or what the spec says versus the change. Do not use to author a spec or to implement a product change.
 ---
 
 # SpecPlane Explain
@@ -25,6 +25,11 @@ Add `--change <slug>` when one open change is the task. Fall back to `python3 to
 - **Change** — the open change summaries. That is the implementation context. Canonical synchronization is pending until accept. If there is no open change, say so.
 - **Implementation** — what the named files do. If none are declared, say none are declared.
 - **Evidence** — each sensor's evidence and status. `UNVERIFIED` means no bound check passed. `VERIFIED` means a bound command passed. It does not mean the implementation satisfies the spec. `FAILED` means a bound command failed.
+
+Optional supporting sections (only when relevant or asked):
+
+- **Decisions (ADRs):** When the user asks why a choice was made, what alternatives were rejected, or when `context` lists linked `decision.*` IDs, run `SPECPLANE_CALLER=agent_skill specplane timeline --decisions-only --spec-root specs` (optionally `--spec-id <id>` or `--decision <id>`) and read only the named `specs/decisions/decision.<id>.md` or `specs/changes/<slug>/decision.md` file(s). Present rationale under a separate **Decisions** heading without merging it into live spec promises.
+- **Local Provenance (ephemeral, gitignored):** Only when the user asks what agents ran recently, where local `check_sync`/`run` loops failed, or what a sibling git worktree touched, read `.specplane/events.jsonl` read-only. Label it explicitly as **Local Provenance (ephemeral, gitignored)** and never treat retry history as canonical spec law.
 
 If the four disagree, say that in three sentences, one per disagreement. Do not pick a winner.
 

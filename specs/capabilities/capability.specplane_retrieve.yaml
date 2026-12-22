@@ -6,11 +6,16 @@ meta:
   tags: ["kernel", "cli", "retrieve"]
   last_updated: "2026-12-22"
   status: "active"
-  version: "1.5.8"
+  version: "1.5.9"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-22"
+    author: "advisor_c_hardening"
+    summary: "List pr-summary in top-level specplane --help description, and update specplane-explain, specplane-implement, and specplane-review skills (kept byte-identical across .agents/.cursor) with ADR lookup and ephemeral .specplane/events.jsonl diagnostic guidance plus aligned governed trigger wording."
+    breaking: false
+    decision_ids: ["decision.advisor_c_hardening"]
   - date: "2026-12-22"
     author: "slice1_change_projection_intent_diff"
     summary: "Surface risk-tiered Moment #1 visual review invitation or warning prompts in context output when an open change is active for the queried ID or mapped file."
@@ -92,6 +97,7 @@ responsibilities:
   - "Surface linked specs/decisions ADRs in retrieve and context payloads and formatted text when present."
   - "Graduate shipped capability.specplane_retrieve from planned to active for 0.1.0a10."
   - "Surface risk-tiered Moment #1 visual review invitation or warning prompts in context output when an open change is active for the queried ID or mapped file."
+  - "List pr-summary in top-level specplane --help description, and update specplane-explain, specplane-implement, and specplane-review skills (kept byte-identical across .agents/.cursor) with ADR lookup and ephemeral .specplane/events.jsonl diagnostic guidance plus aligned governed trigger wording."
 
 flows:
   - "retrieve <id> for a messy capability"

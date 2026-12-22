@@ -1804,6 +1804,37 @@ body.embed-mode .page {
 [data-theme="dark"] .risk-tag-overlap-direct {
   color: #fca5a5;
 }
+.diff-field-items {
+  align-items: flex-start;
+}
+.diff-item-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.diff-item-line {
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--bg-surface);
+  color: var(--ink-1);
+}
+.diff-item-add {
+  background: rgba(34, 197, 94, 0.12);
+  color: #166534;
+}
+[data-theme="dark"] .diff-item-add {
+  color: #86efac;
+}
+.diff-item-rem {
+  background: rgba(239, 68, 68, 0.12);
+  color: #991b1b;
+}
+[data-theme="dark"] .diff-item-rem {
+  color: #fca5a5;
+}
 @media (max-width: 720px) {
   .top, .bar, .page { padding-inline: 16px; }
   .copy, .stage { padding-inline: 16px; }

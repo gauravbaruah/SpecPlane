@@ -243,7 +243,36 @@ class TestWave4PerfFocusDepth(unittest.TestCase):
                 "OTHER_SECRET_ADR",
             )
 
-            # Full focus without depth pulls container + sibling via blast
+            # --focus with no --focus-depth defaults to depth 1 (scoped)
+            default_focus_dir = repo / "out-default-focus"
+            self.assertEqual(
+                cli_main(
+                    [
+                        "view",
+                        "--spec-root",
+                        str(specs),
+                        "--config-dir",
+                        str(repo),
+                        "--export",
+                        str(default_focus_dir),
+                        "--focus",
+                        "capability.billing",
+                    ]
+                ),
+                0,
+            )
+            default_focus_data = json.loads((default_focus_dir / "data.json").read_text(encoding="utf-8"))
+            default_focus_manifest = json.loads(
+                (default_focus_dir / "export_manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(default_focus_manifest["focus_depth"], 1)
+            self.assertEqual(
+                set(default_focus_data["records"].keys()),
+                {"capability.billing", "component.billing_api"},
+            )
+            self.assertNotIn("capability.other", default_focus_data["records"])
+
+            # --focus-depth all pulls container + sibling via unbounded blast
             full_focus_dir = repo / "out-full-focus"
             self.assertEqual(
                 cli_main(
@@ -257,11 +286,17 @@ class TestWave4PerfFocusDepth(unittest.TestCase):
                         str(full_focus_dir),
                         "--focus",
                         "capability.billing",
+                        "--focus-depth",
+                        "all",
                     ]
                 ),
                 0,
             )
             full_focus_data = json.loads((full_focus_dir / "data.json").read_text(encoding="utf-8"))
+            full_focus_manifest = json.loads(
+                (full_focus_dir / "export_manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(full_focus_manifest["focus_depth"], "all")
             self.assertIn("capability.other", full_focus_data["records"])
 
             # Depth 1 restricts to capability.billing (0) + component.billing_api (1)

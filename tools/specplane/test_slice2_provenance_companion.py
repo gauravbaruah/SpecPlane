@@ -601,6 +601,7 @@ why: Fix auth token edge case
         self.assertEqual(rt, "governed")
         self.assertIn("retired_spec", tr)
 
+        # Indirect overlap alone stays advisory (review), direct overlap escalates to governed
         rt, tr = K.classify_change_risk_tier(
             evidence_contract="required",
             triggers=[],
@@ -608,6 +609,17 @@ why: Fix auth token edge case
             retired_ids=set(),
             has_patch=False,
             overlaps=[{"change_id": "other", "overlap_kind": "indirect"}],
+        )
+        self.assertEqual(rt, "review")
+        self.assertNotIn("blast_overlap", tr)
+
+        rt, tr = K.classify_change_risk_tier(
+            evidence_contract="required",
+            triggers=[],
+            added_ids=set(),
+            retired_ids=set(),
+            has_patch=False,
+            overlaps=[{"change_id": "other", "overlap_kind": "direct"}],
         )
         self.assertEqual(rt, "governed")
         self.assertIn("blast_overlap", tr)

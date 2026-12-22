@@ -10,10 +10,15 @@ meta:
   - ledger
   last_updated: '2026-12-22'
   status: active
-  version: "1.0.11"
+  version: "1.0.12"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-22"
+  author: "advisor_c_hardening"
+  summary: "Add keyed-item patch path syntax (field[key].sub), item-level list diffs in build_change_projection and format_pr_summary, and non-blocking drop warnings when patch.set removes existing keyed list items."
+  breaking: false
+  decision_ids: ["decision.advisor_c_hardening"]
 - date: "2026-12-22"
   author: "slice2_provenance_companion_modes"
   summary: "Provide shared classify_change_risk_tier (observe/review/governed), detect_blast_overlaps, list_git_worktrees, append_provenance_event, and read_provenance_events primitives wired into build_change_projection and format_pr_summary."
@@ -105,6 +110,7 @@ responsibilities:
 - "Batch git creation/rename provenance across specs/changes in a single git log pass and reuse computed ledgers across build_timeline/build_payload."
 - "Provide shared deterministic build_change_projection(slug) joining delta.yaml, live specs, blast risks/seams, patch previews, structural-drift hints, decision metadata, and criteria/evidence status, formatted via format_pr_summary (md/json)."
 - "Provide shared classify_change_risk_tier (observe/review/governed), detect_blast_overlaps, list_git_worktrees, append_provenance_event, and read_provenance_events primitives wired into build_change_projection and format_pr_summary."
+- "Add keyed-item patch path syntax (field[key].sub), item-level list diffs in build_change_projection and format_pr_summary, and non-blocking drop warnings when patch.set removes existing keyed list items."
 flows:
 - specplane history --spec-id <id> --spec-root specs
 - retrieve and context include a concise history slice for the selected id

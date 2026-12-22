@@ -1,0 +1,22 @@
+change_id: advisor_c_hardening
+kind: evolve
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_blast
+    summary: "Keep all blasted invariants, entity seams, runtime assumptions, and indirect overlaps visible as advisory context while escalating risk_tier to governed only for directly touched seams, open/proposed decisions, or direct overlaps."
+  - id: capability.specplane_change_ledger
+    summary: "Add keyed-item patch path syntax (field[key].sub), item-level list diffs in build_change_projection and format_pr_summary, and non-blocking drop warnings when patch.set removes existing keyed list items."
+  - id: capability.specplane_viewer
+    summary: "Default --export --focus to depth 1 when --focus-depth is omitted (with --focus-depth all for unbounded blast), render concise item_diffs lines in Intent-Diff Before/After, and ensure .specplane/.gitignore (*) on viewer writes."
+  - id: capability.specplane_retrieve
+    summary: "List pr-summary in top-level specplane --help description, and update specplane-explain, specplane-implement, and specplane-review skills (kept byte-identical across .agents/.cursor) with ADR lookup and ephemeral .specplane/events.jsonl diagnostic guidance plus aligned governed trigger wording."
+  - id: component.cli_blast
+    summary: "Scope governed risk-tier escalation in build_change_projection and classify_change_risk_tier to directly touched foundations, entity fields/owned seams, runtime containers, open/proposed decisions, and direct overlaps."
+  - id: component.cli_view
+    summary: "Parse --focus-depth as non-negative integer or 'all' (defaulting --focus to depth 1), decouple provenance_enabled() from telemetry.enabled(), and render item-level list diffs in app.js."
+  - id: component.cli_retrieve
+    summary: "Include pr-summary in the main CLI help description line."
+  - id: component.cli_init
+    summary: "Lazily write self-ignoring .specplane/.gitignore (*) whenever SpecPlane creates runtime artifacts inside .specplane/ so upgraded repos never accidentally commit local state."
+REMOVED: []
+RENAMED: []

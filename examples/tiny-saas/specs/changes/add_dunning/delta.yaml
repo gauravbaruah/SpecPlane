@@ -5,25 +5,9 @@ MODIFIED:
   - id: capability.billing
     summary: "Failed renewal charges send a dunning email"
     patch:
-      set:
-        flows:
-          - id: checkout
-            name: "Checkout"
-            stages:
-              - name: "Select plan"
-              - name: "Authorize payment"
-              - name: "Activate subscription"
-            information:
-              - "Selected plan ID and billing interval"
-              - "Tokenized payment method reference"
-          - id: renewal_charge
-            name: "Renewal charge"
-            stages:
-              - name: "Invoice opens"
-              - name: "Attempt charge"
-              - name: "Record payment result"
-              - name: "Send dunning email"
-            information:
-              - "Subscription invoice status and amount"
-              - "Retry deadline and dunning notice ID"
+      append:
+        flows[renewal_charge].stages:
+          - name: "Send dunning email"
+        flows[renewal_charge].information:
+          - "Retry deadline and dunning notice ID"
 REMOVED: []

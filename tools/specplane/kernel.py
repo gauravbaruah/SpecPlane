@@ -3875,8 +3875,122 @@ def _iter_delta_ops(change: Change) -> list[dict[str, Any]]:
     return ops
 
 
+_KEYED_SEG_RE = re.compile(r"^([A-Za-z0-9_-]+)\[([A-Za-z0-9_.:-]+)\]$")
+
+
+def _split_keyed_segment(seg: str) -> tuple[str, str | None]:
+    """Parse 'field[key]' -> ('field', 'key') or plain 'field' -> ('field', None). Returns ('', None) if invalid."""
+    m = _KEYED_SEG_RE.fullmatch(seg)
+    if m:
+        return m.group(1), m.group(2)
+    if "[" in seg or "]" in seg:
+        return "", None
+    return seg, None
+
+
+def _canonical_write_parts(parts: list[str]) -> tuple[str, ...]:
+    out: list[str] = []
+    for seg in parts:
+        field_name, key_val = _split_keyed_segment(seg)
+        if not field_name:
+            out.append(seg)
+        elif key_val is not None:
+            out.append(field_name)
+            out.append(f"[{key_val}]")
+        else:
+            out.append(field_name)
+    return tuple(out)
+
+
+def _find_keyed_item(items: list[Any], key_val: str) -> tuple[int | None, dict[str, Any] | None]:
+    for idx, row in enumerate(items):
+        if not isinstance(row, dict):
+            continue
+        if "id" in row and row.get("id") is not None:
+            if str(row.get("id")) == key_val:
+                return idx, row
+        elif "name" in row and row.get("name") is not None:
+            if str(row.get("name")) == key_val:
+                return idx, row
+    return None, None
+
+
+def _item_key_label(item: Any) -> str | None:
+    if not isinstance(item, dict):
+        return None
+    if item.get("id") is not None and str(item.get("id")).strip():
+        return str(item["id"]).strip()
+    if item.get("name") is not None and str(item.get("name")).strip():
+        return str(item["name"]).strip()
+    return None
+
+
+def _fmt_diff_elem(item: Any) -> str:
+    if isinstance(item, dict):
+        if item.get("name") is not None and len(item) == 1:
+            return json.dumps(str(item["name"]), ensure_ascii=False)
+        if item.get("id") is not None and str(item.get("id")).strip():
+            return str(item["id"]).strip()
+        if item.get("name") is not None and str(item.get("name")).strip():
+            return json.dumps(str(item["name"]), ensure_ascii=False)
+        return _short_val(item, limit=80)
+    if isinstance(item, str):
+        return json.dumps(item, ensure_ascii=False)
+    return _short_val(item, limit=80)
+
+
+def _diff_keyed_lists(before_list: Any, after_list: Any) -> tuple[list[str], list[str]]:
+    """Return (readable item_diff lines, dropped_keys) for keyed lists of dicts."""
+    if not isinstance(before_list, list) or not isinstance(after_list, list):
+        return [], []
+    before_keys = [_item_key_label(x) for x in before_list]
+    after_keys = [_item_key_label(x) for x in after_list]
+    if not before_keys and not after_keys:
+        return [], []
+    if any(k is None for k in before_keys) or any(k is None for k in after_keys):
+        return [], []
+
+    before_map: dict[str, dict[str, Any]] = {str(k): v for k, v in zip(before_keys, before_list)}
+    after_map: dict[str, dict[str, Any]] = {str(k): v for k, v in zip(after_keys, after_list)}
+    lines: list[str] = []
+    dropped: list[str] = []
+
+    for k in before_keys:
+        ks = str(k)
+        if ks not in after_map:
+            dropped.append(ks)
+            lines.append(f"- {ks}")
+    for k in after_keys:
+        ks = str(k)
+        if ks not in before_map:
+            lines.append(f"+ {ks}")
+            continue
+        b_item = before_map[ks]
+        a_item = after_map[ks]
+        if b_item == a_item:
+            continue
+        all_fields = list(dict.fromkeys([*b_item.keys(), *a_item.keys()]))
+        for fld in all_fields:
+            b_val = b_item.get(fld)
+            a_val = a_item.get(fld)
+            if b_val == a_val:
+                continue
+            if isinstance(b_val, list) and isinstance(a_val, list):
+                b_fmt = [_fmt_diff_elem(x) for x in b_val]
+                a_fmt = [_fmt_diff_elem(x) for x in a_val]
+                removed = [x for x in b_fmt if x not in a_fmt]
+                added = [x for x in a_fmt if x not in b_fmt]
+                for r_el in removed:
+                    lines.append(f"{ks}.{fld}: - {r_el}")
+                for a_el in added:
+                    lines.append(f"{ks}.{fld}: + {a_el}")
+            else:
+                lines.append(f"{ks}.{fld}: {_short_val(b_val, 60)} → {_short_val(a_val, 60)}")
+    return lines, dropped
+
+
 def _parse_dot_path(raw: Any) -> tuple[list[str], str]:
-    """Parse a strict dot-delimited field path, rejecting empty or whitespace segments."""
+    """Parse a strict dot-delimited field path (supporting 'field[key]' segments), rejecting malformed inputs."""
     if not isinstance(raw, str):
         return [], "path must be a string"
     stripped = raw.strip()
@@ -3888,6 +4002,9 @@ def _parse_dot_path(raw: Any) -> tuple[list[str], str]:
     for seg in segments:
         if not seg or any(ch.isspace() for ch in seg):
             return [], f"malformed dot path '{raw}'"
+        field_name, _key = _split_keyed_segment(seg)
+        if not field_name:
+            return [], f"malformed dot path '{raw}'"
     return segments, ""
 
 
@@ -3897,9 +4014,17 @@ def _get_dot_path(data: dict[str, Any], dot_path: str) -> tuple[bool, Any]:
         return False, None
     cur: Any = data
     for part in parts:
-        if not isinstance(cur, dict) or part not in cur:
+        field_name, key_val = _split_keyed_segment(part)
+        if not isinstance(cur, dict) or field_name not in cur:
             return False, None
-        cur = cur[part]
+        cur = cur[field_name]
+        if key_val is not None:
+            if not isinstance(cur, list):
+                return False, None
+            _idx, matched = _find_keyed_item(cur, key_val)
+            if matched is None:
+                return False, None
+            cur = matched
     return True, cur
 
 
@@ -3955,7 +4080,7 @@ def _collect_patch_write_targets(
                 if perr:
                     problems.append(f"patch.set {perr} on {target_id}")
                     continue
-                t_parts = tuple(parts)
+                t_parts = _canonical_write_parts(parts)
                 reserved_hit = False
                 for reserved in RESERVED_PATCH_PATHS:
                     n = min(len(t_parts), len(reserved))
@@ -3985,7 +4110,7 @@ def _collect_patch_write_targets(
                 if perr:
                     problems.append(f"patch.append {perr} on {target_id}")
                     continue
-                t_parts = tuple(parts)
+                t_parts = _canonical_write_parts(parts)
                 reserved_hit = False
                 for reserved in RESERVED_PATCH_PATHS:
                     n = min(len(t_parts), len(reserved))
@@ -4076,17 +4201,49 @@ def _apply_delta_patch(data: dict[str, Any], patch: dict[str, Any], target_id: s
                 continue
             cur: Any = data
             for part in parts[:-1]:
-                if part not in cur or cur[part] is None:
-                    cur[part] = {}
-                if not isinstance(cur[part], dict):
-                    problems.append(
-                        f"patch.set '{dot_path}' failed on {target_id}: '{part}' is not a mapping"
-                    )
-                    cur = None
-                    break
-                cur = cur[part]
+                field_name, key_val = _split_keyed_segment(part)
+                if key_val is not None:
+                    if not isinstance(cur, dict) or not isinstance(cur.get(field_name), list):
+                        problems.append(
+                            f"patch.set '{dot_path}' failed on {target_id}: '{field_name}' is not a list"
+                        )
+                        cur = None
+                        break
+                    _idx, matched = _find_keyed_item(cur[field_name], key_val)
+                    if matched is None:
+                        problems.append(
+                            f"patch.set '{dot_path}' failed on {target_id}: item '{key_val}' not found in '{field_name}'"
+                        )
+                        cur = None
+                        break
+                    cur = matched
+                else:
+                    if part not in cur or cur[part] is None:
+                        cur[part] = {}
+                    if not isinstance(cur[part], dict):
+                        problems.append(
+                            f"patch.set '{dot_path}' failed on {target_id}: '{part}' is not a mapping"
+                        )
+                        cur = None
+                        break
+                    cur = cur[part]
             if cur is not None:
-                cur[parts[-1]] = copy.deepcopy(val)
+                leaf_field, leaf_key = _split_keyed_segment(parts[-1])
+                if leaf_key is not None:
+                    if not isinstance(cur.get(leaf_field), list):
+                        problems.append(
+                            f"patch.set '{dot_path}' failed on {target_id}: '{leaf_field}' is not a list"
+                        )
+                    else:
+                        idx, _matched = _find_keyed_item(cur[leaf_field], leaf_key)
+                        if idx is None:
+                            problems.append(
+                                f"patch.set '{dot_path}' failed on {target_id}: item '{leaf_key}' not found in '{leaf_field}'"
+                            )
+                        else:
+                            cur[leaf_field][idx] = copy.deepcopy(val)
+                else:
+                    cur[leaf_field] = copy.deepcopy(val)
     raw_append = patch.get("append")
     if isinstance(raw_append, dict):
         for dot_path, items in raw_append.items():
@@ -4098,22 +4255,44 @@ def _apply_delta_patch(data: dict[str, Any], patch: dict[str, Any], target_id: s
                 continue
             cur = data
             for part in parts[:-1]:
-                if part not in cur or cur[part] is None:
-                    cur[part] = {}
-                if not isinstance(cur[part], dict):
-                    problems.append(
-                        f"patch.append '{dot_path}' failed on {target_id}: '{part}' is not a mapping"
-                    )
-                    cur = None
-                    break
-                cur = cur[part]
+                field_name, key_val = _split_keyed_segment(part)
+                if key_val is not None:
+                    if not isinstance(cur, dict) or not isinstance(cur.get(field_name), list):
+                        problems.append(
+                            f"patch.append '{dot_path}' failed on {target_id}: '{field_name}' is not a list"
+                        )
+                        cur = None
+                        break
+                    _idx, matched = _find_keyed_item(cur[field_name], key_val)
+                    if matched is None:
+                        problems.append(
+                            f"patch.append '{dot_path}' failed on {target_id}: item '{key_val}' not found in '{field_name}'"
+                        )
+                        cur = None
+                        break
+                    cur = matched
+                else:
+                    if part not in cur or cur[part] is None:
+                        cur[part] = {}
+                    if not isinstance(cur[part], dict):
+                        problems.append(
+                            f"patch.append '{dot_path}' failed on {target_id}: '{part}' is not a mapping"
+                        )
+                        cur = None
+                        break
+                    cur = cur[part]
             if cur is None:
                 continue
-            leaf_key = parts[-1]
-            existing = cur.get(leaf_key)
+            leaf_field, leaf_key_seg = _split_keyed_segment(parts[-1])
+            if leaf_key_seg is not None:
+                problems.append(
+                    f"patch.append '{dot_path}' failed on {target_id}: cannot append directly to keyed item"
+                )
+                continue
+            existing = cur.get(leaf_field)
             if existing is None:
                 existing = []
-                cur[leaf_key] = existing
+                cur[leaf_field] = existing
             if not isinstance(existing, list):
                 problems.append(
                     f"patch.append '{dot_path}' failed on {target_id}: target is not a list"
@@ -4178,17 +4357,19 @@ def _verify_patch_applied(loaded: dict[str, Any], patch: dict[str, Any], target_
 def _patch_touches(patch: dict[str, Any], dot_path: str) -> bool:
     if dot_path == "meta.status" and patch.get("set_status"):
         return True
-    target_parts, terr = _parse_dot_path(dot_path)
+    raw_t, terr = _parse_dot_path(dot_path)
     if terr:
         return False
+    target_parts = _canonical_write_parts(raw_t)
     for section in ("set", "append"):
         mapping = patch.get(section)
         if not isinstance(mapping, dict):
             continue
         for k in mapping:
-            k_parts, kerr = _parse_dot_path(k)
+            raw_k, kerr = _parse_dot_path(k)
             if kerr:
                 continue
+            k_parts = _canonical_write_parts(raw_k)
             n = min(len(k_parts), len(target_parts))
             if k_parts[:n] == target_parts[:n]:
                 return True
@@ -4210,9 +4391,20 @@ def _promote_structural_drift_warnings(kernel: Kernel, change: Change) -> list[s
         if doc is None:
             continue
         summary = str(row.get("summary") or "").strip()
+        patch = row.get("patch") if isinstance(row.get("patch"), dict) else {}
+        raw_set_map = patch.get("set")
+        if isinstance(raw_set_map, dict):
+            for s_path, s_val in raw_set_map.items():
+                found_b, cur_b = _get_dot_path(doc.data, s_path)
+                if found_b and isinstance(cur_b, list) and isinstance(s_val, list):
+                    _lines, dropped = _diff_keyed_lists(cur_b, s_val)
+                    if dropped:
+                        warnings.append(
+                            f"{target_id}: patch.set '{s_path}' drops existing item(s): {', '.join(dropped)} "
+                            f"(use '{s_path}[<id>].<field>' to edit one item safely)"
+                        )
         if not summary:
             continue
-        patch = row.get("patch") if isinstance(row.get("patch"), dict) else {}
         if (
             re.search(
                 r"\bexternal_systems\b|\b(?:declare|populate|add|wire)\w*\s+(?:[^.;]*\b)?external\s+systems?\b",
@@ -6647,6 +6839,7 @@ def run_sensors(
     evidence_record_path = ""
     try:
         ev_dir = repo / ".specplane" / "evidence" / slug
+        ensure_dot_specplane_gitignore(repo / ".specplane")
         ev_dir.mkdir(parents=True, exist_ok=True)
         ev_file = ev_dir / f"{run_id}.json"
         ev_file.write_text(json.dumps(record_payload, indent=2) + "\n", encoding="utf-8")
@@ -7676,6 +7869,7 @@ def sign_off_criterion(
     evidence_record_path = ""
     try:
         ev_dir = repo_root / ".specplane" / "evidence" / slug
+        ensure_dot_specplane_gitignore(repo_root / ".specplane")
         ev_dir.mkdir(parents=True, exist_ok=True)
         ev_file = ev_dir / f"{run_id}.json"
         ev_file.write_text(json.dumps(record_payload, indent=2) + "\n", encoding="utf-8")
@@ -7866,6 +8060,7 @@ def record_external_evidence(
     evidence_record_path = ""
     try:
         ev_dir = repo_root / ".specplane" / "evidence" / slug
+        ensure_dot_specplane_gitignore(repo_root / ".specplane")
         ev_dir.mkdir(parents=True, exist_ok=True)
         ev_file = ev_dir / f"{run_id}.json"
         ev_file.write_text(json.dumps(record_payload, indent=2) + "\n", encoding="utf-8")
@@ -7960,6 +8155,20 @@ def _is_pid_alive(pid: Any) -> bool:
     return True
 
 
+def ensure_dot_specplane_gitignore(dot_dir: Path) -> None:
+    """Lazily write .specplane/.gitignore containing '*' so local runtime files stay untracked on upgraded repos."""
+    try:
+        dot_dir.mkdir(parents=True, exist_ok=True)
+        gi = dot_dir / ".gitignore"
+        if not gi.exists():
+            gi.write_text(
+                "# Auto-generated by SpecPlane; local runtime artifacts are never committed.\n*\n",
+                encoding="utf-8",
+            )
+    except OSError:
+        pass
+
+
 def write_viewer_hint(
     config_dir: Path,
     *,
@@ -7969,6 +8178,7 @@ def write_viewer_hint(
     spec_root: Path,
 ) -> Path:
     hint_file = viewer_hint_path(config_dir)
+    ensure_dot_specplane_gitignore(hint_file.parent)
     hint_file.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "url": str(url).rstrip("/") + "/",
@@ -8149,14 +8359,21 @@ def _compute_patch_field_diffs(
     if isinstance(raw_set, dict):
         for dot_path, val in raw_set.items():
             found_b, cur_b = _get_dot_path(before_data, dot_path)
-            diffs.append(
-                {
-                    "op": "set",
-                    "path": str(dot_path),
-                    "before": copy.deepcopy(cur_b) if found_b else None,
-                    "after": copy.deepcopy(val),
-                }
-            )
+            before_val = copy.deepcopy(cur_b) if found_b else None
+            after_val = copy.deepcopy(val)
+            entry_diff: dict[str, Any] = {
+                "op": "set",
+                "path": str(dot_path),
+                "before": before_val,
+                "after": after_val,
+            }
+            if isinstance(before_val, list) and isinstance(after_val, list):
+                item_lines, dropped = _diff_keyed_lists(before_val, after_val)
+                if item_lines:
+                    entry_diff["item_diffs"] = item_lines
+                if dropped:
+                    entry_diff["dropped_items"] = dropped
+            diffs.append(entry_diff)
 
     raw_append = patch.get("append")
     if isinstance(raw_append, dict):
@@ -8171,6 +8388,7 @@ def _compute_patch_field_diffs(
                     "path": str(dot_path),
                     "before": before_list,
                     "after": copy.deepcopy(items),
+                    "item_diffs": [f"+ {_fmt_diff_elem(it)}" for it in items],
                 }
             )
 
@@ -8519,17 +8737,90 @@ def build_change_projection(
         kernel, change, repo=effective_config
     )
     new_capabilities = sorted(nid for nid in added_ids if nid.startswith("capability."))
+    direct_edit_ids = modified_ids | retired_ids | set(change.promise_ids)
+
+    # Expand foundations directly promised or directly used by promised/modified specs (plus extends chain)
+    direct_foundations: set[str] = {fid for fid in direct_edit_ids if fid.startswith("foundation.")}
+    for did in direct_edit_ids:
+        ddoc = kernel.by_id.get(did)
+        if ddoc is None:
+            continue
+        for fref in as_str_list(ddoc.data.get("uses")):
+            if fref.startswith("foundation."):
+                direct_foundations.add(fref)
+    f_queue = deque(direct_foundations)
+    while f_queue:
+        fcur = f_queue.popleft()
+        fdoc = kernel.by_id.get(fcur)
+        if fdoc is None:
+            continue
+        for parent_f in as_str_list(fdoc.data.get("extends")):
+            if parent_f not in direct_foundations:
+                direct_foundations.add(parent_f)
+                f_queue.append(parent_f)
+
+    touches_direct_invariant = any(
+        str(inv.get("foundation") or "") in direct_foundations for inv in invariants
+    )
+
+    touches_entity_fields = False
+    for entry in mod_ops:
+        row = entry.get("row") or {}
+        patch = row.get("patch") if isinstance(row.get("patch"), dict) else {}
+        if not patch:
+            continue
+        if (
+            _patch_touches(patch, "entities")
+            or _patch_touches(patch, "uses_entities")
+            or _patch_touches(patch, "contracts.data_models")
+        ):
+            touches_entity_fields = True
+            break
+        for sec in ("set", "append"):
+            mapping = patch.get(sec)
+            if isinstance(mapping, dict) and any("disposal" in str(k) for k in mapping):
+                touches_entity_fields = True
+                break
+        if touches_entity_fields:
+            break
+    touches_owned_entity_seam = any(
+        seam.get("role") == "owner"
+        and str(seam.get("owner") or "") in direct_edit_ids
+        and bool(seam.get("used_by_capabilities"))
+        for seam in entity_seams
+    )
+
+    touches_runtime_container = False
+    for item in runtime_assumptions:
+        cid = str(item.get("container") or "")
+        if cid in direct_edit_ids:
+            touches_runtime_container = True
+            break
+        cdoc = kernel.by_id.get(cid)
+        if cdoc is not None:
+            contained = set(as_str_list(dig(cdoc.data, "relationships", "contains")))
+            if contained & direct_edit_ids:
+                touches_runtime_container = True
+                break
+
+    dec_status = str(decision_meta.get("status") or "").strip().lower()
+    open_decision = bool(decision_meta.get("exists")) and dec_status in {
+        "",
+        "open",
+        "proposed",
+        "draft",
+    }
 
     base_triggers: list[str] = []
     if new_capabilities:
         base_triggers.append("new_capability")
-    if invariants:
+    if touches_direct_invariant:
         base_triggers.append("foundation_invariants")
-    if entity_seams:
+    if touches_entity_fields or touches_owned_entity_seam:
         base_triggers.append("entity_seams")
-    if runtime_assumptions:
+    if touches_runtime_container:
         base_triggers.append("runtime_assumptions")
-    if decision_meta.get("exists"):
+    if open_decision:
         base_triggers.append("decision_checkpoint")
 
     overlaps = (
@@ -8702,9 +8993,15 @@ def format_pr_summary(projection: dict[str, Any], *, fmt: str = "md") -> str:
             summary = str(d.get("summary") or "").strip()
             lines.append(f"- **`{op}` `{sid}`** ({mode}){(': ' + summary) if summary else ''}")
             for fd in d.get("field_diffs") or []:
-                lines.append(
-                    f"  - `{fd.get('op')}` `{fd.get('path')}`: `{_short_val(fd.get('before'))}` → `{_short_val(fd.get('after'))}`"
-                )
+                item_diffs = fd.get("item_diffs") or []
+                if item_diffs:
+                    lines.append(f"  - `{fd.get('op')}` `{fd.get('path')}`:")
+                    for line_item in item_diffs:
+                        lines.append(f"    - {line_item}")
+                else:
+                    lines.append(
+                        f"  - `{fd.get('op')}` `{fd.get('path')}`: `{_short_val(fd.get('before'))}` → `{_short_val(fd.get('after'))}`"
+                    )
             for warn in d.get("drift_warnings") or []:
                 lines.append(f"  - ⚠ {warn}")
 
@@ -8828,12 +9125,13 @@ def _telemetry_enabled_default() -> bool:
 
 
 def provenance_enabled() -> bool:
+    """Local repo provenance is on by default, decoupled from anonymous usage telemetry."""
     raw = os.environ.get("SPECPLANE_PROVENANCE", "").strip().lower()
     if raw in _PROV_ON:
         return True
     if raw in _PROV_OFF:
         return False
-    return _telemetry_enabled_default()
+    return True
 
 
 def _format_byte_size(num_bytes: int) -> str:
@@ -9131,6 +9429,7 @@ def append_provenance_event(
     log_path = root / PROVENANCE_LOG_REL
     meta_path = root / PROVENANCE_META_REL
     try:
+        ensure_dot_specplane_gitignore(log_path.parent)
         log_path.parent.mkdir(parents=True, exist_ok=True)
         with log_path.open("ab") as fh:
             fh.write(line_bytes)
@@ -9373,7 +9672,8 @@ def classify_change_risk_tier(
     out_triggers = list(triggers)
     if retired_ids and "retired_spec" not in out_triggers:
         out_triggers.append("retired_spec")
-    if overlaps and "blast_overlap" not in out_triggers:
+    has_direct_overlap = any(str(o.get("overlap_kind") or "") == "direct" for o in overlaps)
+    if has_direct_overlap and "blast_overlap" not in out_triggers:
         out_triggers.append("blast_overlap")
 
     ev_norm = str(evidence_contract or "").strip().lower()
