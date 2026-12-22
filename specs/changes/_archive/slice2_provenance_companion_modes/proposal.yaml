@@ -1,0 +1,23 @@
+id: slice2_provenance_companion_modes
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-22"
+opened: "2026-12-22"
+evidence_contract: required
+promise_ids:
+  - capability.specplane_viewer
+  - capability.specplane_blast
+  - capability.specplane_check_sync
+  - capability.specplane_run
+  - capability.specplane_change_ledger
+  - component.cli_view
+  - component.cli_blast
+  - component.cli_check_sync
+  - component.cli_run
+  - component.cli_init
+  - component.mcp_stdio
+why: "Deliver Slice 2: repo-local .specplane/events.jsonl provenance streamed over SSE --watch into the Viewer Quiet Companion, read-only cross-change and cross-worktree blast overlap warnings, and deterministic observe/review/governed risk-tiered modes."
+scope_notes:
+  - "No new capabilities, no new components, and no 13th MCP tool; extends existing kernel, CLI, MCP, viewer, initkit, and specplane-implement skill."
+  - "Keeps repo-local .specplane/events.jsonl strictly separate from ID-free global ~/.specplane/events/events.jsonl telemetry."
+  - "Uses read-only git worktree discovery so sibling worktrees are never mutated and non-git directories fail open gracefully."

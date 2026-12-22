@@ -18,8 +18,10 @@ if __package__:
     from .impact import format_impact, impact
     from .kernel import (
         EMPTY_SPECS_HINT,
+        PROVENANCE_VERBS,
         SENSOR_TIMEOUT_S,
         accept_ids,
+        append_provenance_event,
         blast,
         build_acceptance_criteria,
         build_change_projection,
@@ -66,8 +68,10 @@ else:
     from impact import format_impact, impact  # type: ignore[no-redef]  # noqa: E402
     from kernel import (  # type: ignore[no-redef]  # noqa: E402
         EMPTY_SPECS_HINT,
+        PROVENANCE_VERBS,
         SENSOR_TIMEOUT_S,
         accept_ids,
+        append_provenance_event,
         blast,
         build_acceptance_criteria,
         build_change_projection,
@@ -133,6 +137,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
         sys.stderr.write(finding.format() + "\n")
     error_count = len(report.errors)
     warn_count = len(report.warnings)
+    _set_prov_meta(summary={"errors": error_count, "warnings": warn_count, "specs": report.file_count})
     print(
         f"Checked {report.file_count} spec(s): {error_count} error(s), {warn_count} warning(s)."
     )
@@ -191,6 +196,25 @@ def cmd_blast(args: argparse.Namespace) -> int:
         sys.stderr.write(format_not_found_id(kernel, args.spec_id) + "\n")
         return 1
     print(format_blast(payload), end="")
+    prompts = payload.get("review_prompts") or []
+    best_rt = ""
+    for p in prompts:
+        rt = str(p.get("risk_tier") or "")
+        if rt == "governed":
+            best_rt = "governed"
+            break
+        if rt == "review" and best_rt != "governed":
+            best_rt = "review"
+        if rt == "observe" and not best_rt:
+            best_rt = "observe"
+    _set_prov_meta(
+        risk_tier=best_rt or None,
+        summary={
+            "empty": bool(payload.get("empty")),
+            "overlap_count": len(payload.get("blast_overlaps") or []),
+            "open_changes": len(payload.get("open_changes") or []),
+        },
+    )
     return 0
 
 
@@ -232,6 +256,13 @@ def cmd_check_sync(args: argparse.Namespace) -> int:
     )
     if unmapped:
         payload["unmapped_changed"] = unmapped
+    _set_prov_meta(
+        summary={
+            "coverage": str(payload.get("coverage") or ""),
+            "decision_required": bool(payload.get("decision_required")),
+            "unmapped_count": len(unmapped),
+        }
+    )
     print(format_check_sync(payload), end="")
     if payload.get("unknown_change"):
         sys.stderr.write(f"unknown change: {payload['unknown_change']}\n")
@@ -335,6 +366,24 @@ def cmd_run(args: argparse.Namespace) -> int:
         record=bool(getattr(args, "record", False)),
     )
     print(format_run(payload), end="")
+    rows = payload.get("sensors") or payload.get("rows") or payload.get("results") or []
+    passed = sum(
+        1
+        for r in rows
+        if str(r.get("result") or r.get("status") or "").lower() in {"pass", "passed", "verified"}
+    )
+    failed = sum(
+        1
+        for r in rows
+        if str(r.get("result") or r.get("status") or "").lower()
+        in {"fail", "failed", "error", "timeout", "infra_error"}
+    )
+    not_run = sum(
+        1
+        for r in rows
+        if str(r.get("result") or r.get("status") or "").lower() in {"not_run", "unverified"}
+    )
+    _set_prov_meta(summary={"passed": passed, "failed": failed, "not_run": not_run})
     if payload.get("unknown_change"):
         sys.stderr.write(f"unknown change: {payload['unknown_change']}\n")
     if payload["ok"]:
@@ -535,6 +584,7 @@ def cmd_pr_summary(args: argparse.Namespace) -> int:
     if proj is None:
         sys.stderr.write(f"change not found: {slug}\n")
         return 1
+    _set_prov_meta(change_id=slug, risk_tier=str(proj.get("risk_tier") or "") or None)
     print(format_pr_summary(proj, fmt=str(getattr(args, "format", "md") or "md")), end="")
     return 0
 
@@ -1163,14 +1213,75 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+_LAST_PROV: dict[str, object] = {}
+
+
+def _set_prov_meta(
+    *,
+    change_id: str | None = None,
+    risk_tier: str | None = None,
+    summary: dict[str, object] | None = None,
+) -> None:
+    if change_id:
+        _LAST_PROV["change_id"] = change_id
+    if risk_tier:
+        _LAST_PROV["risk_tier"] = risk_tier
+    if summary:
+        _LAST_PROV["summary"] = dict(summary)
+
+
+def _extract_cli_provenance(
+    command: str, args: argparse.Namespace
+) -> tuple[Path, Path | None, str | None, list[str], dict[str, object] | None]:
+    cfg = Path(getattr(args, "config_dir", None) or Path.cwd()).resolve()
+    raw_sr = getattr(args, "spec_root", None)
+    sr: Path | None = None
+    try:
+        sr = resolve_spec_root(raw_sr, cfg)
+    except Exception:
+        sr = None
+    if raw_sr is not None and sr is not None and sr.is_dir() and cfg == Path.cwd().resolve():
+        cfg = sr.parent.resolve()
+
+    change_id: str | None = None
+    raw_ch = getattr(args, "change", None) or (
+        getattr(args, "slug", None) if command in {"promote", "pr-summary", "checklist", "record_evidence"} else None
+    )
+    if isinstance(raw_ch, str) and raw_ch.strip():
+        change_id = raw_ch.strip()
+    if _LAST_PROV.get("change_id"):
+        change_id = str(_LAST_PROV["change_id"])
+
+    targets: list[str] = []
+    for attr in ("spec_id", "target"):
+        val = getattr(args, attr, None)
+        if isinstance(val, str) and val.strip():
+            targets.append(val.strip())
+    for attr in ("changed_ids", "ids"):
+        raw = getattr(args, attr, None)
+        if isinstance(raw, str) and raw.strip():
+            targets.extend(p.strip() for p in raw.split(",") if p.strip())
+
+    summary: dict[str, object] | None = None
+    if isinstance(_LAST_PROV.get("summary"), dict):
+        summary = dict(_LAST_PROV["summary"])  # type: ignore[arg-type]
+    elif command == "promote":
+        summary = {"dry_run": bool(getattr(args, "dry_run", False))}
+    return cfg, sr, change_id, targets, summary
+
+
 def main(argv: list[str] | None = None) -> int:
+    global _LAST_PROV
+    _LAST_PROV = {}
     started = time.perf_counter()
     command: str | None = None
+    parsed_args: argparse.Namespace | None = None
     blast_target: str | None = None
     code = 1
     try:
         parser = build_parser()
         args = parser.parse_args(argv)
+        parsed_args = args
         command = str(args.command)
         if command == "blast":
             raw_target = str(getattr(args, "spec_id", "") or "").strip()
@@ -1201,6 +1312,22 @@ def main(argv: list[str] | None = None) -> int:
                 else None
             )
             record_command(command, code, started, target_id=blast_target, invoked_via=invoked_via)
+            if command in PROVENANCE_VERBS and parsed_args is not None:
+                try:
+                    cfg, sr, ch_id, targets, summary = _extract_cli_provenance(command, parsed_args)
+                    rt = str(_LAST_PROV.get("risk_tier") or "") or None
+                    append_provenance_event(
+                        cfg,
+                        verb=command,
+                        exit_code=code,
+                        change_id=ch_id,
+                        targets=targets,
+                        risk_tier=rt,
+                        summary=summary,
+                        spec_root=sr,
+                    )
+                except Exception:
+                    pass
 
 
 if __name__ == "__main__":

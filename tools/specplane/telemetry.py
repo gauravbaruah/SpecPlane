@@ -18,6 +18,8 @@ VERSION = "0.1.0a10"
 
 _CALLERS = frozenset(
     {
+        "agent_skill",
+        "antigravity_skill",
         "cursor_skill",
         "claude_skill",
         "codex_skill",

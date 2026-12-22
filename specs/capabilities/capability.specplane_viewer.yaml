@@ -6,11 +6,16 @@ meta:
   tags: ["kernel", "cli", "viewer"]
   last_updated: "2026-12-22"
   status: "active"
-  version: "1.5.10"
+  version: "1.5.11"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-22"
+    author: "slice2_provenance_companion_modes"
+    summary: "Stream repo-local .specplane/events.jsonl (merged read-only across git worktrees, tail-read limit 200) over SSE --watch into a compact 1-line live companion strip, a filterable Repo Provenance feed inside Activity (leaving Copy summary counts-only), and a per-change Provenance drawer inside Intent-Diff Criteria & Evidence; display risk_tier pills and blast_overlaps in the Risk/Seam banner; omit provenance completely from static --export."
+    breaking: false
+    decision_ids: ["decision.slice2_provenance_companion_modes"]
   - date: "2026-12-22"
     author: "slice1_5_change_flows_arch_and_quiet_disconnect"
     summary: "Project subject specs' architecture, user-interaction, info/trust-boundary, and data-persistence diagrams conditionally into the Change Intent-Diff screen as a Flows & Architecture tab (omitted when empty), with automatic Live vs. Proposed previews when delta.yaml patch: edits diagram-relevant fields, and silence benign browser disconnect tracebacks."
@@ -95,6 +100,7 @@ responsibilities:
   - "Omit local command activity counts from exported static bundles."
   - "Render the focused Intent-Diff Change screen (color-coded affected subgraph with terminal foundations, risk/seam banner, and Before/After, Criteria & Evidence, Decision & Tradeoffs tabs), support --change <slug> deep-link launch, manage gitignored .specplane/viewer.json runtime hint, and strip excluded ADR bodies from intent_diff on --export --exclude-adr-bodies."
   - "Project subject specs' architecture, user-interaction, info/trust-boundary, and data-persistence diagrams conditionally into the Change Intent-Diff screen as a Flows & Architecture tab (omitted when empty), with automatic Live vs. Proposed previews when delta.yaml patch: edits diagram-relevant fields, and silence benign browser disconnect tracebacks."
+  - "Stream repo-local .specplane/events.jsonl (merged read-only across git worktrees, tail-read limit 200) over SSE --watch into a compact 1-line live companion strip, a filterable Repo Provenance feed inside Activity (leaving Copy summary counts-only), and a per-change Provenance drawer inside Intent-Diff Criteria & Evidence; display risk_tier pills and blast_overlaps in the Risk/Seam banner; omit provenance completely from static --export."
 
 flows:
   - "specplane view generates into .specplane/view/ and serves 127.0.0.1"

@@ -24,7 +24,7 @@ Do not load the full master prompt.
 When you have a capability id:
 
 ```bash
-SPECPLANE_CALLER=cursor_skill specplane retrieve <id> --spec-root specs
+SPECPLANE_CALLER=agent_skill specplane retrieve <id> --spec-root specs
 ```
 
 Fall back to `python3 tools/specplane/cli.py retrieve <id> --spec-root specs` only if `specplane` is not on PATH.

@@ -1517,6 +1517,7 @@ def blast(
     *,
     config_dir: Path | None = None,
     _include_review_prompts: bool = True,
+    _include_overlaps: bool = True,
 ) -> dict[str, Any] | None:
     start = kernel.by_id.get(spec_id)
     if not start:
@@ -1621,6 +1622,33 @@ def blast(
         "empty": empty,
         "decision_required": False,
     }
+    if _include_overlaps and open_hits:
+        effective_config = (config_dir or kernel.spec_root.parent).resolve()
+        agg_overlaps: list[dict[str, Any]] = []
+        seen_overlap: set[tuple[str, str, str, str]] = set()
+        for hit_slug in sorted(set(open_hits)):
+            hit_ch = resolve_open_change(kernel, hit_slug)
+            if hit_ch is None:
+                continue
+            for ov in detect_blast_overlaps(
+                kernel, hit_ch, config_dir=effective_config
+            ):
+                key = (
+                    str(ov.get("change_id") or ""),
+                    str(ov.get("source") or ""),
+                    str(ov.get("worktree") or ""),
+                    str(ov.get("overlap_kind") or ""),
+                )
+                if key not in seen_overlap:
+                    seen_overlap.add(key)
+                    agg_overlaps.append(
+                        {
+                            "for_change": hit_slug,
+                            **ov,
+                        }
+                    )
+        if agg_overlaps:
+            out["blast_overlaps"] = agg_overlaps
     if _include_review_prompts and open_hits:
         prompts = _review_prompts_for_slugs(
             kernel,
@@ -5573,6 +5601,19 @@ def format_context(
         spec_id_hint=hint_id,
         include_touched_in_all=False,
     )
+    overlaps = payload.get("blast_overlaps") or []
+    if overlaps:
+        lines.append("blast_overlaps:")
+        for ov in overlaps:
+            kind = str(ov.get("overlap_kind") or "indirect")
+            peer = str(ov.get("change_id") or "")
+            src = str(ov.get("source") or "local")
+            wt = str(ov.get("worktree") or "")
+            br = str(ov.get("branch") or "")
+            where = f" [{wt} @ {br}]" if src != "local" and wt else ""
+            shared = list(ov.get("direct_ids") or []) + list(ov.get("indirect_ids") or [])
+            shared_str = ", ".join(shared)
+            lines.append(f"  - [{kind}] {peer}{where}: {shared_str}")
     prompts = payload.get("review_prompts") or []
     if prompts:
         lines.append("visual_review:")
@@ -5657,6 +5698,19 @@ def format_blast(payload: dict[str, Any]) -> str:
     if payload.get("decision_required"):
         lines.append("DECISION REQUIRED")
         lines.append("  SpecPlane does not pick spec vs code.")
+    overlaps = payload.get("blast_overlaps") or []
+    if overlaps:
+        lines.append("blast_overlaps:")
+        for ov in overlaps:
+            kind = str(ov.get("overlap_kind") or "indirect")
+            peer = str(ov.get("change_id") or "")
+            src = str(ov.get("source") or "local")
+            wt = str(ov.get("worktree") or "")
+            br = str(ov.get("branch") or "")
+            where = f" [{wt} @ {br}]" if src != "local" and wt else ""
+            shared = list(ov.get("direct_ids") or []) + list(ov.get("indirect_ids") or [])
+            shared_str = ", ".join(shared)
+            lines.append(f"  - [{kind}] {peer}{where}: {shared_str}")
     prompts = payload.get("review_prompts") or []
     if prompts:
         lines.append("visual_review:")
@@ -8040,6 +8094,7 @@ def _review_prompts_for_slugs(
                 {
                     "change_id": slug,
                     "tier": prompt.get("tier"),
+                    "risk_tier": prompt.get("risk_tier"),
                     "triggers": list(prompt.get("triggers") or []),
                     "running": bool(prompt.get("running")),
                     "url": prompt.get("url"),
@@ -8353,7 +8408,7 @@ def build_change_projection(
     linked_decisions: list[dict[str, Any]] = []
 
     for seed in seed_ids:
-        b = blast(kernel, seed, _include_review_prompts=False)
+        b = blast(kernel, seed, _include_review_prompts=False, _include_overlaps=False)
         if not b:
             continue
         affects = b.get("affects") or {}
@@ -8465,25 +8520,34 @@ def build_change_projection(
     )
     new_capabilities = sorted(nid for nid in added_ids if nid.startswith("capability."))
 
-    triggers: list[str] = []
+    base_triggers: list[str] = []
     if new_capabilities:
-        triggers.append("new_capability")
+        base_triggers.append("new_capability")
     if invariants:
-        triggers.append("foundation_invariants")
+        base_triggers.append("foundation_invariants")
     if entity_seams:
-        triggers.append("entity_seams")
+        base_triggers.append("entity_seams")
     if runtime_assumptions:
-        triggers.append("runtime_assumptions")
+        base_triggers.append("runtime_assumptions")
     if decision_meta.get("exists"):
-        triggers.append("decision_checkpoint")
+        base_triggers.append("decision_checkpoint")
 
+    overlaps = (
+        detect_blast_overlaps(kernel, change, config_dir=effective_config)
+        if change.open
+        else []
+    )
     ev_contract = str(change.data.get("evidence_contract") or "").strip().lower()
-    if ev_contract == "exempt" and not triggers and not added_ids and not retired_ids and not has_patch:
-        tier = "silent"
-    elif triggers:
-        tier = "warning"
-    else:
-        tier = "invite"
+    risk_tier, triggers = classify_change_risk_tier(
+        evidence_contract=ev_contract,
+        triggers=base_triggers,
+        added_ids=added_ids,
+        retired_ids=retired_ids,
+        has_patch=has_patch,
+        overlaps=overlaps,
+    )
+    tier_map = {"observe": "silent", "review": "invite", "governed": "warning"}
+    tier = tier_map[risk_tier]
 
     viewer = resolve_viewer_review_link(
         effective_config,
@@ -8513,6 +8577,7 @@ def build_change_projection(
         "kind": change.kind,
         "state": state_label,
         "status": str(change.status or ("open" if change.open else state_label)),
+        "risk_tier": risk_tier,
         "why": str(change.data.get("why") or "").strip(),
         "opened": opened_str,
         "promoted_at": prom_str,
@@ -8537,11 +8602,13 @@ def build_change_projection(
             "runtime_assumptions": runtime_assumptions,
             "decisions": linked_decisions,
             "structural_drift_warnings": drift_warnings,
+            "blast_overlaps": overlaps,
         },
         "evidence": evidence_payload,
         "decision": decision_payload,
         "review_prompt": {
             "tier": tier,
+            "risk_tier": risk_tier,
             "triggers": triggers,
             "running": bool(viewer["running"]),
             "url": viewer["url"],
@@ -8586,6 +8653,9 @@ def format_pr_summary(projection: dict[str, Any], *, fmt: str = "md") -> str:
         meta_parts.append(f"**Kind:** `{kind}`")
     if state:
         meta_parts.append(f"**State:** `{state}`")
+    risk_tier_val = str(projection.get("risk_tier") or prompt.get("risk_tier") or "").strip()
+    if risk_tier_val:
+        meta_parts.append(f"**Risk tier:** `{risk_tier_val}`")
     if projection.get("opened"):
         meta_parts.append(f"**Opened:** `{projection['opened']}`")
     if meta_parts:
@@ -8656,6 +8726,17 @@ def format_pr_summary(projection: dict[str, Any], *, fmt: str = "md") -> str:
         risk_lines.append(
             f"- **Runtime assumption** (`{assump.get('container')}`): {assump.get('assumption')}"
         )
+    for ov in risks.get("blast_overlaps") or []:
+        ov_kind = str(ov.get("overlap_kind") or "indirect")
+        label = "Direct overlap" if ov_kind == "direct" else "Indirect blast overlap"
+        peer = str(ov.get("change_id") or "")
+        src = str(ov.get("source") or "local")
+        wt = str(ov.get("worktree") or "")
+        br = str(ov.get("branch") or "")
+        where = f" ({wt} @ {br})" if src != "local" and wt else ""
+        ids_list = list(ov.get("direct_ids") or []) + list(ov.get("indirect_ids") or [])
+        ids_fmt = ", ".join(f"`{x}`" for x in ids_list)
+        risk_lines.append(f"- **{label}** (`{peer}`{where}): {ids_fmt}")
     if dec.get("exists"):
         risk_lines.append(
             f"- **Decision (`decision.md`):** [{dec.get('status') or 'unknown'}] {dec.get('summary') or '(no summary)'}"
@@ -8685,3 +8766,625 @@ def format_pr_summary(projection: dict[str, Any], *, fmt: str = "md") -> str:
         "- _Declared coverage and bound command exits are not behavioral certification._"
     )
     return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Slice 2: Repo-local provenance (.specplane/events.jsonl), worktree merge,
+#          cross-change/cross-worktree blast overlap & risk-tiered modes
+# ---------------------------------------------------------------------------
+
+PROVENANCE_LOG_REL = Path(".specplane") / "events.jsonl"
+PROVENANCE_META_REL = Path(".specplane") / "events.meta.json"
+PROVENANCE_SCHEMA_VERSION = 1
+PROVENANCE_MILESTONE_STEP = 10_000
+PROVENANCE_VERBS = frozenset(
+    {
+        "validate",
+        "retrieve",
+        "context",
+        "blast",
+        "impact",
+        "check_sync",
+        "reconcile",
+        "list_gaps",
+        "history",
+        "timeline",
+        "run",
+        "promote",
+        "accept",
+        "record_evidence",
+        "get_acceptance_criteria",
+        "pr-summary",
+    }
+)
+_PROV_TOKEN_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
+_PROV_CALLERS = frozenset(
+    {
+        "agent_skill",
+        "antigravity_skill",
+        "cursor_skill",
+        "claude_skill",
+        "codex_skill",
+        "cursor_rule",
+        "human_cli",
+        "github_action",
+        "pre_commit_hook",
+        "mcp",
+    }
+)
+_PROV_ON = frozenset({"1", "on", "true", "yes"})
+_PROV_OFF = frozenset({"0", "off", "false", "no"})
+
+
+def _telemetry_enabled_default() -> bool:
+    try:
+        if __package__:
+            from . import telemetry as _tel
+        else:
+            import telemetry as _tel  # type: ignore[no-redef]
+        return bool(_tel.enabled())
+    except Exception:
+        return True
+
+
+def provenance_enabled() -> bool:
+    raw = os.environ.get("SPECPLANE_PROVENANCE", "").strip().lower()
+    if raw in _PROV_ON:
+        return True
+    if raw in _PROV_OFF:
+        return False
+    return _telemetry_enabled_default()
+
+
+def _format_byte_size(num_bytes: int) -> str:
+    n = max(0, int(num_bytes))
+    if n < 1024:
+        return f"{n} B"
+    if n < 1024 * 1024:
+        kb = n / 1024.0
+        return f"{kb:.0f} KB" if kb >= 10 else f"{kb:.1f} KB"
+    mb = n / (1024.0 * 1024.0)
+    return f"~{mb:.1f} MB"
+
+
+def _current_branch(repo_dir: Path) -> str:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_dir), "rev-parse", "--abbrev-ref", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        if proc.returncode == 0:
+            name = proc.stdout.strip()
+            if name and name != "HEAD":
+                return name
+            if name == "HEAD":
+                return "detached"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
+def list_git_worktrees(repo_dir: Path) -> list[dict[str, str]]:
+    """Read-only git worktree discovery; always includes repo_dir itself as fallback."""
+    cur_resolved = repo_dir.resolve()
+    entries: list[dict[str, str]] = []
+    seen: set[Path] = set()
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(cur_resolved), "worktree", "list", "--porcelain"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            cur_path: Path | None = None
+            cur_branch = ""
+            cur_detached = False
+            for raw_line in proc.stdout.splitlines() + [""]:
+                line = raw_line.strip()
+                if not line:
+                    if cur_path is not None:
+                        try:
+                            resolved = cur_path.resolve()
+                        except OSError:
+                            resolved = cur_path
+                        if resolved not in seen:
+                            seen.add(resolved)
+                            br = cur_branch or ("detached" if cur_detached else "")
+                            entries.append(
+                                {
+                                    "path": str(resolved),
+                                    "name": resolved.name,
+                                    "branch": br,
+                                }
+                            )
+                    cur_path = None
+                    cur_branch = ""
+                    cur_detached = False
+                    continue
+                if line.startswith("worktree "):
+                    cur_path = Path(line[9:].strip())
+                elif line.startswith("branch "):
+                    ref = line[7:].strip()
+                    prefix = "refs/heads/"
+                    cur_branch = ref[len(prefix) :] if ref.startswith(prefix) else ref
+                elif line == "detached":
+                    cur_detached = True
+    except (OSError, subprocess.SubprocessError):
+        pass
+    if cur_resolved not in seen:
+        entries.insert(
+            0,
+            {
+                "path": str(cur_resolved),
+                "name": cur_resolved.name,
+                "branch": _current_branch(cur_resolved),
+            },
+        )
+    return entries
+
+
+def _provenance_scope(caller: str) -> str:
+    if caller == "github_action":
+        return "ci"
+    if os.environ.get("CI", "").strip().lower() in {"1", "true", "yes"}:
+        return "ci"
+    return "local"
+
+
+def _has_specplane_root(config_dir: Path, spec_root: Path | None = None) -> bool:
+    if spec_root is not None and spec_root.is_dir():
+        return True
+    if (config_dir / "specs").is_dir():
+        return True
+    if (config_dir / "specplane.config.json").is_file():
+        return True
+    return False
+
+
+def _sanitize_summary(summary: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not isinstance(summary, dict) or not summary:
+        return None
+    out: dict[str, Any] = {}
+    for k, v in summary.items():
+        key = str(k or "").strip()
+        if not key:
+            continue
+        if isinstance(v, (bool, int, float)):
+            out[key] = v
+        elif isinstance(v, str):
+            out[key] = v[:120]
+    return out or None
+
+
+def _count_nonempty_lines(path: Path) -> int:
+    if not path.is_file():
+        return 0
+    count = 0
+    try:
+        with path.open("rb") as fh:
+            for raw in fh:
+                if raw.strip():
+                    count += 1
+    except OSError:
+        return 0
+    return count
+
+
+def _read_provenance_meta(meta_path: Path) -> dict[str, int] | None:
+    if not meta_path.is_file():
+        return None
+    try:
+        data = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    try:
+        count = int(data.get("count", 0))
+        last_m = int(data.get("last_notified_milestone", 0))
+    except (TypeError, ValueError):
+        return None
+    if count < 0 or last_m < 0:
+        return None
+    return {"count": count, "last_notified_milestone": last_m}
+
+
+def _update_provenance_meta_and_notice(
+    log_path: Path,
+    meta_path: Path,
+    line_byte_len: int,
+    *,
+    milestone_step: int,
+    emit_notice: bool,
+) -> int:
+    try:
+        file_size = log_path.stat().st_size
+    except OSError:
+        file_size = line_byte_len
+
+    meta = _read_provenance_meta(meta_path)
+    if file_size == line_byte_len:
+        # Freshly created or truncated log
+        count = 1
+        last_notified = 0
+    elif meta is not None:
+        count = meta["count"] + 1
+        last_notified = meta["last_notified_milestone"]
+    else:
+        count = _count_nonempty_lines(log_path)
+        last_notified = ((count - 1) // milestone_step) * milestone_step if (milestone_step > 0 and count > 0) else 0
+
+    if milestone_step > 0 and count >= milestone_step:
+        current_milestone = (count // milestone_step) * milestone_step
+        if current_milestone > last_notified:
+            last_notified = current_milestone
+            if emit_notice:
+                size_label = _format_byte_size(file_size)
+                try:
+                    sys.stderr.write(
+                        f"SpecPlane · provenance log reached {current_milestone:,} events "
+                        f"({size_label}) at .specplane/events.jsonl "
+                        "(gitignored; safe to archive or truncate anytime).\n"
+                    )
+                    sys.stderr.flush()
+                except OSError:
+                    pass
+
+    try:
+        meta_path.write_text(
+            json.dumps(
+                {"count": count, "last_notified_milestone": last_notified},
+                separators=(",", ":"),
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+    return count
+
+
+def append_provenance_event(
+    config_dir: Path,
+    *,
+    verb: str,
+    exit_code: int,
+    caller: str | None = None,
+    change_id: str | None = None,
+    targets: list[str] | None = None,
+    risk_tier: str | None = None,
+    summary: dict[str, Any] | None = None,
+    spec_root: Path | None = None,
+    milestone_step: int = PROVENANCE_MILESTONE_STEP,
+    emit_notice: bool = True,
+) -> bool:
+    """Append one compact NDJSON provenance row to <config_dir>/.specplane/events.jsonl.
+
+    Never raises, never writes to stdout, never uploads, and never writes outside a SpecPlane root.
+    """
+    if not provenance_enabled():
+        return False
+    verb_norm = str(verb or "").strip()
+    if verb_norm not in PROVENANCE_VERBS:
+        return False
+    try:
+        root = config_dir.resolve()
+    except OSError:
+        return False
+    if not _has_specplane_root(root, spec_root):
+        return False
+
+    raw_caller = str(caller or os.environ.get("SPECPLANE_CALLER", "")).strip()
+    if raw_caller in _PROV_CALLERS:
+        resolved_caller = raw_caller
+    elif not raw_caller:
+        resolved_caller = "human_cli"
+    else:
+        resolved_caller = "human_cli"
+
+    event: dict[str, Any] = {
+        "schema_version": PROVENANCE_SCHEMA_VERSION,
+        "scope": _provenance_scope(resolved_caller),
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "verb": verb_norm,
+        "ok": int(exit_code) == 0,
+        "exit_code": int(exit_code),
+        "caller": resolved_caller,
+        "branch": _current_branch(root),
+        "worktree": root.name,
+    }
+    cid = str(change_id or "").strip()
+    if cid:
+        event["change_id"] = cid
+    if targets:
+        deduped: list[str] = []
+        seen_t: set[str] = set()
+        for t in targets:
+            ts_val = str(t or "").strip()
+            if ts_val and ts_val not in seen_t:
+                seen_t.add(ts_val)
+                deduped.append(ts_val)
+                if len(deduped) >= 25:
+                    break
+        if deduped:
+            event["targets"] = deduped
+    sess = os.environ.get("SPECPLANE_SESSION_ID", "").strip()
+    if sess and _PROV_TOKEN_RE.fullmatch(sess):
+        event["session_id"] = sess
+    run_tok = os.environ.get("SPECPLANE_RUN_ID", "").strip()
+    if run_tok and _PROV_TOKEN_RE.fullmatch(run_tok):
+        event["run_id"] = run_tok
+    rt = str(risk_tier or "").strip()
+    if rt in {"observe", "review", "governed"}:
+        event["risk_tier"] = rt
+    clean_summary = _sanitize_summary(summary)
+    if clean_summary:
+        event["summary"] = clean_summary
+
+    line = json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n"
+    line_bytes = line.encode("utf-8")
+    log_path = root / PROVENANCE_LOG_REL
+    meta_path = root / PROVENANCE_META_REL
+    try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with log_path.open("ab") as fh:
+            fh.write(line_bytes)
+    except OSError:
+        return False
+
+    try:
+        _update_provenance_meta_and_notice(
+            log_path,
+            meta_path,
+            len(line_bytes),
+            milestone_step=milestone_step,
+            emit_notice=emit_notice,
+        )
+    except Exception:
+        pass
+    return True
+
+
+def _tail_nonempty_lines(path: Path, limit: int) -> list[str]:
+    if limit <= 0 or not path.is_file():
+        return []
+    tail: deque[str] = deque(maxlen=limit)
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as fh:
+            for raw in fh:
+                stripped = raw.strip()
+                if stripped:
+                    tail.append(stripped)
+    except OSError:
+        return []
+    return list(tail)
+
+
+def read_provenance_events(
+    config_dir: Path,
+    *,
+    limit: int = 200,
+    include_worktrees: bool = True,
+) -> dict[str, Any]:
+    """Read and merge tail provenance events across active git worktrees read-only."""
+    try:
+        cur_root = config_dir.resolve()
+    except OSError:
+        cur_root = config_dir
+    if include_worktrees:
+        worktrees = list_git_worktrees(cur_root)
+    else:
+        worktrees = [
+            {
+                "path": str(cur_root),
+                "name": cur_root.name,
+                "branch": _current_branch(cur_root),
+            }
+        ]
+
+    merged: list[tuple[str, int, dict[str, Any]]] = []
+    wt_summary: list[dict[str, Any]] = []
+    total_events = 0
+    total_bytes = 0
+    seq = 0
+    max_items = max(1, int(limit))
+
+    for wt in worktrees:
+        wt_path = Path(wt["path"])
+        try:
+            is_cur = wt_path.resolve() == cur_root
+        except OSError:
+            is_cur = str(wt_path) == str(cur_root)
+        log_path = wt_path / PROVENANCE_LOG_REL
+        meta_path = wt_path / PROVENANCE_META_REL
+        wt_bytes = 0
+        wt_count = 0
+        if log_path.is_file():
+            try:
+                wt_bytes = int(log_path.stat().st_size)
+            except OSError:
+                wt_bytes = 0
+            meta = _read_provenance_meta(meta_path)
+            if meta is not None and meta["count"] > 0:
+                wt_count = meta["count"]
+            else:
+                wt_count = _count_nonempty_lines(log_path)
+            for line in _tail_nonempty_lines(log_path, max_items):
+                try:
+                    item = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(item, dict):
+                    continue
+                seq += 1
+                row = dict(item)
+                row.setdefault("worktree", wt["name"])
+                row.setdefault("branch", wt["branch"])
+                row["is_current_worktree"] = is_cur
+                merged.append((str(row.get("ts") or ""), seq, row))
+        total_events += wt_count
+        total_bytes += wt_bytes
+        if is_cur or wt_count > 0:
+            wt_summary.append(
+                {
+                    "name": wt["name"],
+                    "branch": wt["branch"],
+                    "current": is_cur,
+                    "events": wt_count,
+                    "bytes": wt_bytes,
+                }
+            )
+
+    merged.sort(key=lambda tup: (tup[0], tup[1]), reverse=True)
+    events = [tup[2] for tup in merged[:max_items]]
+    return {
+        "enabled": provenance_enabled(),
+        "events": events,
+        "total_seen": len(merged),
+        "total_events": total_events,
+        "total_bytes": total_bytes,
+        "size_label": _format_byte_size(total_bytes),
+        "milestone_step": PROVENANCE_MILESTONE_STEP,
+        "over_milestone": total_events >= PROVENANCE_MILESTONE_STEP,
+        "worktrees": wt_summary,
+        "omitted_in_export": False,
+    }
+
+
+def _change_direct_ids(change: Change) -> set[str]:
+    direct: set[str] = {str(x).strip() for x in (change.promise_ids or []) if str(x).strip()}
+    for key in ("ADDED", "MODIFIED", "REMOVED", "RENAMED", "REPLACED", "RETIRED"):
+        for row in _delta_rows(change, key):
+            for fld in ("id", "from", "to", "successor"):
+                val = row.get(fld)
+                if isinstance(val, str) and val.strip():
+                    direct.add(val.strip())
+    return direct
+
+
+def _change_blast_closure_non_foundation(kernel: Kernel, direct_ids: set[str]) -> set[str]:
+    closure: set[str] = {i for i in direct_ids if not i.startswith("foundation.")}
+    for seed in sorted(direct_ids & set(kernel.by_id.keys())):
+        if seed.startswith("foundation."):
+            continue
+        b = blast(kernel, seed, _include_review_prompts=False, _include_overlaps=False)
+        if not b:
+            continue
+        affects = b.get("affects") or {}
+        for bucket in ("capabilities", "components"):
+            closure.update(affects.get(bucket) or [])
+    return closure
+
+
+def detect_blast_overlaps(
+    kernel: Kernel,
+    change: Change,
+    *,
+    config_dir: Path | None = None,
+    include_worktrees: bool = True,
+) -> list[dict[str, Any]]:
+    """Detect direct and indirect (non-foundation) blast overlaps across local open changes and sibling git worktrees."""
+    if not change.open:
+        return []
+    effective_config = (config_dir or kernel.spec_root.parent).resolve()
+    my_direct = _change_direct_ids(change)
+    my_blast = _change_blast_closure_non_foundation(kernel, my_direct)
+    if not my_direct and not my_blast:
+        return []
+
+    current_branch = _current_branch(effective_config)
+    peers: list[tuple[Change, str, str, str]] = []
+    for other in kernel.changes:
+        if other.open and other.change_id != change.change_id:
+            peers.append((other, "local", effective_config.name, current_branch))
+
+    if include_worktrees:
+        try:
+            rel_spec = kernel.spec_root.resolve().relative_to(effective_config)
+        except ValueError:
+            rel_spec = Path("specs")
+        for wt in list_git_worktrees(effective_config):
+            wt_path = Path(wt["path"])
+            try:
+                if wt_path.resolve() == effective_config:
+                    continue
+            except OSError:
+                continue
+            wt_spec_root = wt_path / rel_spec
+            if not (wt_spec_root / "changes").is_dir():
+                continue
+            try:
+                wt_changes = load_changes(wt_spec_root)
+            except (OSError, ValueError, yaml.YAMLError):
+                continue
+            for peer in wt_changes:
+                if not peer.open:
+                    continue
+                if peer.change_id == change.change_id and wt["branch"] == current_branch:
+                    continue
+                peers.append((peer, "worktree", wt["name"], wt["branch"]))
+
+    overlaps: list[dict[str, Any]] = []
+    for peer, source, wt_name, wt_branch in peers:
+        peer_direct = _change_direct_ids(peer)
+        peer_blast = _change_blast_closure_non_foundation(kernel, peer_direct)
+        direct_shared = sorted(my_direct & peer_direct)
+        indirect_shared = sorted((my_blast & peer_blast) - set(direct_shared))
+        if not direct_shared and not indirect_shared:
+            continue
+        overlaps.append(
+            {
+                "change_id": peer.change_id,
+                "source": source,
+                "worktree": wt_name,
+                "branch": wt_branch,
+                "overlap_kind": "direct" if direct_shared else "indirect",
+                "direct_ids": direct_shared,
+                "indirect_ids": indirect_shared,
+            }
+        )
+
+    overlaps.sort(
+        key=lambda o: (
+            o["overlap_kind"] != "direct",
+            o["source"] != "local",
+            o["worktree"],
+            o["change_id"],
+        )
+    )
+    return overlaps
+
+
+def classify_change_risk_tier(
+    *,
+    evidence_contract: str,
+    triggers: list[str],
+    added_ids: set[str],
+    retired_ids: set[str],
+    has_patch: bool,
+    overlaps: list[dict[str, Any]],
+) -> tuple[str, list[str]]:
+    """Deterministically classify a change into observe, review, or governed."""
+    out_triggers = list(triggers)
+    if retired_ids and "retired_spec" not in out_triggers:
+        out_triggers.append("retired_spec")
+    if overlaps and "blast_overlap" not in out_triggers:
+        out_triggers.append("blast_overlap")
+
+    ev_norm = str(evidence_contract or "").strip().lower()
+    if (
+        ev_norm == "exempt"
+        and not out_triggers
+        and not added_ids
+        and not retired_ids
+        and not has_patch
+    ):
+        return "observe", []
+    if out_triggers:
+        return "governed", out_triggers
+    return "review", []

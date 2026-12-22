@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parent
 if __package__:
     from .impact import impact
     from .kernel import (
+        PROVENANCE_LOG_REL,
         Change,
         _apply_delta_patch,
         _date_str,
@@ -44,7 +45,9 @@ if __package__:
         format_viewer_change_url,
         lifecycle_summary,
         list_gaps,
+        list_git_worktrees,
         load_kernel,
+        read_provenance_events,
         remove_viewer_hint,
         retrieve,
         success_sensors,
@@ -58,6 +61,7 @@ else:
 
     from impact import impact  # type: ignore[no-redef]  # noqa: E402
     from kernel import (  # type: ignore[no-redef]  # noqa: E402
+        PROVENANCE_LOG_REL,
         Change,
         _apply_delta_patch,
         _date_str,
@@ -72,7 +76,9 @@ else:
         format_viewer_change_url,
         lifecycle_summary,
         list_gaps,
+        list_git_worktrees,
         load_kernel,
+        read_provenance_events,
         remove_viewer_hint,
         retrieve,
         success_sensors,
@@ -555,6 +561,11 @@ def build_payload(
             "watch": bool(watch),
         },
         "activity": activity_summary(project_id=project_id) if project_id is not None else activity_summary(),
+        "provenance": read_provenance_events(
+            kernel.spec_root.resolve().parent,
+            limit=200,
+            include_worktrees=True,
+        ),
     }
 
 
@@ -1550,13 +1561,38 @@ def _spec_mtime(spec_root: Path) -> float:
 _refresh_lock = threading.Lock()
 
 
+def _provenance_paths(spec_root: Path) -> list[Path]:
+    cfg_root = spec_root.resolve().parent
+    seen: set[Path] = set()
+    paths: list[Path] = []
+    cur = (cfg_root / PROVENANCE_LOG_REL).resolve()
+    seen.add(cur)
+    paths.append(cur)
+    for wt in list_git_worktrees(cfg_root):
+        try:
+            cand = (Path(wt["path"]) / PROVENANCE_LOG_REL).resolve()
+        except OSError:
+            continue
+        if cand not in seen:
+            seen.add(cand)
+            paths.append(cand)
+    return paths
+
+
 def _payload_sources_mtime(spec_root: Path) -> float:
     ev_root = _evidence_root(spec_root)
-    return max(_spec_mtime(spec_root), _dir_mtime(ev_root), activity_mtime())
+    prov_mtime = 0.0
+    for p in _provenance_paths(spec_root):
+        try:
+            if p.is_file():
+                prov_mtime = max(prov_mtime, p.stat().st_mtime)
+        except OSError:
+            continue
+    return max(_spec_mtime(spec_root), _dir_mtime(ev_root), activity_mtime(), prov_mtime)
 
 
 def _watch_snapshot(spec_root: Path, evidence_root: Path | None = None) -> dict[str, tuple[int, int]]:
-    """Snapshot files under specs/ and .specplane/evidence/ to detect adds, edits, and deletions."""
+    """Snapshot files under specs/, .specplane/evidence/, and provenance logs to detect adds, edits, and deletions."""
     snap: dict[str, tuple[int, int]] = {}
     roots = [spec_root]
     ev_root = evidence_root if evidence_root is not None else _evidence_root(spec_root)
@@ -1574,6 +1610,13 @@ def _watch_snapshot(spec_root: Path, evidence_root: Path | None = None) -> dict[
                 continue
             if path.is_file():
                 snap[str(path)] = (st.st_mtime_ns, st.st_size)
+    for prov_path in _provenance_paths(spec_root):
+        try:
+            st = prov_path.stat()
+            if prov_path.is_file():
+                snap[f"__prov__:{prov_path}"] = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            continue
     snap["__activity__"] = (int(activity_mtime() * 1_000_000_000), 0)
     return snap
 
@@ -1882,6 +1925,18 @@ def _filter_payload_for_export(
         "star_url": "https://github.com/gauravbaruah/SpecPlane",
         "issue_url": "https://github.com/gauravbaruah/SpecPlane/issues/new",
     }
+    filtered["provenance"] = {
+        "enabled": False,
+        "events": [],
+        "total_seen": 0,
+        "total_events": 0,
+        "total_bytes": 0,
+        "size_label": "0 B",
+        "milestone_step": 10000,
+        "over_milestone": False,
+        "worktrees": [],
+        "omitted_in_export": True,
+    }
 
     scope = "scoped" if focus_list else "full"
     included_adr_bodies = bool(not exclude_adr_bodies and len(decisions) > 0)
@@ -1970,6 +2025,11 @@ def _empty_payload(
             "watch": bool(watch),
         },
         "activity": activity_summary(project_id=project_id) if project_id is not None else activity_summary(),
+        "provenance": read_provenance_events(
+            spec_root.resolve().parent,
+            limit=200,
+            include_worktrees=True,
+        ),
     }
 
 
@@ -2321,6 +2381,20 @@ def _trim_intent_diff_to_keep(idiff: dict[str, Any], keep_ids: set[str]) -> dict
         item for item in (risks.get("runtime_assumptions") or [])
         if isinstance(item, dict) and str(item.get("container") or "").strip() in keep_ids
     ]
+    raw_overlaps = risks.get("blast_overlaps")
+    if isinstance(raw_overlaps, list):
+        kept_overlaps: list[dict[str, Any]] = []
+        for ov in raw_overlaps:
+            if not isinstance(ov, dict):
+                continue
+            d_ids = [s for s in (ov.get("direct_ids") or []) if s in keep_ids]
+            i_ids = [s for s in (ov.get("indirect_ids") or []) if s in keep_ids]
+            if d_ids or i_ids:
+                ov_copy = dict(ov)
+                ov_copy["direct_ids"] = d_ids
+                ov_copy["indirect_ids"] = i_ids
+                kept_overlaps.append(ov_copy)
+        risks["blast_overlaps"] = kept_overlaps
     out["risks"] = risks
     if "subject_diagrams" in out:
         out["subject_diagrams"] = [

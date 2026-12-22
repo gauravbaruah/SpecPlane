@@ -8,11 +8,16 @@ meta:
   tags: ["kernel", "mcp"]
   last_updated: "2026-12-22"
   status: "draft"
-  version: "1.6.13"
+  version: "1.6.14"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-22"
+    author: "slice2_provenance_companion_modes"
+    summary: "Append structured repo-local .specplane/events.jsonl events with caller=mcp alongside existing record_command() calls inside handle_request without adding a 13th MCP tool."
+    breaking: false
+    decision_ids: ["decision.slice2_provenance_companion_modes"]
   - date: "2026-12-22"
     author: "slice1_change_projection_intent_diff"
     summary: "Pass config_dir into existing blast and context handlers so MCP tool outputs include risk-tiered visual_review hints when an open change is active without adding a 13th MCP tool."

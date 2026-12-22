@@ -106,7 +106,7 @@ After the handful, stop. Tell the human the ids and the cites. Ask which ids to 
 Only after the human names ids:
 
 ```bash
-SPECPLANE_CALLER=cursor_skill specplane accept --ids id1,id2 --spec-root specs
+SPECPLANE_CALLER=agent_skill specplane accept --ids id1,id2 --spec-root specs
 ```
 
 Fall back to `python3 tools/specplane/cli.py accept --ids id1,id2 --spec-root specs` only if `specplane` is not on PATH.

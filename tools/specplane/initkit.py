@@ -192,7 +192,16 @@ _VIEW_IGNORE = "**/.specplane/view/"
 _EVIDENCE_IGNORE = "**/.specplane/evidence/"
 _PROJECT_ID_IGNORE = "**/.specplane/project_id"
 _VIEWER_HINT_IGNORE = "**/.specplane/viewer.json"
-_GITIGNORE_ENTRIES = (_VIEW_IGNORE, _EVIDENCE_IGNORE, _PROJECT_ID_IGNORE, _VIEWER_HINT_IGNORE)
+_PROVENANCE_LOG_IGNORE = "**/.specplane/events.jsonl"
+_PROVENANCE_META_IGNORE = "**/.specplane/events.meta.json"
+_GITIGNORE_ENTRIES = (
+    _VIEW_IGNORE,
+    _EVIDENCE_IGNORE,
+    _PROJECT_ID_IGNORE,
+    _VIEWER_HINT_IGNORE,
+    _PROVENANCE_LOG_IGNORE,
+    _PROVENANCE_META_IGNORE,
+)
 
 
 def _ensure_view_gitignore(dest: Path) -> None:
@@ -308,7 +317,7 @@ def init_kit(
         )
         notes.append("wrote specplane.config.json")
         _ensure_view_gitignore(dest)
-        notes.append("ignored generated **/.specplane/view/, **/.specplane/evidence/, **/.specplane/project_id, and **/.specplane/viewer.json")
+        notes.append("ignored generated **/.specplane/view/, **/.specplane/evidence/, **/.specplane/project_id, **/.specplane/viewer.json, **/.specplane/events.jsonl, and **/.specplane/events.meta.json")
 
         notes.append(_write_agents(dest))
         notes.append(_write_claude(dest))
@@ -329,6 +338,9 @@ def init_kit(
     notes.append("did not copy kernel specs/ from this repo")
     notes.append("did not write GitHub Actions or git hooks")
     notes.append("local usage log: on, never uploaded ('specplane usage disable' to turn off)")
+    notes.append(
+        "local provenance log: .specplane/events.jsonl (gitignored, append-only; grows over time — set SPECPLANE_PROVENANCE=0 to disable)"
+    )
     if example == "tiny-saas":
         notes.append(
             'next: run "specplane view --open" or ask your agent: "Reset links should expire in 15 minutes instead of 60."'

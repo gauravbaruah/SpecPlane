@@ -1,0 +1,108 @@
+change_id: slice2_provenance_companion_modes
+kind: evolve
+criteria:
+  - id: criterion.repo_local_provenance_cli_and_mcp
+    promise: capability.specplane_check_sync
+    outcome: "CLI and MCP verbs append structured events to gitignored repo-local .specplane/events.jsonl without leaking IDs into global telemetry or altering exit codes on write errors."
+  - id: criterion.run_provenance_summary
+    promise: capability.specplane_run
+    outcome: "specplane run appends structured provenance containing pass/fail/not_run counts to repo-local .specplane/events.jsonl without altering stdout or exit codes."
+  - id: criterion.multi_worktree_provenance_and_overlap
+    promise: capability.specplane_blast
+    outcome: "read_provenance_events merges events read-only across git worktrees, and detect_blast_overlaps distinguishes direct vs indirect (non-foundation) overlaps without mutating sibling worktrees or failing exit codes."
+  - id: criterion.risk_tier_classification
+    promise: capability.specplane_change_ledger
+    outcome: "classify_change_risk_tier deterministically classifies changes as observe, review, or governed (including retired_spec and blast_overlap) across blast, build_change_projection, and format_pr_summary."
+  - id: criterion.viewer_companion_and_export_omission
+    promise: capability.specplane_viewer
+    outcome: "SpecWatcher detects .specplane/events.jsonl updates, build_payload includes merged provenance, and static --export omits provenance completely while pruning unrelated blast_overlaps."
+  - id: criterion.gitignore_and_initkit_provenance
+    promise: component.cli_init
+    outcome: "Repository .gitignore and initkit.py ignore **/.specplane/events.jsonl and **/.specplane/events.meta.json, and specplane init discloses append-only provenance log growth without prompting for a database."
+  - id: criterion.provenance_scope_and_milestone
+    promise: component.cli_view
+    outcome: "Every provenance event carries schema_version: 1 and scope: local|ci, and append_provenance_event emits a non-blocking stderr notice every 10,000 events (tracked via events.meta.json) without polluting stdout."
+  - id: criterion.skills_parity_and_mcp_12_tools
+    promise: component.mcp_stdio
+    outcome: ".agents/skills/specplane-implement/SKILL.md and .cursor/skills/specplane-implement/SKILL.md stay byte-identical and MCP stays at exactly 12 tools."
+sensors:
+  - id: sensor_repo_local_provenance_cli_and_mcp
+    criteria: [criterion.repo_local_provenance_cli_and_mcp]
+    promise: capability.specplane_check_sync
+    must: "CLI and MCP verbs append structured events to repo-local .specplane/events.jsonl while honoring SPECPLANE_PROVENANCE=0"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_provenance_companion.TestSlice2ProvenanceCompanion.test_cli_and_mcp_emit_repo_local_provenance_without_polluting_global_telemetry
+  - id: sensor_provenance_never_leaks_to_global_telemetry
+    criteria: [criterion.repo_local_provenance_cli_and_mcp]
+    promise: capability.specplane_check_sync
+    must_not: "repo-local provenance MUST NOT leak spec IDs, change slugs, or paths into global ~/.specplane/events/events.jsonl or change exit codes on write errors"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_provenance_companion.TestSlice2ProvenanceCompanion.test_cli_and_mcp_emit_repo_local_provenance_without_polluting_global_telemetry
+  - id: sensor_run_provenance_summary
+    criteria: [criterion.run_provenance_summary]
+    promise: capability.specplane_run
+    must: "specplane run records pass/fail/not_run counts in repo-local .specplane/events.jsonl"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_provenance_companion.TestSlice2ProvenanceCompanion.test_cli_and_mcp_emit_repo_local_provenance_without_polluting_global_telemetry
+  - id: sensor_multi_worktree_overlap_and_merge
+    criteria: [criterion.multi_worktree_provenance_and_overlap]
+    promise: capability.specplane_blast
+    must: "read_provenance_events merges across git worktrees and detect_blast_overlaps distinguishes direct vs indirect (non-foundation) overlaps"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_provenance_companion.TestSlice2ProvenanceCompanion.test_multi_worktree_provenance_merge_and_overlap_detection
+  - id: sensor_overlap_readonly_nonblocking
+    criteria: [criterion.multi_worktree_provenance_and_overlap]
+    promise: capability.specplane_blast
+    must_not: "overlap scanning MUST NOT write to sibling worktrees or make blast/check_sync exit non-zero"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_provenance_companion.TestSlice2ProvenanceCompanion.test_multi_worktree_provenance_merge_and_overlap_detection
+  - id: sensor_risk_tier_classification
+    criteria: [criterion.risk_tier_classification]
+    promise: capability.specplane_change_ledger
+    must: "classify_change_risk_tier returns observe, review, or governed accurately for every trigger boundary"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_provenance_companion.TestSlice2ProvenanceCompanion.test_risk_tier_classification_boundaries
+  - id: sensor_viewer_companion_and_export_omission
+    criteria: [criterion.viewer_companion_and_export_omission]
+    promise: capability.specplane_viewer
+    must_not: "static --export MUST NOT include repo-local provenance events or sibling worktree details"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_provenance_companion.TestSlice2ProvenanceCompanion.test_viewer_watch_snapshot_companion_payload_and_export_omission
+  - id: sensor_gitignore_and_initkit_provenance
+    criteria: [criterion.gitignore_and_initkit_provenance]
+    promise: component.cli_init
+    must: "repository .gitignore and initkit.py ignore **/.specplane/events.jsonl and **/.specplane/events.meta.json and disclose provenance log growth during init"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_provenance_companion.TestSlice2ProvenanceCompanion.test_initkit_and_gitignore_ignore_provenance_log
+  - id: sensor_provenance_scope_and_milestone
+    criteria: [criterion.provenance_scope_and_milestone]
+    promise: component.cli_view
+    must: "provenance events carry schema_version and scope (local|ci) and emit milestone notices only to stderr"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_provenance_companion.TestSlice2ProvenanceCompanion.test_provenance_scope_and_milestone_notice
+  - id: sensor_skills_parity_and_mcp_12_tools
+    criteria: [criterion.skills_parity_and_mcp_12_tools]
+    promise: component.mcp_stdio
+    must_not: "MCP MUST NOT add a 13th tool and .agents/.cursor specplane-implement SKILL.md MUST remain byte-identical"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_provenance_companion.TestSlice2ProvenanceCompanion.test_skills_parity_and_mcp_12_tools

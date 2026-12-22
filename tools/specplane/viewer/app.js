@@ -327,7 +327,207 @@
         theme,
       ]),
     ]);
-    return h("div", { class: "shell" + (isEmbedMode(route) ? " embed-mode" : "") }, [top, honesty(route), h("main", { class: "page" }, [parseErrorBanner(), starAsk(), body])]);
+    return h("div", { class: "shell" + (isEmbedMode(route) ? " embed-mode" : "") }, [top, honesty(route), companionStrip(route), h("main", { class: "page" }, [parseErrorBanner(), starAsk(), body])]);
+  }
+
+  let provWorktreeFilter = "all";
+  let provChangeFilter = "all";
+
+  function countAllOverlaps() {
+    let total = 0;
+    (DATA.changes || []).forEach(function (c) {
+      if (c.state !== "in-flight") return;
+      const ovs = (((c.intent_diff || {}).risks) || {}).blast_overlaps || [];
+      total += ovs.length;
+    });
+    return total;
+  }
+
+  function formatProvSummaryText(ev) {
+    const s = ev && ev.summary;
+    if (!s || typeof s !== "object") return "";
+    const parts = [];
+    if (typeof s.passed === "number" || typeof s.failed === "number" || typeof s.not_run === "number") {
+      parts.push((s.passed || 0) + " pass");
+      if (s.failed) parts.push(s.failed + " fail");
+      if (s.not_run) parts.push(s.not_run + " not_run");
+    } else if (s.coverage) {
+      parts.push("coverage: " + s.coverage);
+      if (s.decision_required) parts.push("decision required");
+    } else if (typeof s.errors === "number") {
+      parts.push(s.errors + " err · " + (s.warnings || 0) + " warn");
+    } else if (typeof s.overlap_count === "number" && s.overlap_count > 0) {
+      parts.push(s.overlap_count + " overlap");
+    } else if (s.dry_run) {
+      parts.push("dry-run");
+    }
+    return parts.join(" · ");
+  }
+
+  function companionStrip(route) {
+    const ctx = DATA.context || {};
+    const prov = DATA.provenance || {};
+    const events = prov.events || [];
+    if (!ctx.watch || isEmbedMode(route) || prov.omitted_in_export || !events.length) {
+      return null;
+    }
+    const latest = events[0];
+    const okCls = latest.ok ? "lc-ok" : "lc-err";
+    const statusText = latest.ok ? "ok" : ("exit " + (latest.exit_code != null ? latest.exit_code : 1));
+    const where = [latest.worktree || "", latest.branch || ""].filter(Boolean).join(" @ ");
+    const chSlug = latest.change_id || "";
+    const chObj = chSlug ? changeById(chSlug) : null;
+    const sumText = formatProvSummaryText(latest);
+    const latestRun = events.find(function (ev) { return ev.verb === "run" && ev.summary; });
+    const evChip = (!sumText && latestRun) ? formatProvSummaryText(latestRun) : sumText;
+    const overlapCount = countAllOverlaps();
+
+    return h("div", { class: "companion-strip", role: "status", "aria-live": "polite" }, [
+      h("span", { class: "companion-dot", title: "Live SSE watch" }),
+      h("span", { class: "companion-label mono" }, [latest.verb || "event"]),
+      h("span", { class: "lc-pill " + okCls }, [statusText]),
+      where ? h("span", { class: "companion-meta mono" }, [where]) : null,
+      chSlug ? (
+        chObj
+          ? h("a", { class: "companion-chip mono", href: href("change/" + encodeURIComponent(chSlug)) }, [chSlug])
+          : h("span", { class: "companion-meta mono" }, [chSlug])
+      ) : null,
+      evChip ? h("span", { class: "companion-meta mono" }, [evChip]) : null,
+      overlapCount > 0 ? h("span", { class: "companion-overlap" }, ["⚠ " + overlapCount + " overlap" + (overlapCount === 1 ? "" : "s")]) : null,
+      h("a", { class: "companion-link", href: href("activity") }, ["Provenance →"]),
+    ]);
+  }
+
+  function provenanceTable(events) {
+    if (!events.length) {
+      return h("p", { class: "note" }, ["No matching provenance events recorded yet."]);
+    }
+    return h("div", { class: "prov-table-wrap" }, [
+      h("table", { class: "index prov-table" }, [
+        h("thead", {}, [
+          h("tr", {}, [
+            h("th", {}, ["Time"]),
+            h("th", {}, ["Verb"]),
+            h("th", {}, ["Status"]),
+            h("th", {}, ["Caller"]),
+            h("th", {}, ["Worktree / Branch"]),
+            h("th", {}, ["Change"]),
+            h("th", {}, ["Targets"]),
+            h("th", {}, ["Summary"]),
+          ]),
+        ]),
+        h("tbody", {}, events.map(function (ev) {
+          const okCls = ev.ok ? "lc-ok" : "lc-err";
+          const statusText = ev.ok ? "ok" : ("exit " + (ev.exit_code != null ? ev.exit_code : 1));
+          const tsShort = String(ev.ts || "").replace("T", " ").replace("Z", "");
+          const wtText = [ev.worktree || "", ev.branch || ""].filter(Boolean).join(" @ ");
+          const chSlug = ev.change_id || "";
+          const chObj = chSlug ? changeById(chSlug) : null;
+          const targets = Array.isArray(ev.targets) ? ev.targets : [];
+          const sumText = formatProvSummaryText(ev);
+          return h("tr", {}, [
+            h("td", { class: "mono quiet prov-time" }, [tsShort]),
+            h("td", { class: "mono" }, [
+              ev.verb || "",
+              ev.scope === "ci" ? h("span", { class: "level-pill prov-scope" }, ["ci"]) : null,
+            ]),
+            h("td", {}, [h("span", { class: "lc-pill " + okCls }, [statusText])]),
+            h("td", { class: "mono quiet" }, [ev.caller || ""]),
+            h("td", { class: "mono quiet" }, [wtText]),
+            h("td", { class: "mono" }, [
+              chSlug
+                ? (chObj ? h("a", { href: href("change/" + encodeURIComponent(chSlug)) }, [chSlug]) : chSlug)
+                : "",
+            ]),
+            h("td", { class: "mono quiet prov-targets" }, [targets.slice(0, 3).join(", ") + (targets.length > 3 ? " +" + (targets.length - 3) : "")]),
+            h("td", { class: "mono quiet" }, [sumText]),
+          ]);
+        })),
+      ]),
+    ]);
+  }
+
+  function provenanceSection() {
+    const prov = DATA.provenance || {};
+    if (prov.omitted_in_export || !prov.enabled) return null;
+    const events = prov.events || [];
+    const totalEvents = typeof prov.total_events === "number" ? prov.total_events : events.length;
+    const sizeLabel = prov.size_label || "0 B";
+    const overMilestone = !!prov.over_milestone;
+    const worktreesSeen = [];
+    const changesSeen = [];
+    events.forEach(function (ev) {
+      if (ev.worktree && worktreesSeen.indexOf(ev.worktree) < 0) worktreesSeen.push(ev.worktree);
+      if (ev.change_id && changesSeen.indexOf(ev.change_id) < 0) changesSeen.push(ev.change_id);
+    });
+    worktreesSeen.sort();
+    changesSeen.sort();
+
+    if (provWorktreeFilter !== "all" && worktreesSeen.indexOf(provWorktreeFilter) < 0) {
+      provWorktreeFilter = "all";
+    }
+    if (provChangeFilter !== "all" && changesSeen.indexOf(provChangeFilter) < 0) {
+      provChangeFilter = "all";
+    }
+
+    const filtered = events.filter(function (ev) {
+      if (provWorktreeFilter !== "all" && ev.worktree !== provWorktreeFilter) return false;
+      if (provChangeFilter !== "all" && ev.change_id !== provChangeFilter) return false;
+      return true;
+    });
+
+    const wtSelect = h("select", {
+      class: "prov-select",
+      "aria-label": "Filter provenance by worktree",
+      on: {
+        change: function (e) {
+          provWorktreeFilter = e.target.value;
+          rerender(false);
+        },
+      },
+    }, [
+      h("option", { value: "all", selected: provWorktreeFilter === "all" ? "selected" : null }, ["All worktrees"]),
+      ...worktreesSeen.map(function (wt) {
+        return h("option", { value: wt, selected: provWorktreeFilter === wt ? "selected" : null }, [wt]);
+      }),
+    ]);
+
+    const chSelect = h("select", {
+      class: "prov-select",
+      "aria-label": "Filter provenance by change",
+      on: {
+        change: function (e) {
+          provChangeFilter = e.target.value;
+          rerender(false);
+        },
+      },
+    }, [
+      h("option", { value: "all", selected: provChangeFilter === "all" ? "selected" : null }, ["All changes"]),
+      ...changesSeen.map(function (cid) {
+        return h("option", { value: cid, selected: provChangeFilter === cid ? "selected" : null }, [cid]);
+      }),
+    ]);
+
+    return h("section", { class: "prov-section" }, [
+      h("div", { class: "prov-head" }, [
+        h("div", {}, [
+          h("h2", {}, ["Repo Provenance"]),
+          h("p", { class: "note" }, [
+            "Append-only .specplane/events.jsonl merged read-only across active git worktrees (latest " + events.length + " shown). Not included in Copy summary or static exports.",
+          ]),
+        ]),
+        h("span", { class: "prov-size-pill mono" + (overMilestone ? " prov-size-warn" : "") }, [
+          totalEvents.toLocaleString() + " events · " + sizeLabel,
+        ]),
+      ]),
+      overMilestone ? h("div", { class: "risk-banner risk-warn prov-milestone-note" }, [
+        h("span", { class: "risk-title" }, [
+          "Provenance log has reached " + totalEvents.toLocaleString() + " events (" + sizeLabel + "). It is gitignored and safe to archive or truncate anytime.",
+        ]),
+      ]) : null,
+      events.length ? h("div", { class: "prov-filters" }, [wtSelect, chSelect]) : null,
+      events.length ? provenanceTable(filtered) : h("p", { class: "note" }, ["No repo-local provenance events recorded yet. Run retrieve, blast, check_sync, or run to populate."]),
+    ]);
   }
 
   let trail = [];
@@ -856,7 +1056,7 @@
         caller,
         helpButton(
           "What these names mean",
-          "cursor_skill means a skill set SPECPLANE_CALLER when it ran the CLI. unattributed means that variable was not set. That is normal. It is not a failed check."
+          "agent_skill (or a tool-specific label like cursor_skill) means a skill set SPECPLANE_CALLER when it ran the CLI. unattributed means that variable was not set. That is normal. It is not a failed check."
         ),
       ]),
     ]);
@@ -911,6 +1111,7 @@
         h("span", { id: "copied", class: "quiet" }, [""]),
       ]),
       showTable ? activityTable(lines) : h("p", { class: "note" }, [notice]),
+      provenanceSection(),
     ]);
   }
 
@@ -2755,9 +2956,12 @@
     const seams = risks.entity_seams || [];
     const assumps = risks.runtime_assumptions || [];
     const drifts = risks.structural_drift_warnings || [];
-    const total = newCaps.length + invs.length + seams.length + assumps.length + drifts.length;
+    const overlaps = risks.blast_overlaps || [];
+    const riskTier = String(idiff.risk_tier || prompt.risk_tier || (prompt.tier === "warning" ? "governed" : (prompt.tier === "silent" ? "observe" : "review")));
+    const total = newCaps.length + invs.length + seams.length + assumps.length + drifts.length + overlaps.length;
     if (!total && prompt.tier !== "warning") {
       return h("div", { class: "risk-banner risk-quiet" }, [
+        h("span", { class: "risk-tier-pill tier-" + riskTier }, [riskTier]),
         h("span", { class: "risk-title" }, ["No elevated seam or invariant triggers detected on this change."]),
       ]);
     }
@@ -2799,6 +3003,23 @@
         h("span", {}, [h("span", { class: "mono" }, [item.container || ""]), ": ", item.assumption || ""]),
       ]));
     });
+    overlaps.forEach(function (ov) {
+      const isDirect = ov.overlap_kind === "direct";
+      const peerSlug = ov.change_id || "";
+      const peerLocal = ov.source === "local" && changeById(peerSlug);
+      const where = (ov.source !== "local" && ov.worktree) ? (" [" + ov.worktree + (ov.branch ? " @ " + ov.branch : "") + "]") : "";
+      const shared = (ov.direct_ids || []).concat(ov.indirect_ids || []);
+      items.push(h("div", { class: "risk-row" }, [
+        h("span", { class: "risk-tag " + (isDirect ? "risk-tag-overlap-direct" : "risk-tag-warn") }, [
+          isDirect ? "Direct overlap" : "Blast overlap",
+        ]),
+        h("span", {}, [
+          peerLocal ? h("a", { class: "mono", href: href("change/" + encodeURIComponent(peerSlug)) }, [peerSlug]) : h("span", { class: "mono" }, [peerSlug]),
+          where,
+          shared.length ? (" · " + shared.join(", ")) : "",
+        ]),
+      ]));
+    });
     drifts.forEach(function (warn) {
       items.push(h("div", { class: "risk-row" }, [
         h("span", { class: "risk-tag risk-tag-warn" }, ["Drift hint"]),
@@ -2807,6 +3028,7 @@
     });
     return h("div", { class: "risk-banner risk-warn" }, [
       h("div", { class: "risk-head" }, [
+        h("span", { class: "risk-tier-pill tier-" + riskTier }, [riskTier]),
         h("span", { class: "risk-title" }, [
           prompt.tier === "warning" ? "⚠ High-impact change — review invariants & seams" : "Seam & invariant notes",
         ]),
@@ -2931,6 +3153,27 @@
           ["behavior", sync.behavior || "unverified"],
         ]),
       ]),
+      changeProvenanceDrawer(idiff),
+    ]);
+  }
+
+  function changeProvenanceDrawer(idiff) {
+    const prov = DATA.provenance || {};
+    if (prov.omitted_in_export || !prov.enabled) return null;
+    const slug = idiff.change_id || "";
+    const promiseSet = {};
+    (idiff.promise_ids || []).forEach(function (pid) { promiseSet[pid] = true; });
+    const matching = (prov.events || []).filter(function (ev) {
+      if (slug && ev.change_id === slug) return true;
+      const targets = Array.isArray(ev.targets) ? ev.targets : [];
+      return targets.some(function (t) { return !!promiseSet[t]; });
+    }).slice(0, 20);
+    if (!matching.length) return null;
+    return h("details", { class: "prov-drawer", open: "open" }, [
+      h("summary", { class: "prov-drawer-sum" }, [
+        "Change Provenance (" + matching.length + " recent event" + (matching.length === 1 ? "" : "s") + ")",
+      ]),
+      provenanceTable(matching),
     ]);
   }
 

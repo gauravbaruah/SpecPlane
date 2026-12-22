@@ -20,15 +20,15 @@ Do not load the full master prompt. Do not slurp raw source across the repo; use
 
 Prefer `specplane` on PATH; fall back to `python3 tools/specplane/cli.py <cmd> ...` only if `specplane` is not on PATH.
 
-Set `SPECPLANE_CALLER=cursor_skill`. If a command prints a line starting with `SpecPlane ·`, quote that line unchanged.
+Set `SPECPLANE_CALLER=agent_skill`. If a command prints a line starting with `SpecPlane ·`, quote that line unchanged.
 
 ```bash
-SPECPLANE_CALLER=cursor_skill specplane validate --spec-root specs --strict
-SPECPLANE_CALLER=cursor_skill specplane list_gaps --spec-root specs
-SPECPLANE_CALLER=cursor_skill specplane blast <id> --spec-root specs
-SPECPLANE_CALLER=cursor_skill specplane impact <id> --spec-root specs
-SPECPLANE_CALLER=cursor_skill specplane retrieve <id> --spec-root specs
-SPECPLANE_CALLER=cursor_skill specplane context <id-or-path> --spec-root specs
+SPECPLANE_CALLER=agent_skill specplane validate --spec-root specs --strict
+SPECPLANE_CALLER=agent_skill specplane list_gaps --spec-root specs
+SPECPLANE_CALLER=agent_skill specplane blast <id> --spec-root specs
+SPECPLANE_CALLER=agent_skill specplane impact <id> --spec-root specs
+SPECPLANE_CALLER=agent_skill specplane retrieve <id> --spec-root specs
+SPECPLANE_CALLER=agent_skill specplane context <id-or-path> --spec-root specs
 ```
 
 ## Four Seam-Review Lenses
