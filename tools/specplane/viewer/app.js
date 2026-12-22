@@ -3045,10 +3045,13 @@
     if (!diffs.length) {
       return h("div", { class: "gap-empty" }, ["No ADDED, MODIFIED, or REMOVED entries declared in delta.yaml."]);
     }
+    const isArchived = Boolean(idiff.projection_mode && idiff.projection_mode !== "current_impact");
+    const leftPaneLabel = isArchived ? "Before (at promotion)" : "Live now";
     return h("div", { class: "diff-cards" }, diffs.map(function (d) {
       const op = String(d.op || "modify").toLowerCase();
       const mode = String(d.mode || "prose");
       const before = d.before || null;
+      const beforeUnavailable = Boolean(d.before_unavailable);
       const fields = d.field_diffs || [];
       const drifts = d.drift_warnings || [];
       const roleCls = op === "added" ? "role-added" : (op === "removed" || op === "retire" || op === "replace") ? "role-retired" : "role-modified";
@@ -3072,17 +3075,18 @@
               })),
             ]);
           }
+          const beforeText = fd.before_unavailable ? "(historical unavailable)" : formatDiffValue(fd.before);
           return h("div", { class: "diff-field-row" }, [
             h("span", { class: "mono diff-field-op" }, [fd.op || "set"]),
             h("span", { class: "mono diff-field-path" }, [fd.path || ""]),
-            h("span", { class: "diff-val diff-before" }, [formatDiffValue(fd.before)]),
+            h("span", { class: "diff-val diff-before" }, [beforeText]),
             h("span", { class: "diff-arrow" }, ["→"]),
             h("span", { class: "diff-val diff-after" }, [formatDiffValue(fd.after)]),
           ]);
         })) : null,
         h("div", { class: "diff-split" }, [
           h("div", { class: "diff-pane" }, [
-            h("div", { class: "kicker" }, ["Live now"]),
+            h("div", { class: "kicker" }, [leftPaneLabel]),
             before
               ? h("div", {}, [
                 before.purpose ? h("div", {}, [before.purpose]) : h("div", { class: "quiet" }, ["(no live purpose text)"]),
@@ -3090,7 +3094,11 @@
                   [before.status ? "status: " + before.status : "", before.version ? "v" + before.version : "", before.responsibilities_count ? before.responsibilities_count + " resp." : ""].filter(Boolean).join(" · "),
                 ]),
               ])
-              : h("div", { class: "quiet" }, [op === "added" ? "Not yet on live specs." : "(no live spec matched)"]),
+              : h("div", { class: "quiet" }, [
+                beforeUnavailable
+                  ? "Historical before-state unavailable"
+                  : (op === "added" ? "Not yet on live specs." : "(no live spec matched)"),
+              ]),
           ]),
           h("div", { class: "diff-pane" }, [
             h("div", { class: "kicker" }, ["Proposed delta"]),

@@ -14,12 +14,18 @@ import sys
 import time
 import uuid
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows fallback
+    fcntl = None  # type: ignore[assignment]
 
 import yaml
 
@@ -5092,6 +5098,11 @@ def promote_change(
             opened_fallback=opened_fallback,
         )
     pre_lifecycle = _change_lifecycle_snapshot(kernel, change)
+    pre_snapshot: dict[str, Any] | None = None
+    if not dry_run:
+        pre_snapshot = _build_promotion_snapshot(
+            kernel, change, stamp=stamp, config_dir=repo_root
+        )
     if dry_run:
         diffs = _build_unified_diffs(kernel.spec_root, pending, proposal, proposal_text)
         return {
@@ -5127,6 +5138,8 @@ def promote_change(
         snapshots.append(
             (proposal, proposal.read_text(encoding="utf-8") if proposal.exists() else None)
         )
+    snapshot_file = dest / PROMOTION_SNAPSHOT_FILENAME
+    snapshot_written = False
     try:
         for path, text in pending:
             path.write_text(text, encoding="utf-8")
@@ -5135,7 +5148,18 @@ def promote_change(
         archive_root = dest.parent
         archive_root.mkdir(parents=True, exist_ok=True)
         shutil.move(str(change.path), str(dest))
+        if pre_snapshot is not None:
+            snapshot_file.write_text(
+                json.dumps(pre_snapshot, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            snapshot_written = True
     except OSError as exc:
+        if snapshot_written and snapshot_file.exists():
+            try:
+                snapshot_file.unlink()
+            except OSError:
+                pass
         if dest.exists() and not change.path.exists():
             shutil.move(str(dest), str(change.path))
         for path, orig_text in snapshots:
@@ -5159,6 +5183,11 @@ def promote_change(
         }
     problems = _validate_problems(kernel.spec_root)
     if problems:
+        if snapshot_written and snapshot_file.exists():
+            try:
+                snapshot_file.unlink()
+            except OSError:
+                pass
         if dest.exists() and not change.path.exists():
             shutil.move(str(dest), str(change.path))
         for path, orig_text in snapshots:
@@ -8501,11 +8530,166 @@ def _collect_change_evidence_summary(
     }
 
 
+PROMOTION_SNAPSHOT_FILENAME = "promotion_snapshot.json"
+
+
+def _build_promotion_snapshot(
+    kernel: Kernel,
+    change: Change,
+    *,
+    stamp: str,
+    config_dir: Path | None = None,
+) -> dict[str, Any] | None:
+    """Capture pre-promotion Intent-Diff snapshot before live specs are mutated."""
+    try:
+        proj = build_change_projection(
+            kernel,
+            change.path.name,
+            config_dir=config_dir,
+            _skip_overlaps=True,
+        )
+    except Exception:
+        return None
+    if proj is None:
+        return None
+    return {
+        "schema": "specplane-promotion-snapshot/v1",
+        "change_id": change.path.name,
+        "captured_at": stamp,
+        "diffs": copy.deepcopy(proj.get("diffs") or []),
+        "subgraph": copy.deepcopy(proj.get("subgraph") or {}),
+        "risk_tier": str(proj.get("risk_tier") or "review"),
+        "triggers": list((proj.get("review_prompt") or {}).get("triggers") or []),
+    }
+
+
+def _load_promotion_snapshot(change: Change) -> dict[str, Any] | None:
+    path = change.path / PROMOTION_SNAPSHOT_FILENAME
+    if not path.is_file():
+        return None
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(loaded, dict):
+        return None
+    if not isinstance(loaded.get("diffs"), list):
+        return None
+    return loaded
+
+
+def _reconstruct_git_before_doc(
+    spec_root: Path,
+    doc_path: Path,
+    promoted_commit: str,
+) -> SpecDoc | None:
+    """Load the spec document as it existed at <promoted_commit>^ via git show."""
+    sha = str(promoted_commit or "").strip()
+    if not sha or not re.fullmatch(r"[0-9a-fA-F]{7,40}", sha):
+        return None
+    if not _git_in_repo(spec_root):
+        return None
+    try:
+        top_proc = subprocess.run(
+            ["git", "-C", str(spec_root), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if top_proc.returncode != 0:
+            return None
+        repo_root = Path(top_proc.stdout.strip()).resolve()
+        rel = doc_path.resolve().relative_to(repo_root).as_posix()
+        parent_proc = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "--verify", f"{sha}^"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if parent_proc.returncode != 0:
+            return None
+        show_proc = subprocess.run(
+            ["git", "-C", str(repo_root), "show", f"{sha}^:{rel}"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if show_proc.returncode != 0 or not show_proc.stdout.strip():
+            return None
+        data = yaml.safe_load(show_proc.stdout)
+        if not isinstance(data, dict):
+            return None
+        meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+        spec_id = str(meta.get("id") or doc_path.stem).strip()
+        level = str(meta.get("level") or (spec_id.split(".", 1)[0] if "." in spec_id else "")).strip()
+        spec_type = str(meta.get("type") or "").strip() or None
+        return SpecDoc(
+            path=doc_path,
+            data=data,
+            meta=meta,
+            spec_id=spec_id,
+            level=level,
+            spec_type=spec_type,
+        )
+    except (OSError, ValueError, subprocess.SubprocessError, yaml.YAMLError):
+        return None
+
+
+def _compute_unavailable_patch_field_diffs(patch: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build patch field_diffs without substituting today's live spec as 'before'."""
+    if not isinstance(patch, dict) or not patch:
+        return []
+    diffs: list[dict[str, Any]] = []
+    if "set_status" in patch:
+        diffs.append(
+            {
+                "op": "set_status",
+                "path": "meta.status",
+                "before": None,
+                "after": str(patch.get("set_status") or "").strip(),
+                "before_unavailable": True,
+            }
+        )
+    raw_set = patch.get("set")
+    if isinstance(raw_set, dict):
+        for dot_path, val in raw_set.items():
+            diffs.append(
+                {
+                    "op": "set",
+                    "path": str(dot_path),
+                    "before": None,
+                    "after": copy.deepcopy(val),
+                    "before_unavailable": True,
+                }
+            )
+    raw_append = patch.get("append")
+    if isinstance(raw_append, dict):
+        for dot_path, items in raw_append.items():
+            if not isinstance(items, list):
+                continue
+            diffs.append(
+                {
+                    "op": "append",
+                    "path": str(dot_path),
+                    "before": None,
+                    "after": copy.deepcopy(items),
+                    "item_diffs": [f"+ {_fmt_diff_elem(it)}" for it in items],
+                    "before_unavailable": True,
+                }
+            )
+    return diffs
+
+
 def build_change_projection(
     kernel: Kernel,
     slug: str,
     *,
     config_dir: Path | None = None,
+    promoted_commit: str = "",
+    _skip_overlaps: bool = False,
 ) -> dict[str, Any] | None:
     """Shared deterministic projection for Intent-Diff viewer, PR summary, and Moment #1 prompts."""
     state_label, change = resolve_change(kernel, slug)
@@ -8513,6 +8697,11 @@ def build_change_projection(
         return None
     actual_slug = change.path.name
     effective_config = (config_dir or kernel.spec_root.parent).resolve()
+    is_archived = (
+        not change.open
+        or state_label == CHANGE_PROMOTED
+        or change.path.parent.name == "_archive"
+    )
     folder = (
         f"specs/changes/_archive/{actual_slug}/"
         if (state_label == CHANGE_PROMOTED or change.path.parent.name == "_archive")
@@ -8528,6 +8717,54 @@ def build_change_projection(
     retired_ids: set[str] = set()
     modified_ids: set[str] = set()
     has_patch = False
+
+    # Determine historical projection mode for archived/promoted changes
+    projection_mode = "current_impact"
+    historical_fidelity = "live"
+    snapshot_data: dict[str, Any] | None = None
+    git_before_docs: dict[str, SpecDoc | None] = {}
+    git_reconstructed_any = False
+
+    if is_archived:
+        snapshot_data = _load_promotion_snapshot(change)
+        if snapshot_data is not None:
+            projection_mode = "archived_snapshot"
+            historical_fidelity = "snapshot"
+        else:
+            needs_before = bool(removed_rows) or any(
+                isinstance((e.get("row") or {}).get("patch"), dict)
+                and bool((e.get("row") or {}).get("patch"))
+                for e in mod_ops
+            )
+            if needs_before:
+                commit_sha = str(promoted_commit or "").strip()
+                if not commit_sha:
+                    commit_sha = _git_file_added_commit(change.path / "proposal.yaml")
+                if commit_sha:
+                    candidate_ids: set[str] = set()
+                    for row in removed_rows:
+                        sid = str(row.get("id") or "").strip()
+                        if sid:
+                            candidate_ids.add(sid)
+                    for entry in mod_ops:
+                        sid = str((entry.get("row") or {}).get("id") or "").strip()
+                        if sid:
+                            candidate_ids.add(_rename_target(change, sid))
+                    for cid in sorted(candidate_ids):
+                        live_doc = kernel.by_id.get(cid)
+                        if live_doc is not None:
+                            rec_doc = _reconstruct_git_before_doc(
+                                kernel.spec_root, live_doc.path, commit_sha
+                            )
+                            git_before_docs[cid] = rec_doc
+                            if rec_doc is not None:
+                                git_reconstructed_any = True
+            if git_reconstructed_any:
+                projection_mode = "archived_git"
+                historical_fidelity = "git"
+            else:
+                projection_mode = "archived_unavailable"
+                historical_fidelity = "unavailable"
 
     diffs: list[dict[str, Any]] = []
     for row in added_rows:
@@ -8551,19 +8788,29 @@ def build_change_projection(
         sid = str(row.get("id") or "").strip()
         if sid:
             retired_ids.add(sid)
-        doc = kernel.by_id.get(sid) if sid else None
-        diffs.append(
-            {
-                "op": "removed",
-                "id": sid,
-                "summary": str(row.get("summary") or row.get("text") or "").strip(),
-                "mode": "removed",
-                "before": _doc_snapshot(doc),
-                "after": None,
-                "field_diffs": [],
-                "drift_warnings": [],
-            }
-        )
+        if not is_archived:
+            doc = kernel.by_id.get(sid) if sid else None
+            before_snap = _doc_snapshot(doc)
+            before_unavail = False
+        elif projection_mode == "archived_git" and git_before_docs.get(sid) is not None:
+            before_snap = _doc_snapshot(git_before_docs.get(sid))
+            before_unavail = False
+        else:
+            before_snap = None
+            before_unavail = True
+        rem_diff: dict[str, Any] = {
+            "op": "removed",
+            "id": sid,
+            "summary": str(row.get("summary") or row.get("text") or "").strip(),
+            "mode": "removed",
+            "before": before_snap,
+            "after": None,
+            "field_diffs": [],
+            "drift_warnings": [],
+        }
+        if before_unavail:
+            rem_diff["before_unavailable"] = True
+        diffs.append(rem_diff)
 
     for entry in mod_ops:
         op_name = str(entry.get("op") or "modify").strip().lower()
@@ -8584,9 +8831,20 @@ def build_change_projection(
                 retired_ids.add(target_id)
             else:
                 modified_ids.add(target_id)
-        doc = kernel.by_id.get(target_id) if target_id else None
         summary = str(row.get("summary") or row.get("text") or "").strip()
-        field_diffs = _compute_patch_field_diffs(doc, patch, target_id) if patch else []
+        before_unavail = False
+        if not is_archived:
+            doc = kernel.by_id.get(target_id) if target_id else None
+            before_snap = _doc_snapshot(doc)
+            field_diffs = _compute_patch_field_diffs(doc, patch, target_id) if patch else []
+        elif projection_mode == "archived_git" and git_before_docs.get(target_id) is not None:
+            doc = git_before_docs.get(target_id)
+            before_snap = _doc_snapshot(doc)
+            field_diffs = _compute_patch_field_diffs(doc, patch, target_id) if patch else []
+        else:
+            before_snap = None
+            before_unavail = True
+            field_diffs = _compute_unavailable_patch_field_diffs(patch) if patch else []
         if field_diffs and summary:
             mode = "patch+prose"
         elif field_diffs:
@@ -8596,18 +8854,22 @@ def build_change_projection(
         spec_drift = [
             w for w in drift_warnings if target_id and w.startswith(f"{target_id}:")
         ]
-        diffs.append(
-            {
-                "op": op_name,
-                "id": target_id or sid,
-                "summary": summary,
-                "mode": mode,
-                "before": _doc_snapshot(doc),
-                "after": None,
-                "field_diffs": field_diffs,
-                "drift_warnings": spec_drift,
-            }
-        )
+        mod_diff: dict[str, Any] = {
+            "op": op_name,
+            "id": target_id or sid,
+            "summary": summary,
+            "mode": mode,
+            "before": before_snap,
+            "after": None,
+            "field_diffs": field_diffs,
+            "drift_warnings": spec_drift,
+        }
+        if before_unavail:
+            mod_diff["before_unavailable"] = True
+        diffs.append(mod_diff)
+
+    if snapshot_data is not None:
+        diffs = copy.deepcopy(snapshot_data["diffs"])
 
     for pid in change.promise_ids:
         if pid not in added_ids and pid not in retired_ids:
@@ -8825,20 +9087,24 @@ def build_change_projection(
 
     overlaps = (
         detect_blast_overlaps(kernel, change, config_dir=effective_config)
-        if change.open
+        if (change.open and not _skip_overlaps)
         else []
     )
     ev_contract = str(change.data.get("evidence_contract") or "").strip().lower()
-    risk_tier, triggers = classify_change_risk_tier(
-        evidence_contract=ev_contract,
-        triggers=base_triggers,
-        added_ids=added_ids,
-        retired_ids=retired_ids,
-        has_patch=has_patch,
-        overlaps=overlaps,
-    )
+    if snapshot_data is not None and isinstance(snapshot_data.get("risk_tier"), str):
+        risk_tier = str(snapshot_data["risk_tier"])
+        triggers = list(snapshot_data.get("triggers") or [])
+    else:
+        risk_tier, triggers = classify_change_risk_tier(
+            evidence_contract=ev_contract,
+            triggers=base_triggers,
+            added_ids=added_ids,
+            retired_ids=retired_ids,
+            has_patch=has_patch,
+            overlaps=overlaps,
+        )
     tier_map = {"observe": "silent", "review": "invite", "governed": "warning"}
-    tier = tier_map[risk_tier]
+    tier = tier_map.get(risk_tier, "invite")
 
     viewer = resolve_viewer_review_link(
         effective_config,
@@ -8863,19 +9129,12 @@ def build_change_projection(
     raw_closed = change.data.get("closed_at")
     closed_str = raw_closed.isoformat() if hasattr(raw_closed, "isoformat") else str(raw_closed or "").strip()
 
-    return {
-        "change_id": actual_slug,
-        "kind": change.kind,
-        "state": state_label,
-        "status": str(change.status or ("open" if change.open else state_label)),
-        "risk_tier": risk_tier,
-        "why": str(change.data.get("why") or "").strip(),
-        "opened": opened_str,
-        "promoted_at": prom_str,
-        "closed_at": closed_str,
-        "promise_ids": list(change.promise_ids),
-        "folder": folder,
-        "subgraph": {
+    subgraph_payload = (
+        copy.deepcopy(snapshot_data["subgraph"])
+        if snapshot_data is not None
+        and isinstance(snapshot_data.get("subgraph"), dict)
+        and snapshot_data["subgraph"].get("nodes") is not None
+        else {
             "nodes": nodes,
             "edges": edges,
             "counts": {
@@ -8884,7 +9143,24 @@ def build_change_projection(
                 "retired": len(retired_ids),
                 "context": len(context_ids),
             },
-        },
+        }
+    )
+
+    return {
+        "change_id": actual_slug,
+        "kind": change.kind,
+        "state": state_label,
+        "status": str(change.status or ("open" if change.open else state_label)),
+        "projection_mode": projection_mode,
+        "historical_fidelity": historical_fidelity,
+        "risk_tier": risk_tier,
+        "why": str(change.data.get("why") or "").strip(),
+        "opened": opened_str,
+        "promoted_at": prom_str,
+        "closed_at": closed_str,
+        "promise_ids": list(change.promise_ids),
+        "folder": folder,
+        "subgraph": subgraph_payload,
         "diffs": diffs,
         "risks": {
             "new_capabilities": new_capabilities,
@@ -8999,8 +9275,13 @@ def format_pr_summary(projection: dict[str, Any], *, fmt: str = "md") -> str:
                     for line_item in item_diffs:
                         lines.append(f"    - {line_item}")
                 else:
+                    before_txt = (
+                        "(historical before unavailable)"
+                        if fd.get("before_unavailable")
+                        else _short_val(fd.get("before"))
+                    )
                     lines.append(
-                        f"  - `{fd.get('op')}` `{fd.get('path')}`: `{_short_val(fd.get('before'))}` → `{_short_val(fd.get('after'))}`"
+                        f"  - `{fd.get('op')}` `{fd.get('path')}`: `{before_txt}` → `{_short_val(fd.get('after'))}`"
                     )
             for warn in d.get("drift_warnings") or []:
                 lines.append(f"  - ⚠ {warn}")
@@ -9285,11 +9566,109 @@ def _read_provenance_meta(meta_path: Path) -> dict[str, int] | None:
     try:
         count = int(data.get("count", 0))
         last_m = int(data.get("last_notified_milestone", 0))
+        prev_size = int(data.get("size", -1))
     except (TypeError, ValueError):
         return None
     if count < 0 or last_m < 0:
         return None
-    return {"count": count, "last_notified_milestone": last_m}
+    return {"count": count, "last_notified_milestone": last_m, "size": prev_size}
+
+
+@contextmanager
+def _provenance_file_lock(lock_path: Path) -> Iterator[None]:
+    """Best-effort interprocess exclusive lock for provenance append + meta update."""
+    if fcntl is None:
+        yield
+        return
+    fh = None
+    try:
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        fh = lock_path.open("a+b")
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+    except OSError:
+        if fh is not None:
+            try:
+                fh.close()
+            except OSError:
+                pass
+            fh = None
+    try:
+        yield
+    finally:
+        if fh is not None:
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+            try:
+                fh.close()
+            except OSError:
+                pass
+
+
+def summarize_operation_outcome(
+    verb: str,
+    payload: Any,
+    *,
+    strict: bool = False,
+    dry_run: bool = False,
+) -> tuple[bool, dict[str, Any], str | None]:
+    """Shared CLI/MCP domain outcome envelope: (domain_ok, summary, risk_tier)."""
+    v = str(verb or "").strip()
+    if v == "validate":
+        errors = len(getattr(payload, "errors", []) or [])
+        warnings = len(getattr(payload, "warnings", []) or [])
+        domain_ok = errors == 0 and (not strict or warnings == 0)
+        return domain_ok, {"errors": errors, "warnings": warnings}, None
+    if v == "check_sync" and isinstance(payload, dict):
+        domain_ok = bool(payload.get("ok"))
+        summary: dict[str, Any] = {
+            "coverage": str(payload.get("coverage") or ("pass" if domain_ok else "fail")),
+            "uncovered": len(payload.get("uncovered") or []),
+            "unreached": len(payload.get("unreached") or []),
+            "unbound": len(payload.get("unbound") or []),
+            "decision_required": bool(payload.get("decision_required")),
+        }
+        return domain_ok, summary, None
+    if v == "run" and isinstance(payload, dict):
+        sensors = payload.get("sensors") or []
+        pass_c = 0
+        fail_c = 0
+        not_run_c = 0
+        for row in sensors:
+            if not isinstance(row, dict):
+                continue
+            raw_res = str(row.get("result") or row.get("status") or "").strip().lower()
+            if raw_res in {"pass", "passed", "ok", "verified"}:
+                pass_c += 1
+            elif raw_res in {"fail", "failed", "error", "timeout"}:
+                fail_c += 1
+            else:
+                not_run_c += 1
+        domain_ok = bool(payload.get("ok")) and fail_c == 0
+        return domain_ok, {"pass": pass_c, "fail": fail_c, "not_run": not_run_c}, None
+    if v == "blast":
+        if not isinstance(payload, dict):
+            return False, {}, None
+        overlaps = payload.get("blast_overlaps") or []
+        summary_b: dict[str, Any] = {}
+        if overlaps:
+            summary_b["overlaps"] = len(overlaps)
+        rt = str(payload.get("risk_tier") or "").strip() or None
+        return True, summary_b, rt
+    if v == "list_gaps" and isinstance(payload, dict):
+        total = 0
+        for val in payload.values():
+            if isinstance(val, list):
+                total += len(val)
+        return True, {"gaps": total}, None
+    if v in {"get_acceptance_criteria", "record_evidence"} and isinstance(payload, dict):
+        return bool(payload.get("ok", True)), {}, None
+    if v == "promote":
+        if isinstance(payload, dict):
+            return bool(payload.get("ok", False)), {"dry_run": bool(dry_run)}, None
+        return True, {"dry_run": bool(dry_run)}, None
+    return payload is not None, {}, None
 
 
 def _update_provenance_meta_and_notice(
@@ -9306,16 +9685,23 @@ def _update_provenance_meta_and_notice(
         file_size = line_byte_len
 
     meta = _read_provenance_meta(meta_path)
+    prev_size = meta["size"] if meta is not None else -1
     if file_size == line_byte_len:
         # Freshly created or truncated log
         count = 1
         last_notified = 0
-    elif meta is not None:
+    elif meta is not None and (prev_size < 0 or file_size == prev_size + line_byte_len):
         count = meta["count"] + 1
         last_notified = meta["last_notified_milestone"]
     else:
+        # Recover authoritatively from events.jsonl if meta is missing, corrupt,
+        # truncated, or out of sync with disk size.
         count = _count_nonempty_lines(log_path)
-        last_notified = ((count - 1) // milestone_step) * milestone_step if (milestone_step > 0 and count > 0) else 0
+        last_notified = (
+            ((count - 1) // milestone_step) * milestone_step
+            if (milestone_step > 0 and count > 0)
+            else 0
+        )
 
     if milestone_step > 0 and count >= milestone_step:
         current_milestone = (count // milestone_step) * milestone_step
@@ -9333,17 +9719,27 @@ def _update_provenance_meta_and_notice(
                 except OSError:
                     pass
 
+    tmp_path = meta_path.parent / f".events.meta.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
     try:
-        meta_path.write_text(
+        tmp_path.write_text(
             json.dumps(
-                {"count": count, "last_notified_milestone": last_notified},
+                {
+                    "count": count,
+                    "last_notified_milestone": last_notified,
+                    "size": file_size,
+                },
                 separators=(",", ":"),
             )
             + "\n",
             encoding="utf-8",
         )
+        os.replace(tmp_path, meta_path)
     except OSError:
-        pass
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except OSError:
+            pass
     return count
 
 
@@ -9352,6 +9748,7 @@ def append_provenance_event(
     *,
     verb: str,
     exit_code: int,
+    domain_ok: bool | None = None,
     caller: str | None = None,
     change_id: str | None = None,
     targets: list[str] | None = None,
@@ -9385,12 +9782,15 @@ def append_provenance_event(
     else:
         resolved_caller = "human_cli"
 
+    resolved_ok = (int(exit_code) == 0) if domain_ok is None else bool(domain_ok)
     event: dict[str, Any] = {
         "schema_version": PROVENANCE_SCHEMA_VERSION,
         "scope": _provenance_scope(resolved_caller),
         "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "verb": verb_norm,
-        "ok": int(exit_code) == 0,
+        "ok": resolved_ok,
+        "execution_status": "completed" if int(exit_code) == 0 else "error",
+        "domain_outcome": "pass" if resolved_ok else "fail",
         "exit_code": int(exit_code),
         "caller": resolved_caller,
         "branch": _current_branch(root),
@@ -9428,40 +9828,65 @@ def append_provenance_event(
     line_bytes = line.encode("utf-8")
     log_path = root / PROVENANCE_LOG_REL
     meta_path = root / PROVENANCE_META_REL
+    lock_path = log_path.parent / ".events.lock"
     try:
         ensure_dot_specplane_gitignore(log_path.parent)
         log_path.parent.mkdir(parents=True, exist_ok=True)
-        with log_path.open("ab") as fh:
-            fh.write(line_bytes)
+        with _provenance_file_lock(lock_path):
+            with log_path.open("ab") as fh:
+                fh.write(line_bytes)
+                fh.flush()
+            try:
+                _update_provenance_meta_and_notice(
+                    log_path,
+                    meta_path,
+                    len(line_bytes),
+                    milestone_step=milestone_step,
+                    emit_notice=emit_notice,
+                )
+            except Exception:
+                pass
     except OSError:
         return False
-
-    try:
-        _update_provenance_meta_and_notice(
-            log_path,
-            meta_path,
-            len(line_bytes),
-            milestone_step=milestone_step,
-            emit_notice=emit_notice,
-        )
-    except Exception:
-        pass
     return True
 
 
-def _tail_nonempty_lines(path: Path, limit: int) -> list[str]:
+def _tail_nonempty_lines(path: Path, limit: int, *, chunk_size: int = 8192) -> list[str]:
+    """Read the last `limit` non-empty lines from `path` via reverse binary block seeks."""
     if limit <= 0 or not path.is_file():
         return []
-    tail: deque[str] = deque(maxlen=limit)
     try:
-        with path.open("r", encoding="utf-8", errors="replace") as fh:
-            for raw in fh:
-                stripped = raw.strip()
-                if stripped:
-                    tail.append(stripped)
+        with path.open("rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            pos = fh.tell()
+            if pos == 0:
+                return []
+            carry = b""
+            found: list[bytes] = []
+            while pos > 0 and len(found) < limit:
+                read_len = min(chunk_size, pos)
+                pos -= read_len
+                fh.seek(pos)
+                buf = fh.read(read_len) + carry
+                parts = buf.split(b"\n")
+                if pos > 0:
+                    carry = parts[0]
+                    complete = parts[1:]
+                else:
+                    carry = b""
+                    complete = parts
+                for raw in reversed(complete):
+                    stripped = raw.strip()
+                    if stripped:
+                        found.append(stripped)
+                        if len(found) >= limit:
+                            break
+            if pos == 0 and len(found) < limit and carry.strip():
+                found.append(carry.strip())
     except OSError:
         return []
-    return list(tail)
+    found.reverse()
+    return [line.decode("utf-8", errors="replace") for line in found]
 
 
 def read_provenance_events(
@@ -9566,9 +9991,94 @@ def _change_direct_ids(change: Change) -> set[str]:
     return direct
 
 
-def _change_blast_closure_non_foundation(kernel: Kernel, direct_ids: set[str]) -> set[str]:
+_STRUCTURAL_EDGE_PATHS = (
+    "implements",
+    "realized_by.components",
+    "uses",
+    "implementation.dependencies.internal",
+    "implementation.depended_on_by.components",
+    "dependencies.internal",
+    "depended_on_by.components",
+    "extends",
+    "relationships.contains",
+)
+
+
+def _extract_edge_ids(val: Any) -> list[str]:
+    items = as_str_list(val)
+    if not items and isinstance(val, str) and val.strip():
+        items = [val.strip()]
+    out: list[str] = []
+    for item in items:
+        text = str(item or "").strip()
+        if text and "." in text:
+            out.append(text)
+    return out
+
+
+def _proposed_change_edges(change: Change | None) -> list[tuple[str, str]]:
+    """Extract directed spec-ID edges declared in ADDED rows or MODIFIED patches."""
+    if change is None:
+        return []
+    edges: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+
+    def _push(src: str, dst: str) -> None:
+        if src and dst and src != dst:
+            key = (src, dst)
+            if key not in seen:
+                seen.add(key)
+                edges.append(key)
+
+    for row in _delta_rows(change, "ADDED"):
+        src = str(row.get("id") or "").strip()
+        if not src:
+            continue
+        for dot_path in _STRUCTURAL_EDGE_PATHS:
+            found, val = _get_dot_path(row, dot_path)
+            if not found:
+                continue
+            for dst in _extract_edge_ids(val):
+                _push(src, dst)
+
+    for entry in _iter_delta_ops(change):
+        row = entry.get("row") or {}
+        src = str(row.get("id") or "").strip()
+        if not src:
+            continue
+        src = _rename_target(change, src)
+        patch = row.get("patch") if isinstance(row.get("patch"), dict) else {}
+        for sec in ("set", "append"):
+            mapping = patch.get(sec)
+            if not isinstance(mapping, dict):
+                continue
+            for raw_key, val in mapping.items():
+                norm_key = str(raw_key or "").strip()
+                if any(
+                    norm_key == p or norm_key.startswith(f"{p}.") or norm_key.startswith(f"{p}[")
+                    for p in _STRUCTURAL_EDGE_PATHS
+                ):
+                    for dst in _extract_edge_ids(val):
+                        _push(src, dst)
+    return edges
+
+
+def _change_blast_closure_non_foundation(
+    kernel: Kernel,
+    direct_ids: set[str],
+    *,
+    change: Change | None = None,
+) -> set[str]:
     closure: set[str] = {i for i in direct_ids if not i.startswith("foundation.")}
-    for seed in sorted(direct_ids & set(kernel.by_id.keys())):
+    seed_ids: set[str] = set(direct_ids)
+    for src, dst in _proposed_change_edges(change):
+        if not src.startswith("foundation."):
+            closure.add(src)
+            seed_ids.add(src)
+        if not dst.startswith("foundation."):
+            closure.add(dst)
+            seed_ids.add(dst)
+    for seed in sorted(seed_ids & set(kernel.by_id.keys())):
         if seed.startswith("foundation."):
             continue
         b = blast(kernel, seed, _include_review_prompts=False, _include_overlaps=False)
@@ -9592,15 +10102,15 @@ def detect_blast_overlaps(
         return []
     effective_config = (config_dir or kernel.spec_root.parent).resolve()
     my_direct = _change_direct_ids(change)
-    my_blast = _change_blast_closure_non_foundation(kernel, my_direct)
+    my_blast = _change_blast_closure_non_foundation(kernel, my_direct, change=change)
     if not my_direct and not my_blast:
         return []
 
     current_branch = _current_branch(effective_config)
-    peers: list[tuple[Change, str, str, str]] = []
+    peers: list[tuple[Change, Kernel, str, str, str]] = []
     for other in kernel.changes:
         if other.open and other.change_id != change.change_id:
-            peers.append((other, "local", effective_config.name, current_branch))
+            peers.append((other, kernel, "local", effective_config.name, current_branch))
 
     if include_worktrees:
         try:
@@ -9621,17 +10131,27 @@ def detect_blast_overlaps(
                 wt_changes = load_changes(wt_spec_root)
             except (OSError, ValueError, yaml.YAMLError):
                 continue
-            for peer in wt_changes:
-                if not peer.open:
-                    continue
-                if peer.change_id == change.change_id and wt["branch"] == current_branch:
-                    continue
-                peers.append((peer, "worktree", wt["name"], wt["branch"]))
+            open_wt_peers = [
+                peer
+                for peer in wt_changes
+                if peer.open
+                and not (peer.change_id == change.change_id and wt["branch"] == current_branch)
+            ]
+            if not open_wt_peers:
+                continue
+            try:
+                wt_kernel = load_kernel(wt_spec_root)
+            except (OSError, ValueError, yaml.YAMLError):
+                wt_kernel = kernel
+            for peer in open_wt_peers:
+                peers.append((peer, wt_kernel, "worktree", wt["name"], wt["branch"]))
 
     overlaps: list[dict[str, Any]] = []
-    for peer, source, wt_name, wt_branch in peers:
+    for peer, peer_kernel, source, wt_name, wt_branch in peers:
         peer_direct = _change_direct_ids(peer)
-        peer_blast = _change_blast_closure_non_foundation(kernel, peer_direct)
+        peer_blast = _change_blast_closure_non_foundation(
+            peer_kernel, peer_direct, change=peer
+        )
         direct_shared = sorted(my_direct & peer_direct)
         indirect_shared = sorted((my_blast & peer_blast) - set(direct_shared))
         if not direct_shared and not indirect_shared:

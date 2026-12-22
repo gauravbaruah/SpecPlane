@@ -47,6 +47,7 @@ if __package__:
         retrieve,
         run_sensors,
         structural_validate,
+        summarize_operation_outcome,
     )
     from .telemetry import VERSION, record_command
     from .validate import resolve_spec_root
@@ -83,6 +84,7 @@ else:
         retrieve,
         run_sensors,
         structural_validate,
+        summarize_operation_outcome,
     )
     from telemetry import VERSION, record_command  # type: ignore[no-redef]  # noqa: E402
     from validate import resolve_spec_root  # type: ignore[no-redef]  # noqa: E402
@@ -539,7 +541,9 @@ def _parse_history_arg(arguments: dict[str, Any]) -> str:
     return value
 
 
-def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
+def _dispatch_with_outcome(
+    name: str, arguments: dict[str, Any] | None
+) -> tuple[str, bool, dict[str, Any] | None, str | None]:
     arguments = arguments or {}
     if name not in MCP_TOOLS:
         raise ValueError(f"unknown tool: {name}")
@@ -550,7 +554,7 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
         payload = retrieve(kernel, raw_id)
         if payload is None:
             raise KeyError(format_not_found_id(kernel, raw_id))
-        return format_retrieve(payload, history_mode=history_mode)
+        return format_retrieve(payload, history_mode=history_mode), True, None, None
     if name == "context":
         target = str(arguments.get("target") or "").strip()
         if not target:
@@ -562,19 +566,20 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
         )
         if payload.get("unknown"):
             raise KeyError(format_not_found_id(kernel, target))
-        return format_context(kernel, payload, history_mode=history_mode)
+        return format_context(kernel, payload, history_mode=history_mode), True, None, None
     if name == "blast":
         raw_id = str(arguments.get("id") or "")
         payload = blast(kernel, raw_id, config_dir=kernel.spec_root.parent.resolve())
         if payload is None:
             raise KeyError(format_not_found_id(kernel, raw_id))
-        return format_blast(payload)
+        dom_ok, summary, rt = summarize_operation_outcome("blast", payload)
+        return format_blast(payload), dom_ok, summary or None, rt
     if name == "impact":
         raw_id = str(arguments.get("id") or "")
         payload = impact(kernel, raw_id)
         if payload is None:
             raise KeyError(format_not_found_id(kernel, raw_id, include_open_changes=True))
-        return format_impact(payload)
+        return format_impact(payload), True, None, None
     if name == "check_sync":
         raw_ids = str(arguments.get("changed_ids") or "")
         changed_ids = [part.strip() for part in raw_ids.split(",") if part.strip()]
@@ -597,7 +602,8 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
         )
         if unmapped:
             payload["unmapped_changed"] = unmapped
-        return format_check_sync(payload)
+        dom_ok, summary, rt = summarize_operation_outcome("check_sync", payload)
+        return format_check_sync(payload), dom_ok, summary or None, rt
     if name == "run":
         change = str(arguments.get("change") or "").strip()
         if not change:
@@ -614,9 +620,9 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
             if not math.isfinite(timeout) or timeout <= 0:
                 raise ValueError("timeout_s must be a positive number")
         record = bool(arguments.get("record", False))
-        return format_run(
-            run_sensors(kernel, change, repo=repo, timeout=timeout, record=record)
-        )
+        run_payload = run_sensors(kernel, change, repo=repo, timeout=timeout, record=record)
+        dom_ok, summary, rt = summarize_operation_outcome("run", run_payload)
+        return format_run(run_payload), dom_ok, summary or None, rt
     if name == "validate":
         strict = bool(arguments.get("strict", False))
         report = structural_validate(kernel.spec_root, strict=strict)
@@ -626,15 +632,15 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
         lines.append(
             f"Checked {report.file_count} spec(s): {error_count} error(s), {warn_count} warning(s)."
         )
-        ok = error_count == 0 and (not strict or warn_count == 0)
-        lines.append(f"ok: {'true' if ok else 'false'}")
+        dom_ok, summary, rt = summarize_operation_outcome("validate", report, strict=strict)
+        lines.append(f"ok: {'true' if dom_ok else 'false'}")
         receipt = receipt_validate(error_count)
         if receipt:
             lines.append(receipt)
-        return "\n".join(lines) + "\n"
+        return "\n".join(lines) + "\n", dom_ok, summary or None, rt
     if name == "history":
         spec_id = str(arguments.get("spec_id") or "").strip() or None
-        return format_history(change_ledger(kernel, spec_id))
+        return format_history(change_ledger(kernel, spec_id)), True, None, None
     if name == "timeline":
         kinds = {
             part.strip().lower()
@@ -660,7 +666,7 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
             breaking_only=bool(arguments.get("breaking_only", False)),
             decision_id=str(arguments.get("decision") or "").strip(),
         )
-        return format_timeline(payload, fmt=fmt)
+        return format_timeline(payload, fmt=fmt), True, None, None
     if name == "get_acceptance_criteria":
         change = str(arguments.get("change") or "").strip()
         if not change:
@@ -670,7 +676,8 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
         payload = build_acceptance_criteria(kernel, change, repo=repo)
         if not payload.get("ok"):
             raise KeyError(f"unknown change: {change}")
-        return json.dumps(payload, indent=2)
+        dom_ok, summary, rt = summarize_operation_outcome("get_acceptance_criteria", payload)
+        return json.dumps(payload, indent=2), dom_ok, summary or None, rt
     if name == "record_evidence":
         change = str(arguments.get("change") or "").strip()
         if not change:
@@ -703,8 +710,16 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
         )
         if not payload.get("ok"):
             raise KeyError(f"unknown change: {change}")
-        return json.dumps(payload, indent=2)
-    return format_list_gaps(list_gaps(kernel))
+        dom_ok, summary, rt = summarize_operation_outcome("record_evidence", payload)
+        return json.dumps(payload, indent=2), dom_ok, summary or None, rt
+    gaps_payload = list_gaps(kernel)
+    dom_ok, summary, rt = summarize_operation_outcome("list_gaps", gaps_payload)
+    return format_list_gaps(gaps_payload), dom_ok, summary or None, rt
+
+
+def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
+    text, _domain_ok, _summary, _risk_tier = _dispatch_with_outcome(name, arguments)
+    return text
 
 
 def handle_message(message: dict[str, Any]) -> dict[str, Any] | None:
@@ -769,9 +784,16 @@ def handle_message(message: dict[str, Any]) -> dict[str, Any] | None:
             (str(arguments.get("id") or "").strip() or None) if name == "blast" else None
         )
         try:
-            text = dispatch(name, arguments)
-            record_command(name, 0, started, target_id=blast_target, invoked_via="mcp")
-            _record_mcp_provenance(name, arguments, exit_code=0)
+            text, domain_ok, summary, risk_tier = _dispatch_with_outcome(name, arguments)
+            record_command(name, 0 if domain_ok else 1, started, target_id=blast_target, invoked_via="mcp")
+            _record_mcp_provenance(
+                name,
+                arguments,
+                exit_code=0,
+                domain_ok=domain_ok,
+                summary=summary,
+                risk_tier=risk_tier,
+            )
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,
@@ -779,7 +801,7 @@ def handle_message(message: dict[str, Any]) -> dict[str, Any] | None:
             }
         except Exception as exc:
             record_command(name, 1, started, target_id=blast_target, invoked_via="mcp")
-            _record_mcp_provenance(name, arguments, exit_code=1)
+            _record_mcp_provenance(name, arguments, exit_code=1, domain_ok=False)
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,
@@ -798,7 +820,13 @@ def handle_message(message: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _record_mcp_provenance(
-    name: str, arguments: dict[str, Any], *, exit_code: int
+    name: str,
+    arguments: dict[str, Any],
+    *,
+    exit_code: int,
+    domain_ok: bool | None = None,
+    summary: dict[str, Any] | None = None,
+    risk_tier: str | None = None,
 ) -> None:
     try:
         raw_sr = arguments.get("spec_root")
@@ -826,9 +854,12 @@ def _record_mcp_provenance(
             config_dir,
             verb=name,
             exit_code=exit_code,
+            domain_ok=domain_ok,
             caller="mcp",
             change_id=change_id,
             targets=targets,
+            risk_tier=risk_tier,
+            summary=summary,
             spec_root=spec_root,
         )
     except Exception:

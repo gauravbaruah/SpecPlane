@@ -1,0 +1,13 @@
+id: advisor_g_integrity
+kind: fix
+status: "promoted"
+promoted_at: "2026-12-22"
+opened: "2026-12-22"
+why: "Advisor G P1/P2 integrity fixes: archived Intent-Diff fidelity, MCP outcome parity, peer-worktree overlaps, export privacy, scoped CI trailers, locked meta & tail seek."
+promise_ids:
+  - component.cli_promote
+  - component.cli_blast
+  - component.cli_check_sync
+  - component.mcp_stdio
+  - component.cli_view
+evidence_contract: required

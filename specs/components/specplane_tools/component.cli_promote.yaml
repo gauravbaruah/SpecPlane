@@ -9,12 +9,17 @@ meta:
   - kernel
   - cli
   - promote
-  last_updated: '2026-12-17'
+  last_updated: '2026-12-22'
   status: draft
-  version: "1.0.14"
+  version: "1.0.15"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-22"
+  author: "advisor_g_integrity"
+  summary: "Save promotion_snapshot.json on promote; read snapshot/git parent or mark unavailable."
+  breaking: false
+  decision_ids: ["decision.advisor_g_integrity"]
 - date: "2026-12-17"
   author: "wave4_polish_and_kit_verify"
   summary: "Enforce promise_ids patch target scope, reserved-field guards, status enum validation on patch.set_status/set.meta.status, cross-entry duplicate MODIFIED overlap detection, and single changelog row emission."

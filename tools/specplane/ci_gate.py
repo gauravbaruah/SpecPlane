@@ -108,18 +108,71 @@ def _invoke(repo: Path, args: list[str]) -> int:
     return int(completed.returncode)
 
 
-def _commit_no_spec_impact_trailer(repo: Path, merge_base: str) -> tuple[bool, str]:
-    """Detect SpecPlane-No-Spec-Impact trailer in commits between merge_base and HEAD."""
+def _inspect_no_spec_impact_trailers(repo: Path, merge_base: str) -> dict[str, object]:
+    """Inspect SpecPlane-No-Spec-Impact trailers per commit in merge_base..HEAD."""
+    result: dict[str, object] = {
+        "total_commits": 0,
+        "trailer_commits": 0,
+        "empty_trailer": False,
+        "all_have_trailer": False,
+        "any_have_trailer": False,
+        "reason": "",
+    }
     try:
-        log = _git(repo, ["log", "--format=%B", f"{merge_base}..HEAD"])
+        revs_raw = _git(repo, ["rev-list", f"{merge_base}..HEAD"])
     except subprocess.CalledProcessError:
-        return False, ""
-    for line in log.splitlines():
-        stripped = line.strip()
-        if stripped.lower().startswith("specplane-no-spec-impact:"):
-            reason = stripped.split(":", 1)[1].strip()
-            return True, reason
-    return False, ""
+        return result
+    revs = [line.strip() for line in revs_raw.splitlines() if line.strip()]
+    if not revs:
+        return result
+    trailer_count = 0
+    empty_found = False
+    first_reason = ""
+    for sha in revs:
+        try:
+            msg = _git(repo, ["log", "-1", "--format=%B", sha])
+        except subprocess.CalledProcessError:
+            continue
+        has_trailer = False
+        for line in msg.splitlines():
+            stripped = line.strip()
+            if stripped.lower().startswith("specplane-no-spec-impact:"):
+                has_trailer = True
+                reason = stripped.split(":", 1)[1].strip()
+                if not reason:
+                    empty_found = True
+                elif not first_reason:
+                    first_reason = reason
+                break
+        if has_trailer:
+            trailer_count += 1
+    result["total_commits"] = len(revs)
+    result["trailer_commits"] = trailer_count
+    result["empty_trailer"] = empty_found
+    result["any_have_trailer"] = trailer_count > 0
+    result["all_have_trailer"] = trailer_count == len(revs) and len(revs) > 0
+    result["reason"] = first_reason
+    return result
+
+
+def _diff_touches_spec_files(repo: Path, spec_root: Path, files: list[str]) -> bool:
+    """Return True if any changed file is a spec YAML under spec_root outside changes/."""
+    try:
+        spec_root_res = spec_root.resolve()
+    except OSError:
+        return False
+    for rel in files:
+        p = Path(rel)
+        if p.suffix.lower() not in {".yaml", ".yml"}:
+            continue
+        candidate = (repo / p).resolve()
+        try:
+            inner = candidate.relative_to(spec_root_res)
+        except ValueError:
+            continue
+        if inner.parts and inner.parts[0] != "changes":
+            return True
+    return False
 
 
 def gate(
@@ -142,19 +195,48 @@ def gate(
     except (subprocess.CalledProcessError, RuntimeError) as exc:
         sys.stderr.write(f"ci_gate: {exc}\n")
         return 2
-    trailer_present, trailer_reason = _commit_no_spec_impact_trailer(repo, merge_base)
-    if no_spec_impact is not None or trailer_present:
-        reason = (no_spec_impact if no_spec_impact is not None else trailer_reason).strip()
+    slugs = open_change_slugs(repo, files, spec_root)
+    touches_specs = _diff_touches_spec_files(repo, spec_root, files)
+    trailer_info = _inspect_no_spec_impact_trailers(repo, merge_base)
+    if no_spec_impact is not None:
+        reason = no_spec_impact.strip()
         if not reason:
             sys.stderr.write("ci_gate no_spec_impact invalid: non-empty reason is required\n")
+            return 1
+        if touches_specs or slugs:
+            sys.stderr.write(
+                "ci_gate no_spec_impact invalid: PR modifies specifications or change packets\n"
+            )
             return 1
         print(f"ci_gate no_spec_impact: {reason}", flush=True)
         subprocess.check_call(["git", "reset", "--soft", merge_base], cwd=repo)
         config_dir = product_root(spec_root)
         root = ["--spec-root", str(spec_root), "--config-dir", str(config_dir)]
         return 0 if _invoke(repo, ["validate", *root]) == 0 else 1
+    if trailer_info["any_have_trailer"]:
+        if trailer_info["empty_trailer"]:
+            sys.stderr.write("ci_gate no_spec_impact invalid: non-empty reason is required\n")
+            return 1
+        if not trailer_info["all_have_trailer"]:
+            print(
+                f"ci_gate no_spec_impact ignored: mixed-impact PR "
+                f"({trailer_info['trailer_commits']}/{trailer_info['total_commits']} "
+                "commits carry trailer); running full verification",
+                flush=True,
+            )
+        else:
+            if touches_specs or slugs:
+                sys.stderr.write(
+                    "ci_gate no_spec_impact invalid: PR modifies specifications or change packets\n"
+                )
+                return 1
+            reason = str(trailer_info["reason"] or "").strip()
+            print(f"ci_gate no_spec_impact: {reason}", flush=True)
+            subprocess.check_call(["git", "reset", "--soft", merge_base], cwd=repo)
+            config_dir = product_root(spec_root)
+            root = ["--spec-root", str(spec_root), "--config-dir", str(config_dir)]
+            return 0 if _invoke(repo, ["validate", *root]) == 0 else 1
 
-    slugs = open_change_slugs(repo, files, spec_root)
     mixed = [
         slug for slug in slugs if resolve_change_state(spec_root, slug) == CHANGE_MIXED
     ]
