@@ -223,7 +223,8 @@ DECISION_BODY_PREVIEW_SENTINEL_999
             self.assertIn("new_capability", proj["review_prompt"]["triggers"])
             self.assertIn("foundation_invariants", proj["review_prompt"]["triggers"])
             self.assertIn("entity_seams", proj["review_prompt"]["triggers"])
-            self.assertIn("decision_checkpoint", proj["review_prompt"]["triggers"])
+            # Settled decision.md (status: decided) no longer triggers decision_checkpoint
+            self.assertNotIn("decision_checkpoint", proj["review_prompt"]["triggers"])
 
     def test_pr_summary_cli_markdown_and_json(self) -> None:
         with tempfile.TemporaryDirectory() as td:

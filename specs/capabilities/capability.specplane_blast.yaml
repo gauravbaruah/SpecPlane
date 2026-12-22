@@ -6,11 +6,16 @@ meta:
   tags: ["kernel", "cli", "blast"]
   last_updated: "2026-12-22"
   status: "active"
-  version: "1.4.7"
+  version: "1.4.8"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-22"
+    author: "advisor_c_hardening"
+    summary: "Keep all blasted invariants, entity seams, runtime assumptions, and indirect overlaps visible as advisory context while escalating risk_tier to governed only for directly touched seams, open/proposed decisions, or direct overlaps."
+    breaking: false
+    decision_ids: ["decision.advisor_c_hardening"]
   - date: "2026-12-22"
     author: "slice2_provenance_companion_modes"
     summary: "Detect direct and indirect (non-foundation) blast overlaps across local open changes and sibling git worktrees read-only, emit non-blocking blast_overlaps warnings in blast/projection/pr-summary, and auto-escalate risk_tier to governed."
@@ -80,6 +85,7 @@ responsibilities:
   - "Graduate shipped capability.specplane_blast from planned to active for 0.1.0a10."
   - "Surface risk-tiered Moment #1 visual review invitation or warning prompts (with live viewer deep link or specplane view --open --change fallback) when an open change overlaps blasted IDs; stay silent on trivial exempt changes or dead viewer PIDs."
   - "Detect direct and indirect (non-foundation) blast overlaps across local open changes and sibling git worktrees read-only, emit non-blocking blast_overlaps warnings in blast/projection/pr-summary, and auto-escalate risk_tier to governed."
+  - "Keep all blasted invariants, entity seams, runtime assumptions, and indirect overlaps visible as advisory context while escalating risk_tier to governed only for directly touched seams, open/proposed decisions, or direct overlaps."
 
 flows:
   - "blast a named id"

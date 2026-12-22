@@ -1,0 +1,16 @@
+id: advisor_c_hardening
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-22"
+opened: "2026-12-22"
+evidence_contract: required
+promise_ids:
+  - capability.specplane_blast
+  - capability.specplane_change_ledger
+  - capability.specplane_viewer
+  - capability.specplane_retrieve
+  - component.cli_blast
+  - component.cli_view
+  - component.cli_retrieve
+  - component.cli_init
+why: "Address Advisor C pre-0.1.0a11 review: narrow governed triggers to directly touched risk seams, add keyed list-item diffs/drop warnings and field[key].sub patch syntax, self-ignore .specplane/.gitignore (*), default --export --focus to depth 1, decouple SPECPLANE_PROVENANCE from usage disable, list pr-summary in --help, and run all 32 test suites in CI."

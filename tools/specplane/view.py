@@ -42,6 +42,7 @@ if __package__:
         build_timeline,
         change_ledger,
         check_sync,
+        ensure_dot_specplane_gitignore,
         format_viewer_change_url,
         lifecycle_summary,
         list_gaps,
@@ -73,6 +74,7 @@ else:
         build_timeline,
         change_ledger,
         check_sync,
+        ensure_dot_specplane_gitignore,
         format_viewer_change_url,
         lifecycle_summary,
         list_gaps,
@@ -1524,6 +1526,10 @@ def write_payload(payload: dict[str, Any], out: Path) -> None:
 
 
 def write_site(payload: dict[str, Any], out: Path) -> None:
+    if out.name == ".specplane":
+        ensure_dot_specplane_gitignore(out)
+    elif out.parent.name == ".specplane":
+        ensure_dot_specplane_gitignore(out.parent)
     out.mkdir(parents=True, exist_ok=True)
     for name in ("index.html", "app.js", "app.css"):
         shutil.copy2(assets_dir() / name, out / name)
@@ -1784,17 +1790,56 @@ def _trim_impact_to_keep(
     return trimmed
 
 
+def parse_focus_depth(raw: Any) -> tuple[int | None, bool]:
+    """Parse --focus-depth: integer >= 0, 'all', or None (defaulting to depth 1 when --focus is set)."""
+    if raw is None:
+        return None, False
+    if isinstance(raw, bool):
+        raise ValueError("--focus-depth must be >= 0 or 'all'")
+    if isinstance(raw, int):
+        if raw < 0:
+            raise ValueError("--focus-depth must be >= 0 or 'all'")
+        return raw, False
+    text = str(raw).strip().lower()
+    if not text:
+        return None, False
+    if text == "all":
+        return None, True
+    try:
+        val = int(text)
+    except ValueError as exc:
+        raise ValueError("--focus-depth must be >= 0 or 'all'") from exc
+    if val < 0:
+        raise ValueError("--focus-depth must be >= 0 or 'all'")
+    return val, False
+
+
 def _filter_payload_for_export(
     payload: dict[str, Any],
     *,
     focus_ids: list[str] | str | None = None,
-    focus_depth: int | None = None,
+    focus_depth: int | str | None = None,
     exclude_adr_bodies: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Filter exported payload at the data layer so scoped bundles cannot disclose unrelated records."""
-    if focus_depth is not None and focus_depth < 0:
-        raise ValueError("--focus-depth must be >= 0")
+    parsed_depth, explicit_all = parse_focus_depth(focus_depth)
     focus_list = _normalize_focus_ids(focus_ids)
+    effective_depth: int | None
+    manifest_depth: int | str | None
+    if focus_list:
+        if explicit_all:
+            effective_depth = None
+            manifest_depth = "all"
+        elif parsed_depth is None:
+            effective_depth = 1
+            manifest_depth = 1
+        else:
+            effective_depth = parsed_depth
+            manifest_depth = parsed_depth
+    else:
+        effective_depth = parsed_depth
+        manifest_depth = "all" if explicit_all else parsed_depth
+
     records = dict(payload.get("records") or {})
     impacts = dict(payload.get("impacts") or {})
     changes = list(payload.get("changes") or [])
@@ -1810,12 +1855,12 @@ def _filter_payload_for_export(
                 for node in imp.get("affected") or []:
                     if not isinstance(node, dict) or not str(node.get("id") or "").strip():
                         continue
-                    if focus_depth is not None:
+                    if effective_depth is not None:
                         try:
                             dist = int(node.get("distance", 0))
                         except (TypeError, ValueError):
                             dist = 0
-                        if dist > focus_depth:
+                        if dist > effective_depth:
                             continue
                     keep_ids.add(str(node["id"]).strip())
         filtered_records: dict[str, Any] = {}
@@ -1955,7 +2000,7 @@ def _filter_payload_for_export(
     manifest = {
         "scope": scope,
         "focus_ids": focus_list,
-        "focus_depth": focus_depth,
+        "focus_depth": manifest_depth,
         "exclude_adr_bodies": bool(exclude_adr_bodies),
         "included_spec_ids": sorted(records.keys()),
         "counts": {
@@ -1976,12 +2021,11 @@ def export_site(
     project_id: str | None = None,
     *,
     focus_ids: list[str] | str | None = None,
-    focus_depth: int | None = None,
+    focus_depth: int | str | None = None,
     exclude_adr_bodies: bool = False,
 ) -> Path:
     """Write a self-contained static viewer bundle (plus data.json and export_manifest.json) without starting a server."""
-    if focus_depth is not None and focus_depth < 0:
-        raise ValueError("--focus-depth must be >= 0")
+    parse_focus_depth(focus_depth)
     payload, _errors = build_payload_safe(spec_root, project_id, watch=False)
     filtered, manifest = _filter_payload_for_export(
         payload,
@@ -2493,9 +2537,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--focus-depth",
-        type=int,
+        type=str,
         default=None,
-        help="Maximum blast hop distance included when using --export --focus (>= 0)",
+        help="Maximum blast hop distance for --export --focus (>= 0, default: 1; use 'all' for full blast)",
     )
     parser.add_argument(
         "--exclude-adr-bodies",
@@ -2522,16 +2566,18 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     project_id = current_project_id(args.config_dir.resolve())
     if args.export is not None:
-        focus_depth = getattr(args, "focus_depth", None)
-        if focus_depth is not None and focus_depth < 0:
-            sys.stderr.write("--focus-depth must be >= 0\n")
+        raw_depth = getattr(args, "focus_depth", None)
+        try:
+            parse_focus_depth(raw_depth)
+        except ValueError as exc:
+            sys.stderr.write(f"{exc}\n")
             return 2
         index_path = export_site(
             spec_root,
             args.export,
             project_id,
             focus_ids=getattr(args, "focus", None),
-            focus_depth=focus_depth,
+            focus_depth=raw_depth,
             exclude_adr_bodies=bool(getattr(args, "exclude_adr_bodies", False)),
         )
         sys.stdout.write(str(index_path) + "\n")

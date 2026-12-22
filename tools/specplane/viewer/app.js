@@ -3059,6 +3059,19 @@
           h("span", { class: "level-pill" }, [mode]),
         ]),
         fields.length ? h("div", { class: "diff-fields" }, fields.map(function (fd) {
+          const itemDiffs = Array.isArray(fd.item_diffs) ? fd.item_diffs : [];
+          if (itemDiffs.length) {
+            return h("div", { class: "diff-field-row diff-field-items" }, [
+              h("span", { class: "mono diff-field-op" }, [fd.op || "set"]),
+              h("span", { class: "mono diff-field-path" }, [fd.path || ""]),
+              h("div", { class: "diff-item-lines" }, itemDiffs.map(function (line) {
+                const isAdd = String(line).indexOf("+ ") === 0 || String(line).indexOf(": + ") >= 0;
+                const isRem = String(line).indexOf("- ") === 0 || String(line).indexOf(": - ") >= 0;
+                const cls = isAdd ? "diff-item-add" : (isRem ? "diff-item-rem" : "");
+                return h("div", { class: "mono diff-item-line " + cls }, [line]);
+              })),
+            ]);
+          }
           return h("div", { class: "diff-field-row" }, [
             h("span", { class: "mono diff-field-op" }, [fd.op || "set"]),
             h("span", { class: "mono diff-field-path" }, [fd.path || ""]),

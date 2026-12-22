@@ -10,10 +10,15 @@ meta:
   - cli
   last_updated: '2026-12-22'
   status: draft
-  version: "1.6.10"
+  version: "1.6.11"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-22"
+  author: "advisor_c_hardening"
+  summary: "Include pr-summary in the main CLI help description line."
+  breaking: false
+  decision_ids: ["decision.advisor_c_hardening"]
 - date: "2026-12-22"
   author: "slice1_change_projection_intent_diff"
   summary: "Forward config_dir into build_context() for visual_review prompt resolution and expose the specplane pr-summary CLI subcommand (--change, --format md|json)."

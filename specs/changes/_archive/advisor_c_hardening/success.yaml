@@ -1,0 +1,67 @@
+change_id: advisor_c_hardening
+kind: evolve
+criteria:
+  - id: criterion.direct_touch_governed_scoping
+    promise: capability.specplane_blast
+    outcome: "A footer-typo fix on tiny-saas component.notifier lands in review (not governed) while keeping nearby invariants/seams visible; settled decisions and indirect overlaps stay non-governed; direct foundation/entity/overlap/open-decision edits escalate to governed."
+  - id: criterion.keyed_patch_paths_and_diffs
+    promise: capability.specplane_change_ledger
+    outcome: "field[key].sub patch syntax applies/verifies cleanly and rejects missing keys or overlapping set/append; format_pr_summary and field_diffs emit readable item-level list diffs; patch.set dropping existing keyed items emits a warning."
+  - id: criterion.dot_specplane_self_gitignore
+    promise: component.cli_init
+    outcome: "Writing viewer.json, events.jsonl, project_id, evidence, or view/ lazily writes .specplane/.gitignore containing '*' so upgraded repos without root .gitignore entries stay clean in git status."
+  - id: criterion.focus_depth_default_provenance_help_ci
+    promise: capability.specplane_viewer
+    outcome: "view --export --focus defaults to depth 1 (accepting --focus-depth all for full blast), provenance_enabled() is decoupled from SPECPLANE_TELEMETRY=0, specplane --help lists pr-summary, and CI runs all 32 test suites."
+  - id: criterion.skills_adr_and_provenance_guidance
+    promise: capability.specplane_retrieve
+    outcome: "specplane-explain, specplane-implement, and specplane-review remain byte-identical across .agents/.cursor and guide agents to read linked ADRs via timeline --decisions-only and treat .specplane/events.jsonl strictly as ephemeral local diagnostics."
+sensors:
+  - id: sensor_tiny_saas_footer_typo_review_tier
+    criteria: [criterion.direct_touch_governed_scoping]
+    promise: capability.specplane_blast
+    must: "tiny-saas notifier footer-typo fix lands in review (not governed) while settled decisions and indirect overlaps do not trigger governed and direct touches do"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_advisor_c_hardening.TestAdvisorCHardening.test_tiny_saas_footer_typo_lands_in_review_not_governed
+  - id: sensor_no_alert_fatigue_on_nearby_invariants
+    criteria: [criterion.direct_touch_governed_scoping]
+    promise: component.cli_blast
+    must_not: "indirectly reachable foundation invariants, entity seams, settled decision.md, or indirect overlaps MUST NOT escalate a change to governed"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_advisor_c_hardening.TestAdvisorCHardening.test_tiny_saas_footer_typo_lands_in_review_not_governed
+  - id: sensor_keyed_list_diffs_and_paths
+    criteria: [criterion.keyed_patch_paths_and_diffs]
+    promise: capability.specplane_change_ledger
+    must: "field[key].sub patches apply cleanly, item_diffs display readable changes in pr-summary, and patch.set omitting existing keyed items warns"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_advisor_c_hardening.TestAdvisorCHardening.test_keyed_list_item_diffs_drop_warnings_and_keyed_patch_paths
+  - id: sensor_dot_specplane_self_gitignore
+    criteria: [criterion.dot_specplane_self_gitignore]
+    promise: component.cli_init
+    must: "SpecPlane writes .specplane/.gitignore containing '*' on first runtime artifact write so git status stays clean even without re-running init"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_advisor_c_hardening.TestAdvisorCHardening.test_dot_specplane_self_gitignore_on_upgrade_without_init
+  - id: sensor_focus_default_depth_and_decoupled_provenance
+    criteria: [criterion.focus_depth_default_provenance_help_ci]
+    promise: capability.specplane_viewer
+    must: "view --export --focus defaults to depth 1, --focus-depth all exports full blast, usage disable leaves local provenance on, --help lists pr-summary, and CI runs all suites"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_advisor_c_hardening.TestAdvisorCHardening.test_focus_default_depth_1_and_all_and_decoupled_provenance_and_help
+  - id: sensor_skills_adr_and_provenance_guidance
+    criteria: [criterion.skills_adr_and_provenance_guidance]
+    promise: capability.specplane_retrieve
+    must: "explain, implement, and review skills stay byte-identical across .agents/.cursor and include ADR lookup and ephemeral .specplane/events.jsonl diagnostic guidance"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_advisor_c_hardening.TestAdvisorCHardening.test_skills_adr_and_provenance_guidance_parity

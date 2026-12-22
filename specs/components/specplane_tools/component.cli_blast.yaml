@@ -11,10 +11,15 @@ meta:
   - cli
   last_updated: '2026-12-22'
   status: draft
-  version: "1.5.10"
+  version: "1.5.11"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-22"
+  author: "advisor_c_hardening"
+  summary: "Scope governed risk-tier escalation in build_change_projection and classify_change_risk_tier to directly touched foundations, entity fields/owned seams, runtime containers, open/proposed decisions, and direct overlaps."
+  breaking: false
+  decision_ids: ["decision.advisor_c_hardening"]
 - date: "2026-12-22"
   author: "slice2_provenance_companion_modes"
   summary: "Surface non-blocking blast_overlaps and risk_tier in format_blast() and record provenance events on blast/impact CLI invocations."

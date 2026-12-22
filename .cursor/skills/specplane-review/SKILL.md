@@ -29,6 +29,7 @@ SPECPLANE_CALLER=agent_skill specplane blast <id> --spec-root specs
 SPECPLANE_CALLER=agent_skill specplane impact <id> --spec-root specs
 SPECPLANE_CALLER=agent_skill specplane retrieve <id> --spec-root specs
 SPECPLANE_CALLER=agent_skill specplane context <id-or-path> --spec-root specs
+SPECPLANE_CALLER=agent_skill specplane timeline --decisions-only --spec-root specs
 ```
 
 ## Four Seam-Review Lenses
@@ -49,6 +50,11 @@ Walk the live graph (`capabilities/`, `containers/`, `foundations/`) and open `c
 4. **Container `runtime_assumptions` & boot contracts:**
    - Inspect `container_architecture.runtime_assumptions`, `resources[]` teardown/drain bounds, and `system_context.external_systems`.
    - Verify whether ingress proxy hop counts, load balancer topology, or required production environment variables (`fail_fast` boot vs silent localhost/disk fallback) match current deployment assumptions.
+
+## Decision Lineage & Local Loop Friction (optional diagnostic)
+
+- Check `specplane timeline --decisions-only --spec-root specs` for open/proposed ADRs or superseded decisions whose constraints may still be drifting in live specs.
+- Optionally read gitignored `.specplane/events.jsonl` read-only to spot recurring local `check_sync`/`run` failure hotspots or cross-worktree overlap churn. Treat it strictly as **ephemeral local diagnostic evidence** — never promote retry history into live spec truth.
 
 ## Out of Scope
 

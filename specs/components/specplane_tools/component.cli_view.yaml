@@ -8,11 +8,16 @@ meta:
   tags: ["kernel", "cli", "viewer"]
   last_updated: "2026-12-22"
   status: "draft"
-  version: "1.6.11"
+  version: "1.6.12"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-22"
+    author: "advisor_c_hardening"
+    summary: "Parse --focus-depth as non-negative integer or 'all' (defaulting --focus to depth 1), decouple provenance_enabled() from telemetry.enabled(), and render item-level list diffs in app.js."
+    breaking: false
+    decision_ids: ["decision.advisor_c_hardening"]
   - date: "2026-12-22"
     author: "slice2_provenance_companion_modes"
     summary: "Watch .specplane/events.jsonl across git worktrees in SpecWatcher, include merged provenance in build_payload (omitted on --export), prune blast_overlaps on scoped export, and render the Quiet Companion UI in app.js/app.css."
