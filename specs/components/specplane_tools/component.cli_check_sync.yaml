@@ -10,10 +10,15 @@ meta:
   - cli
   last_updated: '2026-12-22'
   status: draft
-  version: "1.9.11"
+  version: "1.9.12"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-22"
+  author: "slice2_provenance_companion_modes"
+  summary: "Record structured check_sync provenance events (coverage, decision_required) to repo-local .specplane/events.jsonl on CLI invocations."
+  breaking: false
+  decision_ids: ["decision.slice2_provenance_companion_modes"]
 - date: "2026-12-22"
   author: "ci_gate_multi_change_pr"
   summary: "Scope per-change check_sync in ci_gate.py to each change's declared promise_ids when a PR contains multiple normal change slugs, while keeping full-PR union coverage enforced by unscoped check_sync and executing bound sensors for every change."

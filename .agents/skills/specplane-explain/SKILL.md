@@ -10,7 +10,7 @@ Answer how something works. Keep four sources apart. Do not merge them into one 
 1. Run `context` on the spec id or the file the user named.
 
 ```bash
-SPECPLANE_CALLER=cursor_skill specplane context <target> --spec-root specs
+SPECPLANE_CALLER=agent_skill specplane context <target> --spec-root specs
 ```
 
 Add `--change <slug>` when one open change is the task. Fall back to `python3 tools/specplane/cli.py context <target> --spec-root specs` only if `specplane` is not on PATH.

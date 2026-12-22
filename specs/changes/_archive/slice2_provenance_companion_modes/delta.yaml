@@ -1,0 +1,28 @@
+change_id: slice2_provenance_companion_modes
+kind: evolve
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_viewer
+    summary: "Stream repo-local .specplane/events.jsonl (merged read-only across git worktrees, tail-read limit 200) over SSE --watch into a compact 1-line live companion strip, a filterable Repo Provenance feed inside Activity (leaving Copy summary counts-only), and a per-change Provenance drawer inside Intent-Diff Criteria & Evidence; display risk_tier pills and blast_overlaps in the Risk/Seam banner; omit provenance completely from static --export."
+  - id: capability.specplane_blast
+    summary: "Detect direct and indirect (non-foundation) blast overlaps across local open changes and sibling git worktrees read-only, emit non-blocking blast_overlaps warnings in blast/projection/pr-summary, and auto-escalate risk_tier to governed."
+  - id: capability.specplane_check_sync
+    summary: "Append compact structured provenance events (verb, exit_code, caller, branch, worktree, change_id, targets, summary) to gitignored repo-local .specplane/events.jsonl without altering stdout, exit codes, or global telemetry."
+  - id: capability.specplane_run
+    summary: "Append compact structured run provenance events (including pass/fail/not_run counts) to gitignored repo-local .specplane/events.jsonl without altering stdout, exit codes, or global telemetry."
+  - id: capability.specplane_change_ledger
+    summary: "Provide shared classify_change_risk_tier (observe/review/governed), detect_blast_overlaps, list_git_worktrees, append_provenance_event, and read_provenance_events primitives wired into build_change_projection and format_pr_summary."
+  - id: component.cli_view
+    summary: "Watch .specplane/events.jsonl across git worktrees in SpecWatcher, include merged provenance in build_payload (omitted on --export), prune blast_overlaps on scoped export, and render the Quiet Companion UI in app.js/app.css."
+  - id: component.cli_blast
+    summary: "Surface non-blocking blast_overlaps and risk_tier in format_blast() and record provenance events on blast/impact CLI invocations."
+  - id: component.cli_check_sync
+    summary: "Record structured check_sync provenance events (coverage, decision_required) to repo-local .specplane/events.jsonl on CLI invocations."
+  - id: component.cli_run
+    summary: "Record structured run provenance events (passed/failed/not_run) to repo-local .specplane/events.jsonl on CLI invocations."
+  - id: component.cli_init
+    summary: "Ignore **/.specplane/events.jsonl and **/.specplane/events.meta.json in initkit.py and disclose the append-only repo-local provenance log (with SPECPLANE_PROVENANCE=0 opt-out) during specplane init without prompting for an external DB."
+  - id: component.mcp_stdio
+    summary: "Append structured repo-local .specplane/events.jsonl events with caller=mcp alongside existing record_command() calls inside handle_request without adding a 13th MCP tool."
+REMOVED: []
+RENAMED: []

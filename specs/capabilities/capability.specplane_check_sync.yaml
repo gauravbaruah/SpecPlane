@@ -4,13 +4,18 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "check_sync"]
-  last_updated: "2026-12-16"
+  last_updated: "2026-12-22"
   status: "active"
-  version: "1.9.7"
+  version: "1.9.8"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-22"
+    author: "slice2_provenance_companion_modes"
+    summary: "Append compact structured provenance events (verb, exit_code, caller, branch, worktree, change_id, targets, summary) to gitignored repo-local .specplane/events.jsonl without altering stdout, exit codes, or global telemetry."
+    breaking: false
+    decision_ids: ["decision.slice2_provenance_companion_modes"]
   - date: "2026-12-16"
     author: "release_0_1_0a10"
     summary: "Graduate shipped capability.specplane_check_sync from planned to active for 0.1.0a10."
@@ -115,6 +120,7 @@ responsibilities:
   - "Ignore SpecPlane scaffold paths (specplane/, tools/specplane/, specplane.config.json) when computing unmapped_changed, omit evidence_contract: legacy when no --change slug is scoped, and print a plain-English empty-project next step when a repo has no specs yet."
   - "Satisfy shared_paths coverage when at least one sibling component sharing the changed file is covered."
   - "Graduate shipped capability.specplane_check_sync from planned to active for 0.1.0a10."
+  - "Append compact structured provenance events (verb, exit_code, caller, branch, worktree, change_id, targets, summary) to gitignored repo-local .specplane/events.jsonl without altering stdout, exit codes, or global telemetry."
 
 flows:
   - "After implement: check_sync --change <slug> --changed-ids against live + that open delta"

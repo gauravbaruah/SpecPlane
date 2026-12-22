@@ -21,6 +21,7 @@ if __package__:
     from .impact import format_impact, impact
     from .kernel import (
         SENSOR_TIMEOUT_S,
+        append_provenance_event,
         blast,
         build_acceptance_criteria,
         build_context,
@@ -56,6 +57,7 @@ else:
     from impact import format_impact, impact  # type: ignore[no-redef]  # noqa: E402
     from kernel import (  # type: ignore[no-redef]  # noqa: E402
         SENSOR_TIMEOUT_S,
+        append_provenance_event,
         blast,
         build_acceptance_criteria,
         build_context,
@@ -769,6 +771,7 @@ def handle_message(message: dict[str, Any]) -> dict[str, Any] | None:
         try:
             text = dispatch(name, arguments)
             record_command(name, 0, started, target_id=blast_target, invoked_via="mcp")
+            _record_mcp_provenance(name, arguments, exit_code=0)
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,
@@ -776,6 +779,7 @@ def handle_message(message: dict[str, Any]) -> dict[str, Any] | None:
             }
         except Exception as exc:
             record_command(name, 1, started, target_id=blast_target, invoked_via="mcp")
+            _record_mcp_provenance(name, arguments, exit_code=1)
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,
@@ -791,6 +795,44 @@ def handle_message(message: dict[str, Any]) -> dict[str, Any] | None:
         "id": msg_id,
         "error": {"code": -32601, "message": f"method not found: {method}"},
     }
+
+
+def _record_mcp_provenance(
+    name: str, arguments: dict[str, Any], *, exit_code: int
+) -> None:
+    try:
+        raw_sr = arguments.get("spec_root")
+        spec_root: Path | None = None
+        if raw_sr:
+            spec_root = resolve_spec_root(Path(str(raw_sr)), Path.cwd())
+        elif _default_spec_root is not None:
+            spec_root = _default_spec_root
+        else:
+            spec_root = resolve_spec_root(None, Path.cwd())
+        if spec_root is None:
+            return
+        raw_repo = str(arguments.get("repo") or "").strip()
+        config_dir = Path(raw_repo).expanduser().resolve() if raw_repo else spec_root.parent.resolve()
+        change_id = str(arguments.get("change") or "").strip() or None
+        targets: list[str] = []
+        for key in ("id", "target", "spec_id"):
+            val = str(arguments.get(key) or "").strip()
+            if val:
+                targets.append(val)
+        raw_cids = str(arguments.get("changed_ids") or "").strip()
+        if raw_cids:
+            targets.extend(p.strip() for p in raw_cids.split(",") if p.strip())
+        append_provenance_event(
+            config_dir,
+            verb=name,
+            exit_code=exit_code,
+            caller="mcp",
+            change_id=change_id,
+            targets=targets,
+            spec_root=spec_root,
+        )
+    except Exception:
+        pass
 
 
 def _is_binary_stream(stream: Any) -> bool:

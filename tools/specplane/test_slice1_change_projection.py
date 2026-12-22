@@ -357,13 +357,24 @@ purpose: Plain capability without seams
 """,
             )
             _write(
+                spec_root / "capabilities" / "capability.plain_docs.yaml",
+                """schemaVersion: 9.2.2
+meta:
+  id: capability.plain_docs
+  level: capability
+  version: 1.0.0
+  status: active
+purpose: Separate plain capability for non-overlapping typo check
+""",
+            )
+            _write(
                 spec_root / "changes" / "typo_fix" / "proposal.yaml",
                 """id: typo_fix
 kind: fix
 status: open
 opened: "2026-12-22"
 evidence_contract: exempt
-promise_ids: [capability.plain]
+promise_ids: [capability.plain_docs]
 why: Typo fix
 """,
             )
@@ -373,7 +384,7 @@ why: Typo fix
 kind: fix
 ADDED: []
 MODIFIED:
-  - id: capability.plain
+  - id: capability.plain_docs
     summary: Fix typo in prose
 REMOVED: []
 """,

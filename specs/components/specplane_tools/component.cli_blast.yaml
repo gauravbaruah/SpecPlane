@@ -11,10 +11,15 @@ meta:
   - cli
   last_updated: '2026-12-22'
   status: draft
-  version: "1.5.9"
+  version: "1.5.10"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-22"
+  author: "slice2_provenance_companion_modes"
+  summary: "Surface non-blocking blast_overlaps and risk_tier in format_blast() and record provenance events on blast/impact CLI invocations."
+  breaking: false
+  decision_ids: ["decision.slice2_provenance_companion_modes"]
 - date: "2026-12-22"
   author: "slice1_change_projection_intent_diff"
   summary: "Forward config_dir into blast() so visual_review prompts resolve .specplane/viewer.json against the active project root and render visual_review lines in format_blast() only when non-empty."

@@ -13,7 +13,7 @@ Do not slurp `specs/`. Call the kernel CLI. No SpecPlane API key. Do not add git
 
 Decouple **orientation** (fast, zero ceremony) from **change ceremony** (`specs/changes/<slug>/`).
 
-- On any bug report, regression, UI review follow-up, or wiring question — even when you suspect no spec promise moves — check `git diff` on recent commits / working tree and run `SPECPLANE_CALLER=cursor_skill specplane context <path-or-id> --spec-root specs` (adding `--change <slug>` when an open change folder exists) **first** as your codebase map before grepping across the repo.
+- On any bug report, regression, UI review follow-up, or wiring question — even when you suspect no spec promise moves — check `git diff` on recent commits / working tree and run `SPECPLANE_CALLER=agent_skill specplane context <path-or-id> --spec-root specs` (adding `--change <slug>` when an open change folder exists) **first** as your codebase map before grepping across the repo.
 - Read declared `realization.paths` first; expand outside declared paths only if the cause is not there, and stop investigating once you can explain the observed state.
 - When an open `specs/changes/<slug>/` already covers the work under review, stay anchored to that folder (`context <target> --change <slug>`). If the follow-up adjusts UX, flow, or contract behavior, update that open change's `delta.yaml` / `success.yaml` rather than skipping SpecPlane or opening a second folder; if it is purely a wiring regression against the already-declared spec, fix the code and re-run `check_sync --change <slug>` and `run --change <slug>`.
 
@@ -89,7 +89,7 @@ specplane promote --dry-run <slug> --spec-root specs
 specplane promote <slug> --spec-root specs [--pr #<num>]
 ```
 
-When you run the CLI, set `SPECPLANE_CALLER=cursor_skill`. That is the only signal that a skill invoked it. A local event is recorded unless the human has run `usage disable`. Nothing is uploaded. Do not put a path, a spec id, or a secret in `SPECPLANE_CALLER`, `SPECPLANE_RUN_ID`, or `SPECPLANE_SESSION_ID`.
+When you run the CLI, set `SPECPLANE_CALLER=agent_skill`. That is the only signal that a skill invoked it. A local event is recorded unless the human has run `usage disable`. Nothing is uploaded. Do not put a path, a spec id, or a secret in `SPECPLANE_CALLER`, `SPECPLANE_RUN_ID`, or `SPECPLANE_SESSION_ID`.
 
 If a command prints a line that starts with `SpecPlane ·`, quote that line in the reply the user sees, unchanged. If it does not, do not invent a SpecPlane receipt. Do not say SpecPlane caught a bug or revised the code unless that printed line says so.
 
@@ -122,9 +122,13 @@ Do not invent a graph by reading the whole tree. You may open files the CLI alre
 
    On a miss, draft from the chosen interpretation and from ids the graph already has (`implements` / `realized_by` / `uses`, declared `realization.paths`). Do not invent a stack. On a hit, draft the delta on the existing promise. Do not add a parallel capability or component for the same job. Do **not** edit live `capability.*.yaml` / `foundation.*.yaml` until promote. New capabilities with no live id: Phase 1 live file **or** ADDED in this folder; prefer a change folder if this request is an evolve of something that exists. Do not mint a component from a class name.
 
-5. **Blast** the promise id and components you will touch. On a miss, also run `impact`. Tell the user “likely affected,” not hop-rule homework. Foundations are terminal — inspect any advisory `foundation_invariants`, `entity_seams`, and `runtime_assumptions` printed by `blast` before deciding. If `blast` or `context --change <slug>` prints a `visual_review:` block (a Moment #1 invitation or `⚠ Visual review recommended` warning with a live localhost deep link or `specplane view --open --change <slug>`), quote that line verbatim in your pre-code reply before waiting for approval.
+5. **Blast** the promise id and components you will touch. On a miss, also run `impact`. Tell the user “likely affected,” not hop-rule homework. Foundations are terminal — inspect any advisory `foundation_invariants`, `entity_seams`, and `runtime_assumptions` printed by `blast` before deciding. If `blast` prints a `blast_overlaps:` section (direct or indirect non-foundation overlap with another open change or sibling git worktree), surface the overlapping change/worktree and shared IDs to the user before coding. If `blast` or `context --change <slug>` prints a `visual_review:` block (a Moment #1 invitation or `⚠ Visual review recommended` warning with a live localhost deep link or `specplane view --open --change <slug>`), quote that line verbatim in your pre-code reply before waiting for approval.
 
-6. **Realization and Architecture Checkpoint, then wait.**
+6. **Realization, Risk Tier, and Architecture Checkpoint, then wait.**
+   - **Risk-tiered operating modes (`observe` / `review` / `governed`):**
+     - `observe` (`evidence_contract: exempt` or trivial no-behavior edits only) — no pre-code pause; silent Moment #1; quiet repo-local provenance in `.specplane/events.jsonl`.
+     - `review` (standard behavioral `fix`/`evolve` with no elevated triggers) — quote the 1-line Moment #1 invite and pause briefly for pre-code confirmation.
+     - `governed` (hits `new_capability`, `foundation_invariants`, `entity_seams`, `runtime_assumptions`, `decision_checkpoint`, `retired_spec`, or `blast_overlap`) — quote the escalated `⚠ Visual review recommended` warning, run the Architecture/Seam checkpoint below, and wait for explicit human approval before writing code.
    - Miss: classify reuse, extend, compose, or build (build last). Even a new component lists connections, constraints, what blast named, and what not to duplicate.
    - Hit: prefer reuse, extend, or compose of the ids blast named. Ask only one unresolved consequential question. A known-id fix does not get a second gate.
    - **Agent-Proposed Architecture Checkpoint (architectural consequence only):**

@@ -8,11 +8,16 @@ meta:
   tags: ["kernel", "cli", "viewer"]
   last_updated: "2026-12-22"
   status: "draft"
-  version: "1.6.10"
+  version: "1.6.11"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-22"
+    author: "slice2_provenance_companion_modes"
+    summary: "Watch .specplane/events.jsonl across git worktrees in SpecWatcher, include merged provenance in build_payload (omitted on --export), prune blast_overlaps on scoped export, and render the Quiet Companion UI in app.js/app.css."
+    breaking: false
+    decision_ids: ["decision.slice2_provenance_companion_modes"]
   - date: "2026-12-22"
     author: "slice1_5_change_flows_arch_and_quiet_disconnect"
     summary: "Extract _diagrams_for_doc(), add _subject_diagrams_for_change() with non-mutating Live vs. Proposed patch previews and scoped-export pruning, render the conditional Flows & Architecture tab with role filters and side-by-side compare cards in app.js/app.css, and suppress benign client disconnects in _ViewerHTTPServer.handle_error and Handler.handle."

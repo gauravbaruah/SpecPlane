@@ -30,6 +30,8 @@ dist/
 **/.specplane/evidence/
 **/.specplane/project_id
 **/.specplane/viewer.json
+**/.specplane/events.jsonl
+**/.specplane/events.meta.json
 
 specplane-publish.env
 
