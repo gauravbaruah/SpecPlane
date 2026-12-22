@@ -1462,6 +1462,134 @@ body.embed-mode .page {
   max-height: 260px;
   overflow: auto;
 }
+.intent-hero .diagram svg,
+.flow-card .diagram svg {
+  max-width: 100% !important;
+  width: auto !important;
+  height: auto !important;
+  max-height: 460px;
+  display: block;
+  margin: 0 auto;
+}
+.expand-stage .diagram svg {
+  max-width: none !important;
+  max-height: none !important;
+}
+.diagram svg .er.entityBox {
+  fill: var(--bg-sunken) !important;
+  stroke: var(--border-strong) !important;
+}
+.diagram svg .er.attributeBoxOdd {
+  fill: var(--bg-surface) !important;
+  stroke: var(--border-strong) !important;
+}
+.diagram svg .er.attributeBoxEven {
+  fill: var(--bg-raised) !important;
+  stroke: var(--border-strong) !important;
+}
+.diagram svg .er.entityLabel {
+  fill: var(--ink-1) !important;
+}
+.persp-takeaway {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.persp-sub {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.persp-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.persp-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.persp-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.persp-detail {
+  color: var(--ink-2);
+}
+.flows-arch-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.flows-role-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.flows-arch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.flow-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-raised);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.flow-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.flow-card-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.flow-title-text {
+  font-weight: 600;
+  color: var(--ink-1);
+}
+.flows-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.flow-pane {
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.pill-proposed {
+  color: var(--accent);
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent-border);
+}
+@media (max-width: 960px) {
+  .flows-compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 @media (max-width: 1100px) {
   .index.changes tr {

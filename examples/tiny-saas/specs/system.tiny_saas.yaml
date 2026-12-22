@@ -16,7 +16,19 @@ changelog:
 
 system_context:
   actors: []
-  external_systems: []
+  external_systems:
+    - id: stripe_billing
+      name: "Stripe Billing"
+      auth: "API key (restricted secret)"
+      timeout_s: 10
+      failure_mode: "fail_closed"
+      pii_egress: "customer email, billing metadata"
+    - id: postmark_mailer
+      name: "Postmark Transactional Email"
+      auth: "Server API token"
+      timeout_s: 5
+      failure_mode: "degraded"
+      pii_egress: "recipient email, template variables"
   system_boundaries: []
   capabilities:
     - capability.authentication

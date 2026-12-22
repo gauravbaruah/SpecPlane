@@ -82,6 +82,7 @@ jobs:
       - run: python3 tools/specplane/test_wave4_perf_focus_depth.py
       - run: python3 tools/specplane/test_wave4_polish.py
       - run: python3 tools/specplane/test_slice1_change_projection.py
+      - run: python3 tools/specplane/test_slice1_5_flows_arch.py
       - run: python3 tools/specplane/test_packaging.py
       - run: python3 tools/specplane/test_first_run_smoke.py
       - run: python3 tools/specplane/validate.py --spec-root tools/specplane/testdata/valid/specs

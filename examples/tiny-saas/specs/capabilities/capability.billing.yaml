@@ -19,8 +19,46 @@ responsibilities:
   - "Record successful and failed charges"
 
 flows:
-  - "Checkout"
-  - "Renewal charge"
+  - id: checkout
+    name: "Checkout"
+    stages:
+      - name: "Select plan"
+      - name: "Authorize payment"
+      - name: "Activate subscription"
+    information:
+      - "Selected plan ID and billing interval"
+      - "Tokenized payment method reference"
+  - id: renewal_charge
+    name: "Renewal charge"
+    stages:
+      - name: "Invoice opens"
+      - name: "Attempt charge"
+      - name: "Record payment result"
+    information:
+      - "Subscription invoice status and amount"
+
+entities:
+  - id: subscription_invoice
+    name: "Subscription Invoice"
+    states: ["draft", "open", "paid", "past_due"]
+    terminal_states: ["paid"]
+    fields:
+      - name: "invoice_id"
+        type: "string"
+      - name: "status"
+        type: "string"
+      - name: "amount_cents"
+        type: "int"
+    transitions:
+      - from: "draft"
+        to: "open"
+        trigger: "renewal_due"
+      - from: "open"
+        to: "paid"
+        trigger: "charge_succeeded"
+      - from: "open"
+        to: "past_due"
+        trigger: "charge_failed"
 
 business_value:
   user_outcome: "Customers stay on a paid plan"

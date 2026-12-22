@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import copy
+import dataclasses
 import hashlib
 import json
 import os
@@ -29,8 +31,12 @@ if __package__:
     from .impact import impact
     from .kernel import (
         Change,
+        _apply_delta_patch,
         _date_str,
+        _iter_delta_ops,
+        _patch_touches,
         _read_decision_meta,
+        _rename_target,
         build_change_projection,
         build_timeline,
         change_ledger,
@@ -53,8 +59,12 @@ else:
     from impact import impact  # type: ignore[no-redef]  # noqa: E402
     from kernel import (  # type: ignore[no-redef]  # noqa: E402
         Change,
+        _apply_delta_patch,
         _date_str,
+        _iter_delta_ops,
+        _patch_touches,
         _read_decision_meta,
+        _rename_target,
         build_change_projection,
         build_timeline,
         change_ledger,
@@ -233,10 +243,181 @@ def _public_change(
         proj = build_change_projection(kernel, slug)
         if proj is not None:
             proj["subgraph_mermaid"] = _subgraph_mermaid(proj)
+            proj["subject_diagrams"] = _subject_diagrams_for_change(kernel, change, proj)
             payload["intent_diff"] = proj
     except Exception:
         pass
     return payload
+
+
+_DIAGRAM_PATCH_ROOTS = (
+    "flows",
+    "entities",
+    "uses_entities",
+    "system_context.external_systems",
+    "contracts",
+    "implementation.contracts",
+    "diagrams",
+)
+
+
+def _patch_touches_diagram(patch: dict[str, Any]) -> bool:
+    if not isinstance(patch, dict) or not patch:
+        return False
+    return any(_patch_touches(patch, root) for root in _DIAGRAM_PATCH_ROOTS)
+
+
+def _serialize_subject_diagram(
+    spec_id: str,
+    spec_level: str,
+    diag: dict[str, Any],
+    *,
+    preview_mode: str = "live",
+    live_mermaid: str = "",
+    proposed_mermaid: str = "",
+) -> dict[str, Any]:
+    mermaid_src = str(proposed_mermaid or diag.get("mermaid") or "")
+    item: dict[str, Any] = {
+        "spec_id": spec_id,
+        "spec_level": spec_level,
+        "title": str(diag.get("title") or spec_id),
+        "type": str(diag.get("type") or ""),
+        "diagram_role": str(diag.get("diagram_role") or ""),
+        "auto_projected": bool(diag.get("auto_projected")),
+        "source": str(diag.get("source") or ""),
+        "description": str(diag.get("description") or ""),
+        "preview_mode": preview_mode,
+        "mermaid": mermaid_src,
+    }
+    if preview_mode == "live_vs_proposed":
+        item["live_mermaid"] = live_mermaid
+        item["proposed_mermaid"] = proposed_mermaid
+    elif preview_mode == "proposed_only":
+        item["live_mermaid"] = ""
+        item["proposed_mermaid"] = proposed_mermaid
+    return item
+
+
+def _subject_diagrams_for_change(
+    kernel: Any,
+    change: Change,
+    projection: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Project live (and optional patched proposed) architecture/flow diagrams for subject specs."""
+    subject_ids: list[str] = []
+    seen_ids: set[str] = set()
+
+    def _add_id(raw: Any) -> None:
+        sid = str(raw or "").strip()
+        if sid and sid not in seen_ids and sid in kernel.by_id:
+            seen_ids.add(sid)
+            subject_ids.append(sid)
+
+    for pid in change.promise_ids:
+        _add_id(pid)
+    patches_by_id: dict[str, list[dict[str, Any]]] = {}
+    for entry in _iter_delta_ops(change):
+        row = entry.get("row") or {}
+        raw_id = str(row.get("id") or "").strip()
+        target_id = _rename_target(change, raw_id) if raw_id else ""
+        if target_id:
+            _add_id(target_id)
+            patch = row.get("patch")
+            if isinstance(patch, dict) and patch:
+                patches_by_id.setdefault(target_id, []).append(patch)
+    for key in ("ADDED", "REMOVED"):
+        raw_list = change.data.get(key)
+        if isinstance(raw_list, list):
+            for row in raw_list:
+                if isinstance(row, dict):
+                    _add_id(row.get("id"))
+    for d in projection.get("diffs") or []:
+        if isinstance(d, dict):
+            _add_id(d.get("id"))
+
+    out: list[dict[str, Any]] = []
+    for spec_id in subject_ids:
+        doc = kernel.by_id.get(spec_id)
+        if doc is None:
+            continue
+        live_diags = _diagrams_for_doc(doc)
+        patches = [p for p in patches_by_id.get(spec_id, []) if _patch_touches_diagram(p)]
+        if patches:
+            patched_data = copy.deepcopy(doc.data)
+            for patch in patches:
+                _apply_delta_patch(patched_data, patch, spec_id)
+            patched_doc = dataclasses.replace(doc, data=patched_data)
+            prop_diags = _diagrams_for_doc(patched_doc)
+
+            live_by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
+            for ld in live_diags:
+                k = (
+                    str(ld.get("title") or ""),
+                    str(ld.get("diagram_role") or ""),
+                    str(ld.get("type") or ""),
+                )
+                live_by_key.setdefault(k, ld)
+            matched_keys: set[tuple[str, str, str]] = set()
+            for idx, pd in enumerate(prop_diags):
+                k = (
+                    str(pd.get("title") or ""),
+                    str(pd.get("diagram_role") or ""),
+                    str(pd.get("type") or ""),
+                )
+                ld = live_by_key.get(k)
+                if ld is not None:
+                    matched_keys.add(k)
+                elif idx < len(live_diags):
+                    # Fallback match by same (diagram_role, type) when title changed
+                    cand = live_diags[idx]
+                    cand_k = (
+                        str(cand.get("title") or ""),
+                        str(cand.get("diagram_role") or ""),
+                        str(cand.get("type") or ""),
+                    )
+                    if (
+                        cand_k not in matched_keys
+                        and str(cand.get("diagram_role") or "") == str(pd.get("diagram_role") or "")
+                        and str(cand.get("type") or "") == str(pd.get("type") or "")
+                    ):
+                        ld = cand
+                        matched_keys.add(cand_k)
+                pm = str(pd.get("mermaid") or "")
+                if ld is None:
+                    out.append(
+                        _serialize_subject_diagram(
+                            spec_id,
+                            doc.level,
+                            pd,
+                            preview_mode="proposed_only",
+                            proposed_mermaid=pm,
+                        )
+                    )
+                else:
+                    lm = str(ld.get("mermaid") or "")
+                    if lm != pm:
+                        out.append(
+                            _serialize_subject_diagram(
+                                spec_id,
+                                doc.level,
+                                pd,
+                                preview_mode="live_vs_proposed",
+                                live_mermaid=lm,
+                                proposed_mermaid=pm,
+                            )
+                        )
+                    else:
+                        out.append(
+                            _serialize_subject_diagram(
+                                spec_id, doc.level, pd, preview_mode="live"
+                            )
+                        )
+        else:
+            for ld in live_diags:
+                out.append(
+                    _serialize_subject_diagram(spec_id, doc.level, ld, preview_mode="live")
+                )
+    return out
 
 
 def _subgraph_mermaid(projection: dict[str, Any]) -> str:
@@ -1102,6 +1283,11 @@ def _auto_project_diagrams(doc: Any) -> list[dict[str, Any]]:
     return diagrams
 
 
+def _diagrams_for_doc(doc: Any) -> list[dict[str, Any]]:
+    authored = _authored_diagrams(doc)
+    return authored if authored else _auto_project_diagrams(doc)
+
+
 def _record(row: dict[str, Any], doc: Any, kernel: Any) -> dict[str, Any]:
     live = row.get("live") if isinstance(row.get("live"), dict) else None
     declared = row.get("declared") if isinstance(row.get("declared"), dict) else None
@@ -1122,8 +1308,7 @@ def _record(row: dict[str, Any], doc: Any, kernel: Any) -> dict[str, Any]:
             links.append({"rel": "depends_on", "id": spec_id})
         for spec_id in shown.get("depended_on_by") or []:
             links.append({"rel": "depended_on_by", "id": spec_id})
-    authored = _authored_diagrams(doc)
-    diagrams = authored if authored else _auto_project_diagrams(doc)
+    diagrams = _diagrams_for_doc(doc)
     public: dict[str, Any] = {
         "id": row["id"],
         "name": _filled(meta.get("name")),
@@ -1958,9 +2143,18 @@ class SpecWatcher:
             self._thread = None
 
 
+_BENIGN_DISCONNECT_ERRORS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
+
+
 class _ViewerHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        exc = sys.exc_info()[1]
+        if isinstance(exc, _BENIGN_DISCONNECT_ERRORS):
+            return
+        super().handle_error(request, client_address)
 
 
 def _bind_server(port: int, handler_cls: type[SimpleHTTPRequestHandler]) -> ThreadingHTTPServer:
@@ -2002,6 +2196,12 @@ def create_server(
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             super().__init__(*args, directory=str(out), **kwargs)
+
+        def handle(self) -> None:
+            try:
+                super().handle()
+            except _BENIGN_DISCONNECT_ERRORS:
+                return
 
         def _send_json_payload(self) -> None:
             if watcher is not None:
@@ -2122,6 +2322,11 @@ def _trim_intent_diff_to_keep(idiff: dict[str, Any], keep_ids: set[str]) -> dict
         if isinstance(item, dict) and str(item.get("container") or "").strip() in keep_ids
     ]
     out["risks"] = risks
+    if "subject_diagrams" in out:
+        out["subject_diagrams"] = [
+            d for d in (out.get("subject_diagrams") or [])
+            if isinstance(d, dict) and str(d.get("spec_id") or "").strip() in keep_ids
+        ]
     return out
 
 

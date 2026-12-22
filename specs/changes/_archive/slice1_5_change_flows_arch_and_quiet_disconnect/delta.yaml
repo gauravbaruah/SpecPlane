@@ -1,0 +1,10 @@
+change_id: slice1_5_change_flows_arch_and_quiet_disconnect
+kind: evolve
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_viewer
+    summary: "Project subject specs' architecture, user-interaction, info/trust-boundary, and data-persistence diagrams conditionally into the Change Intent-Diff screen as a Flows & Architecture tab (omitted when empty), with automatic Live vs. Proposed previews when delta.yaml patch: edits diagram-relevant fields, and silence benign browser disconnect tracebacks."
+  - id: component.cli_view
+    summary: "Extract _diagrams_for_doc(), add _subject_diagrams_for_change() with non-mutating Live vs. Proposed patch previews and scoped-export pruning, render the conditional Flows & Architecture tab with role filters and side-by-side compare cards in app.js/app.css, and suppress benign client disconnects in _ViewerHTTPServer.handle_error and Handler.handle."
+REMOVED: []
+RENAMED: []

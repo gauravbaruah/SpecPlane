@@ -1,0 +1,13 @@
+id: slice1_5_change_flows_arch_and_quiet_disconnect
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-22"
+opened: "2026-12-22"
+evidence_contract: required
+promise_ids:
+  - capability.specplane_viewer
+  - component.cli_view
+why: "Project subject specs' architecture and information-flow diagrams conditionally into the Change Intent-Diff screen (with Live vs. Proposed patch previews) and silence benign browser disconnect errors in the local viewer server."
+scope_notes:
+  - "No duplicate diagrams stored inside specs/changes/; projects authored or auto-projected diagrams directly from subject live specs."
+  - "Suppresses only benign BrokenPipeError / ConnectionResetError / ConnectionAbortedError client disconnects; unexpected server errors still log."

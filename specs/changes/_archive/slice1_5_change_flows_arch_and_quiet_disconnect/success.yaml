@@ -1,0 +1,37 @@
+change_id: slice1_5_change_flows_arch_and_quiet_disconnect
+kind: evolve
+criteria:
+  - id: criterion.quiet_client_disconnect
+    promise: component.cli_view
+    outcome: "_ViewerHTTPServer.handle_error and Handler.handle suppress ConnectionResetError, BrokenPipeError, and ConnectionAbortedError without suppressing unexpected server exceptions."
+  - id: criterion.conditional_subject_diagrams
+    promise: capability.specplane_viewer
+    outcome: "build_payload attaches intent_diff.subject_diagrams from subject specs' authored or auto-projected diagrams (empty when none exist), and app.js adds the Flows & Architecture tab only when subject_diagrams is non-empty."
+  - id: criterion.live_vs_proposed_patch_diagram_preview
+    promise: capability.specplane_viewer
+    outcome: "When delta.yaml MODIFIED[].patch: updates flows, entities, uses_entities, system_context.external_systems, contracts, or diagrams, subject_diagrams emits preview_mode live_vs_proposed without mutating live specs, and --export --focus prunes subject_diagrams to keep_ids."
+sensors:
+  - id: sensor_quiet_client_disconnect
+    criteria: [criterion.quiet_client_disconnect]
+    promise: component.cli_view
+    must_not: "benign browser disconnects (ConnectionResetError, BrokenPipeError, ConnectionAbortedError) print tracebacks to stderr in _ViewerHTTPServer"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice1_5_flows_arch.TestSlice15FlowsArch.test_quiet_client_disconnect_without_hiding_real_errors
+  - id: sensor_conditional_subject_diagrams
+    criteria: [criterion.conditional_subject_diagrams]
+    promise: capability.specplane_viewer
+    must: "intent_diff.subject_diagrams reflects subject specs' diagrams and app.js renders the Flows & Architecture tab only when non-empty"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice1_5_flows_arch.TestSlice15FlowsArch.test_conditional_subject_diagrams_payload_and_ui_hook
+  - id: sensor_live_vs_proposed_patch_diagram_preview
+    criteria: [criterion.live_vs_proposed_patch_diagram_preview]
+    promise: capability.specplane_viewer
+    must: "diagram-touching delta patch ops emit non-mutating live_vs_proposed previews and scoped --export prunes subject_diagrams to keep_ids"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice1_5_flows_arch.TestSlice15FlowsArch.test_live_vs_proposed_patch_preview_and_scoped_export
