@@ -8,12 +8,16 @@ meta:
   - history
   - retrieve
   - ledger
-  last_updated: '2026-12-17'
+  last_updated: '2026-12-22'
   status: active
-  version: "1.0.9"
+  version: "1.0.10"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-22"
+  author: "slice1_change_projection_intent_diff"
+  summary: "Provide shared deterministic build_change_projection(slug) joining delta.yaml, live specs, blast risks/seams, patch previews, structural-drift hints, decision metadata, and criteria/evidence status, formatted via format_pr_summary (md/json)."
+  breaking: false
 - date: "2026-12-17"
   author: "wave4_perf_focus_depth"
   summary: "Batch git creation/rename provenance across specs/changes in a single git log pass and reuse computed ledgers across build_timeline/build_payload."
@@ -94,6 +98,7 @@ responsibilities:
   realized_by.components to component.cli_list_gaps.
 - "Prefer git file-creation dates over promotion changelog dates when inferring undated packet opened timestamps (SP-11)."
 - "Batch git creation/rename provenance across specs/changes in a single git log pass and reuse computed ledgers across build_timeline/build_payload."
+- "Provide shared deterministic build_change_projection(slug) joining delta.yaml, live specs, blast risks/seams, patch previews, structural-drift hints, decision metadata, and criteria/evidence status, formatted via format_pr_summary (md/json)."
 flows:
 - specplane history --spec-id <id> --spec-root specs
 - retrieve and context include a concise history slice for the selected id

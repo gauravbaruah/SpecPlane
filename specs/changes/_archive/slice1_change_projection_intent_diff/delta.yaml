@@ -1,0 +1,24 @@
+change_id: slice1_change_projection_intent_diff
+kind: evolve
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_viewer
+    summary: "Render the focused Intent-Diff Change screen (color-coded affected subgraph with terminal foundations, risk/seam banner, and Before/After, Criteria & Evidence, Decision & Tradeoffs tabs), support --change <slug> deep-link launch, manage gitignored .specplane/viewer.json runtime hint, and strip excluded ADR bodies from intent_diff on --export --exclude-adr-bodies."
+  - id: capability.specplane_blast
+    summary: "Surface risk-tiered Moment #1 visual review invitation or warning prompts (with live viewer deep link or specplane view --open --change fallback) when an open change overlaps blasted IDs; stay silent on trivial exempt changes or dead viewer PIDs."
+  - id: capability.specplane_change_ledger
+    summary: "Provide shared deterministic build_change_projection(slug) joining delta.yaml, live specs, blast risks/seams, patch previews, structural-drift hints, decision metadata, and criteria/evidence status, formatted via format_pr_summary (md/json)."
+  - id: capability.specplane_retrieve
+    summary: "Surface risk-tiered Moment #1 visual review invitation or warning prompts in context output when an open change is active for the queried ID or mapped file."
+  - id: component.cli_view
+    summary: "Implement --change <slug> launch URL, .specplane/viewer.json write/cleanup lifecycle, _subgraph_mermaid() projection, intent_diff attachment in _public_change(), export ADR-body sanitization for intent_diff, and the viewer Intent-Diff UI."
+  - id: component.cli_blast
+    summary: "Forward config_dir into blast() so visual_review prompts resolve .specplane/viewer.json against the active project root and render visual_review lines in format_blast() only when non-empty."
+  - id: component.cli_retrieve
+    summary: "Forward config_dir into build_context() for visual_review prompt resolution and expose the specplane pr-summary CLI subcommand (--change, --format md|json)."
+  - id: component.cli_init
+    summary: "Ignore gitignored **/.specplane/viewer.json runtime hint file in initkit.py alongside existing .specplane/ entries."
+  - id: component.mcp_stdio
+    summary: "Pass config_dir into existing blast and context handlers so MCP tool outputs include risk-tiered visual_review hints when an open change is active without adding a 13th MCP tool."
+REMOVED: []
+RENAMED: []

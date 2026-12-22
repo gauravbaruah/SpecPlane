@@ -116,13 +116,15 @@ _DESCRIPTIONS: dict[str, str] = {
         "Orient on a repo-relative file path or SpecPlane ID during bug triage, code "
         "edits, or open-change follow-ups: maps files to owning components and returns a "
         "compact task slice (specification summary, active change, declared realization.paths, "
-        "sensor status, and recent history). Use context instead of retrieve when starting "
+        "sensor status, and recent history), plus risk-tiered visual_review prompts when "
+        "an open change is active. Use context instead of retrieve when starting "
         "from a file path or editing code; use retrieve when you need full constraints, "
         "diagrams, graph links, or replaced leftovers."
     ),
     "blast": (
         "Compute the deterministic affected-ID checklist (capabilities, components, "
-        "foundations, and open_changes; foundations are terminal) for a SpecPlane ID. "
+        "foundations, and open_changes; foundations are terminal) for a SpecPlane ID, "
+        "plus risk-tiered visual_review prompts when an open change overlaps. "
         "Use blast to get the exact ID set enforced by check_sync coverage; use impact "
         "instead when you need multi-dimensional architectural, product, quality, "
         "governance, or ownership explanations."
@@ -553,13 +555,15 @@ def dispatch(name: str, arguments: dict[str, Any] | None) -> str:
             raise ValueError("target is required")
         change_slug = str(arguments.get("change") or "").strip() or None
         history_mode = _parse_history_arg(arguments)
-        payload = build_context(kernel, target, change_slug)
+        payload = build_context(
+            kernel, target, change_slug, config_dir=kernel.spec_root.parent.resolve()
+        )
         if payload.get("unknown"):
             raise KeyError(format_not_found_id(kernel, target))
         return format_context(kernel, payload, history_mode=history_mode)
     if name == "blast":
         raw_id = str(arguments.get("id") or "")
-        payload = blast(kernel, raw_id)
+        payload = blast(kernel, raw_id, config_dir=kernel.spec_root.parent.resolve())
         if payload is None:
             raise KeyError(format_not_found_id(kernel, raw_id))
         return format_blast(payload)

@@ -6,13 +6,17 @@ meta:
   domain: "infrastructure"
   owner: "SpecPlane"
   tags: ["kernel", "mcp"]
-  last_updated: "2026-12-16"
+  last_updated: "2026-12-22"
   status: "draft"
-  version: "1.6.12"
+  version: "1.6.13"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-22"
+    author: "slice1_change_projection_intent_diff"
+    summary: "Pass config_dir into existing blast and context handlers so MCP tool outputs include risk-tiered visual_review hints when an open change is active without adding a 13th MCP tool."
+    breaking: false
   - date: "2026-12-16"
     author: "v922_hardening_and_mcp"
     summary: "Expose read-only timeline and validate tools in MCP_TOOLS (12 tools total) and update CLI mcp description."

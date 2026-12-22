@@ -191,7 +191,8 @@ def _write_claude(dest: Path) -> str:
 _VIEW_IGNORE = "**/.specplane/view/"
 _EVIDENCE_IGNORE = "**/.specplane/evidence/"
 _PROJECT_ID_IGNORE = "**/.specplane/project_id"
-_GITIGNORE_ENTRIES = (_VIEW_IGNORE, _EVIDENCE_IGNORE, _PROJECT_ID_IGNORE)
+_VIEWER_HINT_IGNORE = "**/.specplane/viewer.json"
+_GITIGNORE_ENTRIES = (_VIEW_IGNORE, _EVIDENCE_IGNORE, _PROJECT_ID_IGNORE, _VIEWER_HINT_IGNORE)
 
 
 def _ensure_view_gitignore(dest: Path) -> None:
@@ -307,7 +308,7 @@ def init_kit(
         )
         notes.append("wrote specplane.config.json")
         _ensure_view_gitignore(dest)
-        notes.append("ignored generated **/.specplane/view/, **/.specplane/evidence/, and **/.specplane/project_id")
+        notes.append("ignored generated **/.specplane/view/, **/.specplane/evidence/, **/.specplane/project_id, and **/.specplane/viewer.json")
 
         notes.append(_write_agents(dest))
         notes.append(_write_claude(dest))

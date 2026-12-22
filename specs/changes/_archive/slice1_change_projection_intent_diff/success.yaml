@@ -1,0 +1,70 @@
+change_id: slice1_change_projection_intent_diff
+kind: evolve
+criteria:
+  - id: criterion.change_projection_subgraph_and_diffs
+    promise: capability.specplane_change_ledger
+    outcome: "build_change_projection computes deterministic affected subgraph roles (added, modified, retired, context) with terminal foundations and honest hybrid patch+prose Before/After diffs plus structural-drift hints without mutating live docs."
+  - id: criterion.pr_summary_markdown_and_json
+    promise: component.cli_retrieve
+    outcome: "specplane pr-summary --change <slug> emits deterministic GitHub Markdown or JSON summaries directly from build_change_projection."
+  - id: criterion.viewer_runtime_hint_and_deep_link
+    promise: component.cli_view
+    outcome: "specplane view writes .specplane/viewer.json while running, cleans it up on exit, ignores stale/dead PIDs, supports --change <slug> deep-link URLs, and initkit/.gitignore ignore **/.specplane/viewer.json."
+  - id: criterion.moment1_risk_tiered_review_prompt
+    promise: capability.specplane_blast
+    outcome: "blast and context --change (CLI and existing 12-tool MCP) emit silent, invite, or warning visual_review prompts with live localhost URL only when the viewer PID is alive and keep MCP at exactly 12 tools."
+  - id: criterion.viewer_intent_diff_and_export_hygiene
+    promise: capability.specplane_viewer
+    outcome: "build_payload attaches intent_diff with subgraph_mermaid, app.js routes ?focus=<slug>&tab=change into the Intent-Diff screen, and --export --exclude-adr-bodies strips ADR body previews from intent_diff."
+  - id: criterion.skill_implement_moment1_parity
+    promise: capability.specplane_retrieve
+    outcome: ".agents/skills/specplane-implement/SKILL.md and .cursor/skills/specplane-implement/SKILL.md stay byte-identical and instruct agents to surface visual_review prompts verbatim before waiting for human approval."
+sensors:
+  - id: sensor_change_projection_subgraph_and_diffs
+    criteria: [criterion.change_projection_subgraph_and_diffs]
+    promise: capability.specplane_change_ledger
+    must: "build_change_projection assigns added/modified/retired/context subgraph roles with terminal foundations and computes non-mutating hybrid patch+prose field diffs with structural-drift warnings"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice1_change_projection.TestSlice1ChangeProjection.test_change_projection_subgraph_and_hybrid_diffs
+  - id: sensor_pr_summary_markdown_and_json
+    criteria: [criterion.pr_summary_markdown_and_json]
+    promise: component.cli_retrieve
+    must: "specplane pr-summary renders deterministic Markdown and JSON from build_change_projection"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice1_change_projection.TestSlice1ChangeProjection.test_pr_summary_cli_markdown_and_json
+  - id: sensor_viewer_runtime_hint_and_deep_link
+    criteria: [criterion.viewer_runtime_hint_and_deep_link]
+    promise: component.cli_view
+    must_not: "a stale or dead PID in .specplane/viewer.json MUST NOT emit a clickable localhost viewer URL"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice1_change_projection.TestSlice1ChangeProjection.test_viewer_runtime_hint_stale_pid_and_cleanup
+  - id: sensor_moment1_risk_tiered_review_prompt
+    criteria: [criterion.moment1_risk_tiered_review_prompt]
+    promise: capability.specplane_blast
+    must_not: "specplane mcp MUST NOT add a 13th tool while surfacing risk-tiered visual_review prompts in blast and context"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice1_change_projection.TestSlice1ChangeProjection.test_moment1_risk_tiered_prompts_cli_and_mcp
+  - id: sensor_viewer_intent_diff_and_export_hygiene
+    criteria: [criterion.viewer_intent_diff_and_export_hygiene]
+    promise: capability.specplane_viewer
+    must_not: "view --export --exclude-adr-bodies MUST NOT leak ADR or decision body text through intent_diff in data.json or payload.js"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice1_change_projection.TestSlice1ChangeProjection.test_viewer_intent_diff_and_export_adr_sanitization
+  - id: sensor_skill_implement_moment1_parity
+    criteria: [criterion.skill_implement_moment1_parity]
+    promise: capability.specplane_retrieve
+    must: ".agents/skills and .cursor/skills specplane-implement SKILL.md stay byte-identical and surface Moment #1 visual_review lines"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice1_change_projection.TestSlice1ChangeProjection.test_skill_implement_moment1_parity

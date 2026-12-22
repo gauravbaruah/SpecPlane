@@ -8,12 +8,16 @@ meta:
   tags:
   - kernel
   - cli
-  last_updated: '2026-12-16'
+  last_updated: '2026-12-22'
   status: draft
-  version: 1.6.9
+  version: "1.6.10"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-22"
+  author: "slice1_change_projection_intent_diff"
+  summary: "Forward config_dir into build_context() for visual_review prompt resolution and expose the specplane pr-summary CLI subcommand (--change, --format md|json)."
+  breaking: false
 - date: '2026-12-16'
   author: release_0_1_0a10
   summary: Move shared tools/specplane/cli.py and kernel.py into implementation.realization.shared_paths

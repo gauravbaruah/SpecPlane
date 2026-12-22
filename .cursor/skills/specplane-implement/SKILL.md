@@ -122,7 +122,7 @@ Do not invent a graph by reading the whole tree. You may open files the CLI alre
 
    On a miss, draft from the chosen interpretation and from ids the graph already has (`implements` / `realized_by` / `uses`, declared `realization.paths`). Do not invent a stack. On a hit, draft the delta on the existing promise. Do not add a parallel capability or component for the same job. Do **not** edit live `capability.*.yaml` / `foundation.*.yaml` until promote. New capabilities with no live id: Phase 1 live file **or** ADDED in this folder; prefer a change folder if this request is an evolve of something that exists. Do not mint a component from a class name.
 
-5. **Blast** the promise id and components you will touch. On a miss, also run `impact`. Tell the user “likely affected,” not hop-rule homework. Foundations are terminal — inspect any advisory `foundation_invariants`, `entity_seams`, and `runtime_assumptions` printed by `blast` before deciding.
+5. **Blast** the promise id and components you will touch. On a miss, also run `impact`. Tell the user “likely affected,” not hop-rule homework. Foundations are terminal — inspect any advisory `foundation_invariants`, `entity_seams`, and `runtime_assumptions` printed by `blast` before deciding. If `blast` or `context --change <slug>` prints a `visual_review:` block (a Moment #1 invitation or `⚠ Visual review recommended` warning with a live localhost deep link or `specplane view --open --change <slug>`), quote that line verbatim in your pre-code reply before waiting for approval.
 
 6. **Realization and Architecture Checkpoint, then wait.**
    - Miss: classify reuse, extend, compose, or build (build last). Even a new component lists connections, constraints, what blast named, and what not to duplicate.

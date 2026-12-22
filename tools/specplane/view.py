@@ -8,8 +8,10 @@ tree itself, reimplement impact, or call a model.
 from __future__ import annotations
 
 import argparse
+import atexit
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -29,14 +31,18 @@ if __package__:
         Change,
         _date_str,
         _read_decision_meta,
+        build_change_projection,
         build_timeline,
         change_ledger,
         check_sync,
+        format_viewer_change_url,
         lifecycle_summary,
         list_gaps,
         load_kernel,
+        remove_viewer_hint,
         retrieve,
         success_sensors,
+        write_viewer_hint,
     )
     from .telemetry import activity_mtime, activity_summary, project_root, project_token
     from .validate import as_str_list, dig, load_specs, resolve_spec_root
@@ -49,14 +55,18 @@ else:
         Change,
         _date_str,
         _read_decision_meta,
+        build_change_projection,
         build_timeline,
         change_ledger,
         check_sync,
+        format_viewer_change_url,
         lifecycle_summary,
         list_gaps,
         load_kernel,
+        remove_viewer_hint,
         retrieve,
         success_sensors,
+        write_viewer_hint,
     )
     from telemetry import activity_mtime, activity_summary, project_root, project_token  # type: ignore[no-redef]  # noqa: E402
     from validate import as_str_list, dig, load_specs, resolve_spec_root  # type: ignore[no-redef]  # noqa: E402
@@ -219,7 +229,59 @@ def _public_change(
     raw_attempted = change.data.get("attempted")
     if isinstance(raw_attempted, (list, dict)) and len(raw_attempted) > 0:
         payload["has_attempted"] = True
+    try:
+        proj = build_change_projection(kernel, slug)
+        if proj is not None:
+            proj["subgraph_mermaid"] = _subgraph_mermaid(proj)
+            payload["intent_diff"] = proj
+    except Exception:
+        pass
     return payload
+
+
+def _subgraph_mermaid(projection: dict[str, Any]) -> str:
+    """Build a color-coded flowchart LR for the Change Intent-Diff affected subgraph."""
+    sg = projection.get("subgraph") or {}
+    nodes = sg.get("nodes") or []
+    edges = sg.get("edges") or []
+    if not nodes:
+        return ""
+    ids = _SafeNodeIds()
+    lines = [
+        "flowchart LR",
+        "  classDef added fill:#ccefd9,stroke:#15803d,color:#052e16,stroke-width:3px;",
+        "  classDef modified fill:#fde3a7,stroke:#b45309,color:#451a03,stroke-width:3px;",
+        "  classDef retired fill:#fccfcf,stroke:#b91c1c,color:#450a0a,stroke-width:3px;",
+        "  classDef context fill:#e4e6eb,stroke:#64748b,color:#1e293b,stroke-width:2.5px;",
+        "  classDef foundation fill:#e4e6eb,stroke:#475569,color:#1e293b,stroke-width:2.5px,stroke-dasharray:6 4;",
+    ]
+    node_keys: dict[str, str] = {}
+    for node in nodes:
+        raw_id = str(node.get("id") or "").strip()
+        if not raw_id:
+            continue
+        key = ids.node_id(raw_id)
+        node_keys[raw_id] = key
+        role = str(node.get("role") or "context")
+        is_terminal = bool(node.get("terminal"))
+        label = _mermaid_label(raw_id + (" (terminal)" if is_terminal else ""))
+        if is_terminal:
+            lines.append(f'  {key}[["{label}"]]')
+            cls = "foundation" if role == "context" else role
+        else:
+            lines.append(f'  {key}["{label}"]')
+            cls = role if role in {"added", "modified", "retired", "context"} else "context"
+        lines.append(f"  class {key} {cls};")
+    for edge in edges:
+        src = str(edge.get("from") or "").strip()
+        dst = str(edge.get("to") or "").strip()
+        kind = _mermaid_label(edge.get("kind") or "")
+        if src in node_keys and dst in node_keys:
+            if kind:
+                lines.append(f'  {node_keys[src]} -->|"{kind}"| {node_keys[dst]}')
+            else:
+                lines.append(f"  {node_keys[src]} --> {node_keys[dst]}")
+    return "\n".join(lines)
 
 
 def _opened(value: Any) -> str:
@@ -1547,6 +1609,9 @@ def _filter_payload_for_export(
             if _change_spec_ids(c) & keep_ids:
                 c_copy = dict(c)
                 c_copy["promise_ids"] = [s for s in (c.get("promise_ids") or []) if s in keep_ids]
+                raw_idiff = c_copy.get("intent_diff")
+                if isinstance(raw_idiff, dict):
+                    c_copy["intent_diff"] = _trim_intent_diff_to_keep(raw_idiff, keep_ids)
                 filtered_changes.append(c_copy)
         changes = filtered_changes
         kept_change_ids = {str(c.get("id") or "").strip() for c in changes if str(c.get("id") or "").strip()}
@@ -1600,6 +1665,21 @@ def _filter_payload_for_export(
         for d in decisions:
             d["body"] = ""
             d["body_omitted"] = True
+        sanitized_changes: list[dict[str, Any]] = []
+        for c in changes:
+            raw_idiff = c.get("intent_diff")
+            if isinstance(raw_idiff, dict):
+                c_copy = dict(c)
+                idiff_copy = dict(raw_idiff)
+                dec_obj = dict(idiff_copy.get("decision") or {})
+                dec_obj["body_preview"] = ""
+                dec_obj["body_omitted"] = True
+                idiff_copy["decision"] = dec_obj
+                c_copy["intent_diff"] = idiff_copy
+                sanitized_changes.append(c_copy)
+            else:
+                sanitized_changes.append(c)
+        changes = sanitized_changes
 
     filtered = dict(payload)
     filtered["records"] = records
@@ -1995,6 +2075,56 @@ def create_server(
     return httpd, watcher
 
 
+def _trim_intent_diff_to_keep(idiff: dict[str, Any], keep_ids: set[str]) -> dict[str, Any]:
+    out = dict(idiff)
+    sg = dict(out.get("subgraph") or {})
+    kept_nodes = [
+        n for n in (sg.get("nodes") or [])
+        if isinstance(n, dict) and str(n.get("id") or "").strip() in keep_ids
+    ]
+    kept_edges = [
+        e for e in (sg.get("edges") or [])
+        if isinstance(e, dict)
+        and str(e.get("from") or "").strip() in keep_ids
+        and str(e.get("to") or "").strip() in keep_ids
+    ]
+    sg["nodes"] = kept_nodes
+    sg["edges"] = kept_edges
+    counts = {"added": 0, "modified": 0, "retired": 0, "context": 0}
+    for n in kept_nodes:
+        role = str(n.get("role") or "context")
+        if role in counts:
+            counts[role] += 1
+    sg["counts"] = counts
+    out["subgraph"] = sg
+    out["subgraph_mermaid"] = _subgraph_mermaid(out)
+    out["promise_ids"] = [s for s in (out.get("promise_ids") or []) if s in keep_ids]
+    out["diffs"] = [
+        d for d in (out.get("diffs") or [])
+        if isinstance(d, dict) and str(d.get("id") or "").strip() in keep_ids
+    ]
+    risks = dict(out.get("risks") or {})
+    risks["new_capabilities"] = [s for s in (risks.get("new_capabilities") or []) if s in keep_ids]
+    risks["foundation_invariants"] = [
+        inv for inv in (risks.get("foundation_invariants") or [])
+        if isinstance(inv, dict) and str(inv.get("foundation") or "").strip() in keep_ids
+    ]
+    risks["entity_seams"] = [
+        seam for seam in (risks.get("entity_seams") or [])
+        if isinstance(seam, dict)
+        and (
+            str(seam.get("owner") or "").strip() in keep_ids
+            or str(seam.get("consumer") or "").strip() in keep_ids
+        )
+    ]
+    risks["runtime_assumptions"] = [
+        item for item in (risks.get("runtime_assumptions") or [])
+        if isinstance(item, dict) and str(item.get("container") or "").strip() in keep_ids
+    ]
+    out["risks"] = risks
+    return out
+
+
 def serve(
     out: Path,
     open_browser: bool,
@@ -2002,6 +2132,8 @@ def serve(
     project_id: str | None = None,
     port: int = DEFAULT_PORT,
     watch: bool = True,
+    config_dir: Path | None = None,
+    initial_change: str | None = None,
 ) -> int:
     httpd, watcher = create_server(
         out,
@@ -2011,7 +2143,27 @@ def serve(
         watch=watch,
     )
     host, bound_port = httpd.server_address
-    url = f"http://{host}:{bound_port}/"
+    base_url = f"http://{host}:{bound_port}/"
+    slug = str(initial_change or "").strip()
+    url = format_viewer_change_url(base_url, slug) if slug else base_url
+    hint_root = (
+        config_dir.resolve()
+        if config_dir is not None
+        else (spec_root.parent.resolve() if spec_root is not None else out.parent.resolve())
+    )
+    my_pid = os.getpid()
+    if spec_root is not None:
+        try:
+            write_viewer_hint(
+                hint_root,
+                url=base_url,
+                port=bound_port,
+                pid=my_pid,
+                spec_root=spec_root,
+            )
+            atexit.register(remove_viewer_hint, hint_root, pid=my_pid)
+        except OSError:
+            pass
     sys.stdout.write(url + "\n")
     sys.stdout.flush()
     if open_browser:
@@ -2021,6 +2173,8 @@ def serve(
     except KeyboardInterrupt:
         return 0
     finally:
+        if spec_root is not None:
+            remove_viewer_hint(hint_root, pid=my_pid)
         if watcher is not None:
             watcher.stop()
         httpd.server_close()
@@ -2071,6 +2225,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Omit full Markdown ADR bodies from --export data.json and payload.js",
     )
     parser.add_argument(
+        "--change",
+        default="",
+        help="Open/print deep link focused on a specific change slug (?focus=<slug>&tab=change)",
+    )
+    parser.add_argument(
         "--no-watch",
         action="store_false",
         dest="watch",
@@ -2101,7 +2260,13 @@ def main(argv: list[str] | None = None) -> int:
     out = args.out if args.out is not None else args.config_dir / ".specplane" / "view"
     payload, _errors = build_payload_safe(spec_root, project_id, watch=bool(args.watch))
     write_site(payload, out)
-    return serve(out, args.open_browser, spec_root, project_id, port=args.port, watch=bool(args.watch))
+    initial_change = str(getattr(args, "change", "") or "").strip() or None
+    serve_kwargs: dict[str, Any] = {"port": args.port, "watch": bool(args.watch)}
+    if args.config_dir.resolve() != spec_root.parent.resolve():
+        serve_kwargs["config_dir"] = args.config_dir
+    if initial_change is not None:
+        serve_kwargs["initial_change"] = initial_change
+    return serve(out, args.open_browser, spec_root, project_id, **serve_kwargs)
 
 
 if __name__ == "__main__":
