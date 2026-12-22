@@ -248,7 +248,11 @@ def _public_change(
     if isinstance(raw_attempted, (list, dict)) and len(raw_attempted) > 0:
         payload["has_attempted"] = True
     try:
-        proj = build_change_projection(kernel, slug)
+        proj = build_change_projection(
+            kernel,
+            slug,
+            promoted_commit=str(row.get("promoted_commit") or ""),
+        )
         if proj is not None:
             proj["subgraph_mermaid"] = _subgraph_mermaid(proj)
             proj["subject_diagrams"] = _subject_diagrams_for_change(kernel, change, proj)
@@ -2012,7 +2016,97 @@ def _filter_payload_for_export(
         "disclosure_warning": disclosure_warning,
     }
     filtered["export_manifest"] = manifest
+    _sanitize_export_payload(filtered)
     return filtered, manifest
+
+
+_EXPORT_STRIP_KEYS = frozenset({"worktree"})
+
+
+def _strip_export_private_keys(obj: Any) -> Any:
+    """Recursively drop private keys (e.g. sibling worktree names) from exported payloads."""
+    if isinstance(obj, dict):
+        return {
+            k: _strip_export_private_keys(v)
+            for k, v in obj.items()
+            if k not in _EXPORT_STRIP_KEYS
+        }
+    if isinstance(obj, list):
+        return [_strip_export_private_keys(item) for item in obj]
+    return obj
+
+
+def _sanitize_export_payload(payload: dict[str, Any]) -> None:
+    """Enforce static-export privacy policy across full and scoped exports."""
+    sanitized_changes: list[dict[str, Any]] = []
+    for raw_c in payload.get("changes") or []:
+        if not isinstance(raw_c, dict):
+            continue
+        c_copy = dict(raw_c)
+        raw_idiff = c_copy.get("intent_diff")
+        if isinstance(raw_idiff, dict):
+            idiff_copy = dict(raw_idiff)
+            risks = dict(idiff_copy.get("risks") or {})
+            raw_overlaps = risks.get("blast_overlaps")
+            if isinstance(raw_overlaps, list):
+                kept_overlaps: list[dict[str, Any]] = []
+                for ov in raw_overlaps:
+                    if not isinstance(ov, dict):
+                        continue
+                    if str(ov.get("source") or "").strip().lower() == "worktree":
+                        continue
+                    ov_clean = {
+                        k: v
+                        for k, v in ov.items()
+                        if k not in {"worktree", "branch"}
+                    }
+                    kept_overlaps.append(ov_clean)
+                risks["blast_overlaps"] = kept_overlaps
+            idiff_copy["risks"] = risks
+            rp = idiff_copy.get("review_prompt")
+            if isinstance(rp, dict):
+                rp_copy = dict(rp)
+                rp_copy["running"] = False
+                rp_copy["url"] = ""
+                has_local_direct = any(
+                    str(ov.get("overlap_kind") or "") == "direct"
+                    for ov in (risks.get("blast_overlaps") or [])
+                    if isinstance(ov, dict)
+                )
+                if not has_local_direct and isinstance(rp_copy.get("triggers"), list):
+                    rp_copy["triggers"] = [
+                        t for t in rp_copy["triggers"] if t != "blast_overlap"
+                    ]
+                idiff_copy["review_prompt"] = rp_copy
+            c_copy["intent_diff"] = idiff_copy
+        sanitized_changes.append(c_copy)
+    payload["changes"] = sanitized_changes
+
+    for section in ("records", "changes", "impacts", "decisions", "timeline", "gaps"):
+        if section in payload:
+            payload[section] = _strip_export_private_keys(payload[section])
+
+    payload["activity"] = {
+        "enabled": False,
+        "lines": ["Local command events are omitted from static exports."],
+        "text": "Local command events are omitted from static exports.",
+        "star": False,
+        "remind": False,
+        "star_url": "https://github.com/gauravbaruah/SpecPlane",
+        "issue_url": "https://github.com/gauravbaruah/SpecPlane/issues/new",
+    }
+    payload["provenance"] = {
+        "enabled": False,
+        "events": [],
+        "total_seen": 0,
+        "total_events": 0,
+        "total_bytes": 0,
+        "size_label": "0 B",
+        "milestone_step": 10000,
+        "over_milestone": False,
+        "worktrees": [],
+        "omitted_in_export": True,
+    }
 
 
 def export_site(

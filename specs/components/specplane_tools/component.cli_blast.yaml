@@ -11,10 +11,15 @@ meta:
   - cli
   last_updated: '2026-12-22'
   status: draft
-  version: "1.5.11"
+  version: "1.5.12"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-22"
+  author: "advisor_g_integrity"
+  summary: "Peer-worktree graph & proposed-edge overlaps; locked meta, reverse tail, outcome helper."
+  breaking: false
+  decision_ids: ["decision.advisor_g_integrity"]
 - date: "2026-12-22"
   author: "advisor_c_hardening"
   summary: "Scope governed risk-tier escalation in build_change_projection and classify_change_risk_tier to directly touched foundations, entity fields/owned seams, runtime containers, open/proposed decisions, and direct overlaps."

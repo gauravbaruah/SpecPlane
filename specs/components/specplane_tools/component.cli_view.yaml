@@ -8,11 +8,16 @@ meta:
   tags: ["kernel", "cli", "viewer"]
   last_updated: "2026-12-22"
   status: "draft"
-  version: "1.6.12"
+  version: "1.6.13"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-22"
+    author: "advisor_g_integrity"
+    summary: "Pass promoted_commit; label archived diffs; sanitize worktree metadata on --export."
+    breaking: false
+    decision_ids: ["decision.advisor_g_integrity"]
   - date: "2026-12-22"
     author: "advisor_c_hardening"
     summary: "Parse --focus-depth as non-negative integer or 'all' (defaulting --focus to depth 1), decouple provenance_enabled() from telemetry.enabled(), and render item-level list diffs in app.js."

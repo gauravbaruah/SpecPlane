@@ -1,0 +1,86 @@
+change_id: advisor_g_integrity
+kind: fix
+criteria:
+  - id: criterion.historical_intent_diff_fidelity
+    promise: component.cli_promote
+    outcome: "Archived Intent-Diffs preserve the original before/after state via promotion_snapshot.json or git parent reconstruction, and explicitly report before_unavailable instead of substituting today's live spec."
+  - id: criterion.mcp_domain_outcome_parity
+    promise: component.mcp_stdio
+    outcome: "MCP provenance records domain_outcome, ok, execution_status, and structured summaries matching CLI verification results without altering the 12 MCP tool definitions."
+  - id: criterion.per_worktree_proposed_edge_overlaps
+    promise: component.cli_blast
+    outcome: "detect_blast_overlaps evaluates each sibling worktree against its own Kernel graph and incorporates proposed structural edges from delta.yaml."
+  - id: criterion.static_export_worktree_sanitization
+    promise: component.cli_view
+    outcome: "Static --export (full and --focus) strips sibling worktree overlaps, branch/worktree keys, and local server URLs so no sentinel metadata leaks into data.json or payload.js."
+  - id: criterion.scoped_ci_no_spec_impact
+    promise: component.cli_check_sync
+    outcome: "ci_gate.py ignores commit-level SpecPlane-No-Spec-Impact trailers on mixed-impact PRs and fails closed when an exemption accompanies live spec or change-packet edits."
+  - id: criterion.provenance_concurrency_and_tail_perf
+    promise: component.cli_blast
+    outcome: "Concurrent provenance writers keep exact line counts in atomically replaced events.meta.json with valid JSONL rows, and reverse-block tail reading returns exact trailing lines without full-file scans."
+sensors:
+  - id: sensor_historical_intent_diff_fidelity
+    criteria: [criterion.historical_intent_diff_fidelity]
+    promise: component.cli_promote
+    must: "Promote A then Promote B keeps A's Intent-Diff showing its original before/after state via snapshot or git parent, and marks unavailable when neither exists"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_advisor_g_integrity.TestAdvisorGIntegrity.test_historical_intent_diff_preserves_original_before_after_across_promotions
+  - id: sensor_no_live_spec_substitution_for_archived
+    criteria: [criterion.historical_intent_diff_fidelity]
+    promise: component.cli_promote
+    must_not: "Archived Intent-Diff MUST NOT substitute today's live spec as its before-state when snapshot and git history are unavailable"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_advisor_g_integrity.TestAdvisorGIntegrity.test_historical_intent_diff_preserves_original_before_after_across_promotions
+  - id: sensor_mcp_provenance_failed_outcomes
+    criteria: [criterion.mcp_domain_outcome_parity]
+    promise: component.mcp_stdio
+    must: "MCP check_sync, run, and validate failures record ok=false, domain_outcome=fail, and structured summary in .specplane/events.jsonl"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_advisor_g_integrity.TestAdvisorGIntegrity.test_mcp_provenance_records_failed_verification_outcomes
+  - id: sensor_cross_worktree_peer_graph_overlaps
+    criteria: [criterion.per_worktree_proposed_edge_overlaps]
+    promise: component.cli_blast
+    must: "detect_blast_overlaps detects semantic conflicts introduced by divergent sibling worktree graphs and proposed delta.yaml edges"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_advisor_g_integrity.TestAdvisorGIntegrity.test_cross_worktree_overlap_uses_peer_worktree_graph_and_proposed_edges
+  - id: sensor_export_strips_worktree_sentinels
+    criteria: [criterion.static_export_worktree_sanitization]
+    promise: component.cli_view
+    must_not: "Full and scoped static --export bundles MUST NOT leak sibling worktree names, branches, peer change IDs, or sentinel tokens in data.json or payload.js"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_advisor_g_integrity.TestAdvisorGIntegrity.test_static_export_strips_worktree_metadata_and_sentinel_strings
+  - id: sensor_ci_gate_rejects_mixed_impact_trailer
+    criteria: [criterion.scoped_ci_no_spec_impact]
+    promise: component.cli_check_sync
+    must_not: "A SpecPlane-No-Spec-Impact trailer on one commit MUST NOT exempt a mixed-impact PR or live spec edits from CI verification"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_advisor_g_integrity.TestAdvisorGIntegrity.test_ci_gate_rejects_mixed_impact_pr_with_no_spec_impact_trailer
+  - id: sensor_concurrent_provenance_writers
+    criteria: [criterion.provenance_concurrency_and_tail_perf]
+    promise: component.cli_blast
+    must: "20 concurrent provenance writers produce valid JSONL rows and exact events.meta.json count"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_advisor_g_integrity.TestAdvisorGIntegrity.test_concurrent_provenance_writers_maintain_exact_count_and_valid_jsonl
+  - id: sensor_reverse_seek_tail_reader
+    criteria: [criterion.provenance_concurrency_and_tail_perf]
+    promise: component.cli_blast
+    must: "Reverse-block _tail_nonempty_lines returns exact trailing 200 lines from a 50,000-line JSONL log"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_advisor_g_integrity.TestAdvisorGIntegrity.test_tail_nonempty_lines_reverse_seek_handles_large_log_fast

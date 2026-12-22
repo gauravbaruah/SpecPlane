@@ -8,11 +8,16 @@ meta:
   tags: ["kernel", "mcp"]
   last_updated: "2026-12-22"
   status: "draft"
-  version: "1.6.14"
+  version: "1.6.15"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-22"
+    author: "advisor_g_integrity"
+    summary: "Log real domain_outcome/execution_status/summary via _dispatch_with_outcome."
+    breaking: false
+    decision_ids: ["decision.advisor_g_integrity"]
   - date: "2026-12-22"
     author: "slice2_provenance_companion_modes"
     summary: "Append structured repo-local .specplane/events.jsonl events with caller=mcp alongside existing record_command() calls inside handle_request without adding a 13th MCP tool."

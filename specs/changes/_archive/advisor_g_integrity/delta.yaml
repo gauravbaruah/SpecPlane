@@ -1,0 +1,11 @@
+MODIFIED:
+  - id: component.cli_promote
+    summary: "Save promotion_snapshot.json on promote; read snapshot/git parent or mark unavailable."
+  - id: component.cli_blast
+    summary: "Peer-worktree graph & proposed-edge overlaps; locked meta, reverse tail, outcome helper."
+  - id: component.cli_check_sync
+    summary: "Ignore mixed-impact No-Spec-Impact trailers; reject exemptions touching specs/changes."
+  - id: component.mcp_stdio
+    summary: "Log real domain_outcome/execution_status/summary via _dispatch_with_outcome."
+  - id: component.cli_view
+    summary: "Pass promoted_commit; label archived diffs; sanitize worktree metadata on --export."
