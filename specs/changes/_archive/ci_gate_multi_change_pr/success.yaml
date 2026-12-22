@@ -1,0 +1,15 @@
+change_id: ci_gate_multi_change_pr
+kind: fix
+criteria:
+  - id: criterion.ci_gate_multi_change_pr
+    promise: component.cli_check_sync
+    outcome: "On PRs containing multiple normal change packets, ci_gate.py passes when union coverage and each change's own promise scope pass, and still fails when any additional changed spec is uncovered."
+sensors:
+  - id: sensor_ci_gate_multi_change_pr
+    criteria: [criterion.ci_gate_multi_change_pr]
+    promise: component.cli_check_sync
+    must: "multi-change PR with disjoint slices passes ci_gate and an extra uncovered spec still fails union coverage"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_ci_gate.CiGateTests.test_multi_change_pr_disjoint_slices_pass_and_uncovered_fails

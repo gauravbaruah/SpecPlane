@@ -22,6 +22,7 @@ if __package__:
         accept_ids,
         blast,
         build_acceptance_criteria,
+        build_change_projection,
         build_context,
         build_timeline,
         change_ledger,
@@ -36,6 +37,7 @@ if __package__:
         format_history,
         format_list_gaps,
         format_not_found_id,
+        format_pr_summary,
         format_promote,
         format_reconcile,
         format_retrieve,
@@ -68,6 +70,7 @@ else:
         accept_ids,
         blast,
         build_acceptance_criteria,
+        build_change_projection,
         build_context,
         build_timeline,
         change_ledger,
@@ -82,6 +85,7 @@ else:
         format_history,
         format_list_gaps,
         format_not_found_id,
+        format_pr_summary,
         format_promote,
         format_reconcile,
         format_retrieve,
@@ -166,7 +170,9 @@ def cmd_context(args: argparse.Namespace) -> int:
         sys.stderr.write(f"spec root does not exist: {spec_root} (pass --spec-root)\n")
         return 1
     kernel = load_kernel(spec_root)
-    payload = build_context(kernel, args.target, args.change or None)
+    payload = build_context(
+        kernel, args.target, args.change or None, config_dir=args.config_dir
+    )
     print(format_context(kernel, payload, history_mode=args.history), end="")
     if payload.get("unknown"):
         sys.stderr.write(format_not_found_id(kernel, args.target) + "\n")
@@ -180,7 +186,7 @@ def cmd_blast(args: argparse.Namespace) -> int:
         sys.stderr.write(f"spec root does not exist: {spec_root} (pass --spec-root)\n")
         return 1
     kernel = load_kernel(spec_root)
-    payload = blast(kernel, args.spec_id)
+    payload = blast(kernel, args.spec_id, config_dir=args.config_dir)
     if payload is None:
         sys.stderr.write(format_not_found_id(kernel, args.spec_id) + "\n")
         return 1
@@ -515,6 +521,24 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_pr_summary(args: argparse.Namespace) -> int:
+    spec_root = resolve_spec_root(args.spec_root, args.config_dir)
+    if not spec_root.is_dir():
+        sys.stderr.write(f"spec root does not exist: {spec_root} (pass --spec-root)\n")
+        return 1
+    slug = str(getattr(args, "change", "") or getattr(args, "slug", "") or "").strip()
+    if not slug:
+        sys.stderr.write("pr-summary requires a change slug (positional or --change <slug>)\n")
+        return 2
+    kernel = load_kernel(spec_root)
+    proj = build_change_projection(kernel, slug, config_dir=args.config_dir)
+    if proj is None:
+        sys.stderr.write(f"change not found: {slug}\n")
+        return 1
+    print(format_pr_summary(proj, fmt=str(getattr(args, "format", "md") or "md")), end="")
+    return 0
+
+
 def cmd_view(args: argparse.Namespace) -> int:
     if __package__:
         from .view import build_payload_safe, current_project_id, export_site, serve, write_site
@@ -547,7 +571,13 @@ def cmd_view(args: argparse.Namespace) -> int:
     port = int(getattr(args, "port", 8765))
     payload, _errors = build_payload_safe(spec_root, project_id, watch=watch)
     write_site(payload, out)
-    return serve(out, args.open_browser, spec_root, project_id, port=port, watch=watch)
+    initial_change = str(getattr(args, "change", "") or "").strip() or None
+    serve_kwargs: dict[str, object] = {"port": port, "watch": watch}
+    if args.config_dir.resolve() != spec_root.parent.resolve():
+        serve_kwargs["config_dir"] = args.config_dir
+    if initial_change is not None:
+        serve_kwargs["initial_change"] = initial_change
+    return serve(out, args.open_browser, spec_root, project_id, **serve_kwargs)
 
 
 def cmd_usage(args: argparse.Namespace) -> int:
@@ -1015,6 +1045,30 @@ def build_parser() -> argparse.ArgumentParser:
     add_root_args(p_mcp)
     p_mcp.set_defaults(func=cmd_mcp)
 
+    p_pr = sub.add_parser(
+        "pr-summary",
+        help="Render a deterministic Markdown or JSON PR summary for a change packet",
+    )
+    add_root_args(p_pr)
+    p_pr.add_argument(
+        "slug",
+        nargs="?",
+        default="",
+        help="Change folder slug (optional if --change is passed)",
+    )
+    p_pr.add_argument(
+        "--change",
+        default="",
+        help="Change folder slug (specs/changes/<slug>/)",
+    )
+    p_pr.add_argument(
+        "--format",
+        choices=("md", "json"),
+        default="md",
+        help="Output format (default: md)",
+    )
+    p_pr.set_defaults(func=cmd_pr_summary)
+
     p_view = sub.add_parser(
         "view",
         help="Human readout of retrieve. Generate .specplane/view and serve 127.0.0.1",
@@ -1068,6 +1122,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=False,
         help="Omit full Markdown ADR bodies from --export data.json and payload.js",
+    )
+    p_view.add_argument(
+        "--change",
+        default="",
+        help="Open/print deep link focused on a specific change slug (?focus=<slug>&tab=change)",
     )
     p_view.add_argument(
         "--no-watch",

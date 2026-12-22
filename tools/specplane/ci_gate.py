@@ -164,6 +164,7 @@ def gate(
     deferred_invalid: set[str] = set()
     nsi_valid: set[str] = set()
     nsi_invalid: set[str] = set()
+    kernel = None
     if slugs:
         kernel = load_kernel(spec_root)
         for slug in slugs:
@@ -228,7 +229,12 @@ def gate(
         if _invoke(repo, ["check_sync", *root, *repo_args]) != 0:
             failed = True
     for slug in normal_slugs:
-        if _invoke(repo, ["check_sync", *root, *repo_args, "--change", slug]) != 0:
+        scoped_args = ["check_sync", *root, *repo_args, "--change", slug]
+        if len(normal_slugs) > 1 and kernel is not None:
+            _, ch = resolve_change(kernel, slug)
+            if ch is not None and ch.promise_ids:
+                scoped_args.extend(["--changed-ids", ",".join(ch.promise_ids)])
+        if _invoke(repo, scoped_args) != 0:
             failed = True
         if _invoke(repo, ["run", *root, *repo_args, "--change", slug]) != 0:
             failed = True

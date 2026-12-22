@@ -2027,7 +2027,78 @@
         changeBlast ? "declared promise · derived reach" : "derived · kernel impact"
       );
     const absence = absenceLine(graph, persp);
-    return graphBlock(cols, selected, onselect, h("div", {}, [absence, panel]), "derived · kernel impact", "blast");
+    const takeaway = perspectiveTakeawayBox(graph, persp);
+    return graphBlock(cols, selected, onselect, h("div", {}, [takeaway, absence, panel]), "derived · kernel impact", "blast");
+  }
+
+  function perspectiveTakeawayBox(graph, persp) {
+    const p = (graph && graph.perspectives) || {};
+    const affected = (graph && graph.affected) || [];
+    const MAX_ROWS = 8;
+    let subtitle = "";
+    let body = null;
+
+    if (persp === "system") {
+      subtitle = "Structural reach — which specs and hop distances this change touches.";
+      const counts = {};
+      affected.forEach(function (n) {
+        const lvl = String(n.level || "other");
+        counts[lvl] = (counts[lvl] || 0) + 1;
+      });
+      const order = ["system", "container", "capability", "component", "foundation"];
+      const pills = order.filter(function (k) { return counts[k]; }).map(function (k) {
+        return h("span", { class: "level-pill" }, [k + ": " + counts[k]]);
+      });
+      body = pills.length ? h("div", { class: "persp-pills" }, pills) : h("div", { class: "quiet" }, ["No affected nodes."]);
+    } else {
+      let rows = [];
+      if (persp === "product") {
+        subtitle = "User outcomes, flows, and product promises in this blast.";
+        rows = ((p.product || {}).items || []).map(function (item) {
+          return [item.subject, item.kind || "product", item.summary || item.detail || item.text || ""];
+        });
+      } else if (persp === "quality") {
+        subtitle = "Acceptance criteria, tests, journeys, and runtime contracts to verify.";
+        const q = p.quality || {};
+        ["criteria", "verification", "journeys", "sensors", "contracts", "rollout"].forEach(function (key) {
+          (q[key] || []).forEach(function (item) {
+            rows.push([item.subject, item.kind || key, item.summary || item.detail || item.statement || ""]);
+          });
+        });
+      } else if (persp === "governance") {
+        subtitle = "Legal, privacy, security constraints, and foundation invariants.";
+        rows = ((p.governance || {}).concerns || []).map(function (item) {
+          return [item.subject, item.concern || "concern", item.detail || item.statement || item.source || ""];
+        });
+      } else if (persp === "ownership") {
+        subtitle = "Who owns the affected specs and declared code paths.";
+        rows = ((p.ownership || {}).associations || []).map(function (item) {
+          return [item.subject, item.owner || "unowned", item.source || item.epistemic_state || ""];
+        });
+      }
+      if (rows.length) {
+        const shown = rows.slice(0, MAX_ROWS);
+        const extra = rows.length - shown.length;
+        body = h("div", { class: "persp-items" }, [
+          ...shown.map(function (r) {
+            return h("div", { class: "persp-row" }, [
+              r[0] ? idLink(r[0]) : null,
+              r[1] ? h("span", { class: "level-pill" }, [String(r[1])]) : null,
+              r[2] ? h("span", { class: "persp-detail" }, [String(r[2])]) : null,
+            ]);
+          }),
+          extra > 0 ? h("div", { class: "quiet" }, ["+" + extra + " more item(s) — select nodes above to inspect."]) : null,
+        ]);
+      } else {
+        body = h("div", { class: "quiet" }, ["Nothing declared for this perspective in the affected subgraph."]);
+      }
+    }
+
+    return h("div", { class: "persp-takeaway" }, [
+      h("div", { class: "why-head" }, ["Takeaway · " + persp.charAt(0).toUpperCase() + persp.slice(1)]),
+      h("div", { class: "persp-sub" }, [subtitle]),
+      body,
+    ]);
   }
 
   function perspectiveSubjects(graph, persp) {
@@ -2257,6 +2328,9 @@
       themeVariables: {
         darkMode: dark,
         background: token("--bg-sunken"),
+        textColor: token("--ink-1"),
+        attributeBackgroundColorOdd: token("--bg-surface"),
+        attributeBackgroundColorEven: token("--bg-raised"),
         fontFamily: "Schibsted Grotesk, sans-serif",
         fontSize: "14px",
         primaryColor: token("--bg-surface"),
@@ -2598,6 +2672,10 @@
     const node = route.query.get("node") || "";
     const persp = route.query.get("persp") || "system";
     const sync = change.check_sync || {};
+    const idiff = change.intent_diff || null;
+    if (idiff) {
+      return intentDiffChangePage(route, change, idiff, graph, sync, node, persp);
+    }
     return h("div", { class: "split" }, [
       h("div", { class: "copy" }, [
         h("div", { class: "identity" }, [
@@ -2651,6 +2729,424 @@
           go("change/" + change.id, { persp: persp, node: id });
         }),
       ]),
+    ]);
+  }
+
+  function formatDiffValue(val) {
+    if (val === null || val === undefined) return "(none)";
+    if (typeof val === "object") {
+      try { return JSON.stringify(val); } catch (err) { return String(val); }
+    }
+    return String(val);
+  }
+
+  function roleLegendChip(role, label, count) {
+    return h("span", { class: "role-chip role-" + role }, [
+      h("span", { class: "role-dot" }),
+      label + (typeof count === "number" ? " (" + count + ")" : ""),
+    ]);
+  }
+
+  function riskSeamBanner(idiff) {
+    const risks = idiff.risks || {};
+    const prompt = idiff.review_prompt || {};
+    const newCaps = risks.new_capabilities || [];
+    const invs = risks.foundation_invariants || [];
+    const seams = risks.entity_seams || [];
+    const assumps = risks.runtime_assumptions || [];
+    const drifts = risks.structural_drift_warnings || [];
+    const total = newCaps.length + invs.length + seams.length + assumps.length + drifts.length;
+    if (!total && prompt.tier !== "warning") {
+      return h("div", { class: "risk-banner risk-quiet" }, [
+        h("span", { class: "risk-title" }, ["No elevated seam or invariant triggers detected on this change."]),
+      ]);
+    }
+    const items = [];
+    if (newCaps.length) {
+      items.push(h("div", { class: "risk-row" }, [
+        h("span", { class: "risk-tag" }, ["New capability"]),
+        h("span", {}, newCaps.map(idLink)),
+      ]));
+    }
+    invs.forEach(function (inv) {
+      items.push(h("div", { class: "risk-row" }, [
+        h("span", { class: "risk-tag" }, ["Invariant"]),
+        h("span", {}, [h("span", { class: "mono" }, [inv.foundation || ""]), " · ", inv.id || "", ": ", inv.rule || ""]),
+      ]));
+    });
+    seams.forEach(function (seam) {
+      let detail;
+      if (seam.role === "owner") {
+        const usedBy = (seam.used_by_capabilities || []).join(", ");
+        const cascade = (seam.delete_cascade || []).join(", ");
+        detail = " (owned by " + (seam.owner || "unknown")
+          + (usedBy ? " · used by " + usedBy : "")
+          + (cascade ? " · cascade: " + cascade : "") + ")";
+      } else {
+        const cascade = (seam.delete_cascade || []).join(", ");
+        detail = " (consumed by " + (seam.consumer || "unknown")
+          + " · owned by " + (seam.owner || "unknown")
+          + (cascade ? " · cascade: " + cascade : "") + ")";
+      }
+      items.push(h("div", { class: "risk-row" }, [
+        h("span", { class: "risk-tag" }, ["Entity seam"]),
+        h("span", {}, [h("span", { class: "mono" }, [seam.entity || ""]), detail]),
+      ]));
+    });
+    assumps.forEach(function (item) {
+      items.push(h("div", { class: "risk-row" }, [
+        h("span", { class: "risk-tag" }, ["Runtime"]),
+        h("span", {}, [h("span", { class: "mono" }, [item.container || ""]), ": ", item.assumption || ""]),
+      ]));
+    });
+    drifts.forEach(function (warn) {
+      items.push(h("div", { class: "risk-row" }, [
+        h("span", { class: "risk-tag risk-tag-warn" }, ["Drift hint"]),
+        h("span", {}, [warn]),
+      ]));
+    });
+    return h("div", { class: "risk-banner risk-warn" }, [
+      h("div", { class: "risk-head" }, [
+        h("span", { class: "risk-title" }, [
+          prompt.tier === "warning" ? "⚠ High-impact change — review invariants & seams" : "Seam & invariant notes",
+        ]),
+        (prompt.triggers || []).length
+          ? h("span", { class: "quiet mono" }, [prompt.triggers.join(" · ")])
+          : null,
+      ]),
+      h("div", { class: "risk-list" }, items),
+    ]);
+  }
+
+  function intentDiffBeforeAfterTab(idiff) {
+    const diffs = idiff.diffs || [];
+    if (!diffs.length) {
+      return h("div", { class: "gap-empty" }, ["No ADDED, MODIFIED, or REMOVED entries declared in delta.yaml."]);
+    }
+    return h("div", { class: "diff-cards" }, diffs.map(function (d) {
+      const op = String(d.op || "modify").toLowerCase();
+      const mode = String(d.mode || "prose");
+      const before = d.before || null;
+      const fields = d.field_diffs || [];
+      const drifts = d.drift_warnings || [];
+      const roleCls = op === "added" ? "role-added" : (op === "removed" || op === "retire" || op === "replace") ? "role-retired" : "role-modified";
+      return h("div", { class: "diff-card" }, [
+        h("div", { class: "diff-card-head" }, [
+          h("span", { class: "role-chip " + roleCls }, [op.toUpperCase()]),
+          d.id ? h("span", { class: "mono diff-id" }, [idLink(d.id)]) : null,
+          h("span", { class: "level-pill" }, [mode]),
+        ]),
+        fields.length ? h("div", { class: "diff-fields" }, fields.map(function (fd) {
+          return h("div", { class: "diff-field-row" }, [
+            h("span", { class: "mono diff-field-op" }, [fd.op || "set"]),
+            h("span", { class: "mono diff-field-path" }, [fd.path || ""]),
+            h("span", { class: "diff-val diff-before" }, [formatDiffValue(fd.before)]),
+            h("span", { class: "diff-arrow" }, ["→"]),
+            h("span", { class: "diff-val diff-after" }, [formatDiffValue(fd.after)]),
+          ]);
+        })) : null,
+        h("div", { class: "diff-split" }, [
+          h("div", { class: "diff-pane" }, [
+            h("div", { class: "kicker" }, ["Live now"]),
+            before
+              ? h("div", {}, [
+                before.purpose ? h("div", {}, [before.purpose]) : h("div", { class: "quiet" }, ["(no live purpose text)"]),
+                h("div", { class: "quiet mono diff-meta" }, [
+                  [before.status ? "status: " + before.status : "", before.version ? "v" + before.version : "", before.responsibilities_count ? before.responsibilities_count + " resp." : ""].filter(Boolean).join(" · "),
+                ]),
+              ])
+              : h("div", { class: "quiet" }, [op === "added" ? "Not yet on live specs." : "(no live spec matched)"]),
+          ]),
+          h("div", { class: "diff-pane" }, [
+            h("div", { class: "kicker" }, ["Proposed delta"]),
+            d.summary
+              ? h("div", {}, [d.summary])
+              : h("div", { class: "quiet" }, [fields.length ? "Structured patch only (no prose summary)." : "(no delta summary)"]),
+          ]),
+        ]),
+        drifts.length ? h("div", { class: "diff-drifts" }, drifts.map(function (w) {
+          return h("div", { class: "diff-drift-line" }, ["⚠ " + w]);
+        })) : null,
+      ]);
+    }));
+  }
+
+  function intentDiffEvidenceTab(idiff, sync) {
+    const ev = idiff.evidence || {};
+    const sensors = ev.sensors || [];
+    const criteria = ev.criteria || [];
+    const counters = [
+      ["Criteria", ev.criteria_total || 0],
+      ["Sensors", ev.sensors_total || 0],
+      ["Bound", ev.bound_count || 0],
+      ["must_not", ev.must_not_count || 0],
+      ["Passed", ev.passed_count || 0],
+      ["Failed", ev.failed_count || 0],
+      ["Not run", ev.not_run_count || 0],
+      ["Manual", ev.manual_count || 0],
+    ];
+    return h("div", { class: "intent-ev" }, [
+      h("div", { class: "ev-counters" }, counters.map(function (pair) {
+        return h("div", { class: "ev-counter" }, [
+          h("div", { class: "ev-num" }, [String(pair[1])]),
+          h("div", { class: "ev-label" }, [pair[0]]),
+        ]);
+      })),
+      ev.stale ? h("div", { class: "risk-banner risk-warn" }, [
+        h("div", { class: "risk-title" }, ["⚠ Committed evidence.json is stale (" + (ev.stale_reasons || []).join(", ") + ")."]),
+      ]) : null,
+      sensors.length ? h("table", { class: "index ev-table" }, [
+        h("thead", {}, [
+          h("tr", {}, [
+            h("th", {}, ["Sensor"]),
+            h("th", {}, ["Polarity"]),
+            h("th", {}, ["Claim"]),
+            h("th", {}, ["Binding"]),
+            h("th", {}, ["Status"]),
+          ]),
+        ]),
+        h("tbody", {}, sensors.map(function (s) {
+          const stCls = s.status === "passed" ? "lc-ok" : (s.status === "not_run" ? "lc-warn" : "lc-err");
+          return h("tr", {}, [
+            h("td", { class: "mono" }, [s.id || "(unnamed)"]),
+            h("td", {}, [h("span", { class: "level-pill" + (s.polarity === "must_not" ? " pill-must-not" : "") }, [s.polarity || "must"])]),
+            h("td", {}, [s.claim || ""]),
+            h("td", { class: "mono quiet" }, [s.evidence || "none"]),
+            h("td", {}, [h("span", { class: "lc-pill " + stCls }, [s.status || "not_run"])]),
+          ]);
+        })),
+      ]) : h("div", { class: "gap-empty" }, ["No sensors declared in success.yaml."]),
+      criteria.length ? block("Acceptance criteria", "success.yaml criteria", criteria.map(function (c) {
+        return h("div", { class: "item" }, [
+          h("span", { class: "mono" }, [c.id || ""]),
+          c.promise ? h("span", { class: "quiet" }, [" · ", idLink(c.promise)]) : null,
+          c.outcome ? h("div", {}, [c.outcome]) : null,
+        ]);
+      })) : null,
+      block("Coverage & honesty", "check_sync · run", [
+        h("div", { class: "item" }, ["Declared coverage and bound exits do not certify behavior. The viewer does not invoke checks."]),
+        kvRow([
+          ["coverage", sync.coverage || ""],
+          ["sensors", sync.sensors || ""],
+          ["behavior", sync.behavior || "unverified"],
+        ]),
+      ]),
+    ]);
+  }
+
+  function intentDiffDecisionTab(change, idiff) {
+    const dec = idiff.decision || {};
+    const adrs = dec.linked_adrs || [];
+    const blocks = [];
+    if (dec.exists) {
+      blocks.push(block("Change decision", "decision.md", [
+        h("div", { class: "item" }, [
+          h("div", { class: "diag-meta" }, [
+            dec.status ? h("span", { class: "lc-pill " + (dec.status === "decided" ? "lc-ok" : "lc-warn") }, [dec.status]) : null,
+            ...(dec.decision_ids || []).map(function (id) { return h("span", { class: "level-pill" }, [id]); }),
+          ]),
+          dec.summary ? h("div", {}, [dec.summary]) : null,
+          dec.body_omitted ? h("div", { class: "quiet" }, ["Decision body omitted from this export."]) : (dec.body_preview ? h("pre", { class: "dec-preview" }, [dec.body_preview]) : null),
+          (dec.supersedes || []).length ? h("div", { class: "quiet mono" }, ["supersedes: " + dec.supersedes.join(", ")]) : null,
+          dec.superseded_by ? h("div", { class: "quiet mono" }, ["superseded_by: " + dec.superseded_by]) : null,
+        ]),
+      ]));
+    }
+    if (adrs.length) {
+      blocks.push(block("Linked ADRs", "specs/decisions/", adrs.map(function (adr) {
+        return h("div", { class: "item" }, [
+          h("div", { class: "diag-meta" }, [
+            h("span", { class: "mono" }, [adr.id || ""]),
+            adr.status ? h("span", { class: "lc-pill " + (adr.status === "decided" ? "lc-ok" : "lc-warn") }, [adr.status]) : null,
+          ]),
+          adr.summary ? h("div", {}, [adr.summary]) : null,
+        ]);
+      })));
+    }
+    const extra = decisionMetaBlock(Object.assign({}, change, { decision: { exists: false } }));
+    if (extra) blocks.push(extra);
+    if (!blocks.length) {
+      return h("div", { class: "gap-empty" }, ["No decision.md or linked ADRs for this change."]);
+    }
+    return h("div", {}, blocks);
+  }
+
+  function themeSubgraphMermaid(source) {
+    if (!source) return "";
+    const dark = (document.documentElement.getAttribute("data-theme") || systemTheme()) === "dark";
+    const defs = dark ? {
+      added: "fill:#143322,stroke:#4ade80,color:#dcfce7,stroke-width:3px;",
+      modified: "fill:#382810,stroke:#fbbf24,color:#fef3c7,stroke-width:3px;",
+      retired: "fill:#3b181b,stroke:#f87171,color:#fee2e2,stroke-width:3px;",
+      context: "fill:#23262d,stroke:#94a3b8,color:#e2e8f0,stroke-width:2.5px;",
+      foundation: "fill:#1e222a,stroke:#cbd5e1,color:#e2e8f0,stroke-width:2.5px,stroke-dasharray:6 4;",
+    } : {
+      added: "fill:#ccefd9,stroke:#15803d,color:#052e16,stroke-width:3px;",
+      modified: "fill:#fde3a7,stroke:#b45309,color:#451a03,stroke-width:3px;",
+      retired: "fill:#fccfcf,stroke:#b91c1c,color:#450a0a,stroke-width:3px;",
+      context: "fill:#e4e6eb,stroke:#64748b,color:#1e293b,stroke-width:2.5px;",
+      foundation: "fill:#e4e6eb,stroke:#475569,color:#1e293b,stroke-width:2.5px,stroke-dasharray:6 4;",
+    };
+    return String(source).replace(
+      /^(\s*classDef\s+(added|modified|retired|context|foundation)\s+)[^;]+;/gm,
+      function (_m, prefix, name) { return prefix + defs[name]; }
+    );
+  }
+
+  function intentDiffFlowsArchTab(route, change, subjDiags, activeTab, persp, node) {
+    const drole = route.query.get("drole") || "all";
+    const roles = [];
+    const seen = {};
+    subjDiags.forEach(function (d) {
+      const r = String(d.diagram_role || d.type || "diagram").trim();
+      if (r && !seen[r]) {
+        seen[r] = true;
+        roles.push(r);
+      }
+    });
+    const activeRole = drole !== "all" && seen[drole] ? drole : "all";
+    const shown = activeRole === "all"
+      ? subjDiags
+      : subjDiags.filter(function (d) {
+        return String(d.diagram_role || d.type || "diagram").trim() === activeRole;
+      });
+    const onSelectNode = function (id) {
+      if (DATA.records && DATA.records[id]) go("id/" + encodeURIComponent(id));
+    };
+    return h("div", { class: "flows-arch-wrap" }, [
+      roles.length > 1 ? h("div", { class: "flows-role-bar" }, [
+        h("button", {
+          type: "button",
+          class: "pill" + (activeRole === "all" ? " on" : ""),
+          on: { click: function () { go("change/" + change.id, { itab: activeTab, persp: persp, node: node, drole: "all" }); } },
+        }, ["All (" + subjDiags.length + ")"]),
+        ...roles.map(function (r) {
+          const count = subjDiags.filter(function (d) {
+            return String(d.diagram_role || d.type || "diagram").trim() === r;
+          }).length;
+          return h("button", {
+            type: "button",
+            class: "pill" + (activeRole === r ? " on" : ""),
+            on: { click: function () { go("change/" + change.id, { itab: activeTab, persp: persp, node: node, drole: r }); } },
+          }, [r + " (" + count + ")"]);
+        }),
+      ]) : null,
+      h("div", { class: "flows-arch-list" }, shown.map(function (d) {
+        const mode = String(d.preview_mode || "live");
+        return h("div", { class: "flow-card" }, [
+          h("div", { class: "flow-card-head" }, [
+            h("div", { class: "flow-card-title" }, [
+              idLink(d.spec_id),
+              h("span", { class: "flow-title-text" }, [d.title || ""]),
+            ]),
+            h("div", { class: "diag-meta" }, [
+              diagramBadges(d),
+              mode === "live_vs_proposed" ? h("span", { class: "lc-pill pill-proposed" }, ["Live vs. Proposed"]) : null,
+              mode === "proposed_only" ? h("span", { class: "lc-pill pill-proposed" }, ["Proposed"]) : null,
+            ]),
+          ]),
+          d.description ? h("div", { class: "quiet" }, [d.description]) : null,
+          mode === "live_vs_proposed"
+            ? h("div", { class: "flows-compare" }, [
+              h("div", { class: "flow-pane" }, [
+                h("div", { class: "kicker" }, ["Live now"]),
+                diagramPicture({ mermaid: d.live_mermaid || "" }, node, onSelectNode),
+              ]),
+              h("div", { class: "flow-pane" }, [
+                h("div", { class: "kicker" }, ["Proposed (patched)"]),
+                diagramPicture({ mermaid: d.proposed_mermaid || "" }, node, onSelectNode),
+              ]),
+            ])
+            : diagramPicture({ mermaid: d.mermaid || d.proposed_mermaid || "" }, node, onSelectNode),
+        ]);
+      })),
+    ]);
+  }
+
+  function intentDiffChangePage(route, change, idiff, graph, sync, node, persp) {
+    const subjDiags = idiff.subject_diagrams || [];
+    const allowedTabs = ["before_after", "evidence", "decision"];
+    const tabItems = [
+      ["before_after", "Before / After"],
+      ["evidence", "Criteria & Evidence"],
+      ["decision", "Decision & Tradeoffs"],
+    ];
+    if (subjDiags.length) {
+      allowedTabs.push("flows_arch");
+      tabItems.push(["flows_arch", "Flows & Architecture (" + subjDiags.length + ")"]);
+    }
+    const itab = route.query.get("itab") || "before_after";
+    const activeTab = allowedTabs.indexOf(itab) >= 0 ? itab : "before_after";
+    const sg = idiff.subgraph || { nodes: [], edges: [], counts: {} };
+    const counts = sg.counts || {};
+    const prompt = idiff.review_prompt || {};
+    let tabBody;
+    if (activeTab === "evidence") tabBody = intentDiffEvidenceTab(idiff, sync);
+    else if (activeTab === "decision") tabBody = intentDiffDecisionTab(change, idiff);
+    else if (activeTab === "flows_arch") tabBody = intentDiffFlowsArchTab(route, change, subjDiags, activeTab, persp, node);
+    else tabBody = intentDiffBeforeAfterTab(idiff);
+
+    return h("div", { class: "intent-page" }, [
+      h("div", { class: "intent-head" }, [
+        h("div", { class: "identity" }, [
+          h("div", { class: "eyebrow" }, ["Change · Intent Diff"]),
+          h("div", { class: "row" }, [
+            bitMark(changeState(change) === "archived" ? "archived" : "inflight"),
+            h("span", { class: "id-title" + (changeState(change) === "archived" ? "" : " inflight") }, [breakable(change.id)]),
+            prompt.tier === "warning" ? h("span", { class: "lc-pill lc-warn" }, ["review recommended"]) : null,
+          ]),
+          changeStatus(change),
+        ]),
+        h("div", { class: "promise" }, [
+          h("div", { class: "kicker" }, ["Why"]),
+          h("p", { class: "purpose" }, [change.why || ""]),
+        ]),
+      ]),
+      h("div", { class: "intent-hero" }, [
+        h("div", { class: "intent-hero-head" }, [
+          h("span", { class: "kicker" }, ["Affected Subgraph"]),
+          h("div", { class: "intent-legend" }, [
+            roleLegendChip("added", "Added", counts.added || 0),
+            roleLegendChip("modified", "Modified", counts.modified || 0),
+            roleLegendChip("retired", "Retired", counts.retired || 0),
+            roleLegendChip("context", "Context", counts.context || 0),
+            h("span", { class: "role-chip role-foundation" }, ["Foundation (terminal)"]),
+          ]),
+        ]),
+        idiff.subgraph_mermaid
+          ? diagramPicture({ mermaid: themeSubgraphMermaid(idiff.subgraph_mermaid) }, node, function (id) {
+            if (DATA.records && DATA.records[id]) go("id/" + encodeURIComponent(id));
+          })
+          : h("div", { class: "gap-empty" }, ["No affected nodes declared."]),
+        riskSeamBanner(idiff),
+      ]),
+      h("div", { class: "intent-tabs", role: "tablist" }, tabItems.map(function (pair) {
+        const key = pair[0];
+        return h("button", {
+          type: "button",
+          class: "intent-tab" + (activeTab === key ? " on" : ""),
+          role: "tab",
+          on: {
+            click: function () {
+              go("change/" + change.id, { itab: key, persp: persp, node: node });
+            },
+          },
+        }, [pair[1]]);
+      })),
+      h("div", { class: "intent-tab-body" }, [tabBody]),
+      section("blast:" + change.id, "Interactive 5-Perspective Blast", "system · product · quality · governance · ownership", "", [
+        perspectiveRow(persp, function (name) {
+          go("change/" + change.id, { itab: activeTab, persp: name, node: node });
+        }),
+        blastBlock(graph, "change." + change.id, node, persp, function (id) {
+          go("change/" + change.id, { itab: activeTab, persp: persp, node: id });
+        }),
+      ], false),
+      section("src:" + change.id, "Source", "the repository is the source", change.folder || ("specs/changes/" + change.id + "/"), [
+        block("Files", "", changeFiles(change, sync).map(function (path) {
+          return h("div", { class: "item quiet" }, [path]);
+        })),
+      ], false),
     ]);
   }
 
@@ -2919,7 +3415,13 @@
           return;
         }
         if (changeById(focus)) {
-          location.hash = href("change/" + encodeURIComponent(focus), tab ? { proj: tab } : {}).slice(1);
+          const cQuery = {};
+          if (tab === "change" || !tab) {
+            cQuery.itab = sp.get("itab") || "before_after";
+          } else {
+            cQuery.proj = tab;
+          }
+          location.hash = href("change/" + encodeURIComponent(focus), cQuery).slice(1);
           return;
         }
       }

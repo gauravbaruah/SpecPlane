@@ -6,13 +6,21 @@ meta:
   domain: "infrastructure"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "viewer"]
-  last_updated: "2026-12-17"
+  last_updated: "2026-12-22"
   status: "draft"
-  version: "1.6.8"
+  version: "1.6.10"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-22"
+    author: "slice1_5_change_flows_arch_and_quiet_disconnect"
+    summary: "Extract _diagrams_for_doc(), add _subject_diagrams_for_change() with non-mutating Live vs. Proposed patch previews and scoped-export pruning, render the conditional Flows & Architecture tab with role filters and side-by-side compare cards in app.js/app.css, and suppress benign client disconnects in _ViewerHTTPServer.handle_error and Handler.handle."
+    breaking: false
+  - date: "2026-12-22"
+    author: "slice1_change_projection_intent_diff"
+    summary: "Implement --change <slug> launch URL, .specplane/viewer.json write/cleanup lifecycle, _subgraph_mermaid() projection, intent_diff attachment in _public_change(), export ADR-body sanitization for intent_diff, and the viewer Intent-Diff UI."
+    breaking: false
   - date: "2026-12-17"
     author: "wave4_polish_and_kit_verify"
     summary: "Sanitize local activity telemetry inside _filter_payload_for_export() and handle exported-activity notice in viewer/app.js."

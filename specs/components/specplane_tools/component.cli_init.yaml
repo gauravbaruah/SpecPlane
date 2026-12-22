@@ -9,12 +9,16 @@ meta:
   - kernel
   - cli
   - init
-  last_updated: '2026-12-16'
+  last_updated: '2026-12-22'
   status: draft
-  version: 1.9.12
+  version: "1.9.13"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-22"
+  author: "slice1_change_projection_intent_diff"
+  summary: "Ignore gitignored **/.specplane/viewer.json runtime hint file in initkit.py alongside existing .specplane/ entries."
+  breaking: false
 - date: '2026-12-16'
   author: release_0_1_0a10
   summary: Keep initkit.py in realization.paths and move shared cli.py into implementation.realization.shared_paths.

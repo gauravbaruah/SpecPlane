@@ -29,6 +29,7 @@ dist/
 **/.specplane/view/
 **/.specplane/evidence/
 **/.specplane/project_id
+**/.specplane/viewer.json
 
 specplane-publish.env
 

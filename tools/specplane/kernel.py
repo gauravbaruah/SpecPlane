@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import yaml
 
@@ -1510,7 +1511,13 @@ def _collect_related_decisions(
     return out
 
 
-def blast(kernel: Kernel, spec_id: str) -> dict[str, Any] | None:
+def blast(
+    kernel: Kernel,
+    spec_id: str,
+    *,
+    config_dir: Path | None = None,
+    _include_review_prompts: bool = True,
+) -> dict[str, Any] | None:
     start = kernel.by_id.get(spec_id)
     if not start:
         return None
@@ -1595,7 +1602,7 @@ def blast(kernel: Kernel, spec_id: str) -> dict[str, Any] | None:
     if start.level == "component":
         shown_components.add(spec_id)
 
-    return {
+    out: dict[str, Any] = {
         "change": spec_id,
         "affects": {
             "capabilities": sorted(capabilities),
@@ -1614,6 +1621,15 @@ def blast(kernel: Kernel, spec_id: str) -> dict[str, Any] | None:
         "empty": empty,
         "decision_required": False,
     }
+    if _include_review_prompts and open_hits:
+        prompts = _review_prompts_for_slugs(
+            kernel,
+            sorted(set(open_hits)),
+            config_dir=config_dir,
+        )
+        if prompts:
+            out["review_prompts"] = prompts
+    return out
 
 
 def change_covers(kernel: Kernel, change: Change, spec_id: str) -> bool:
@@ -5364,14 +5380,26 @@ def _implementation_lines(kernel: Kernel, body: dict[str, Any]) -> list[str]:
     return lines
 
 
-def build_context(kernel: Kernel, target: str, change_slug: str | None = None) -> dict[str, Any]:
+def build_context(
+    kernel: Kernel,
+    target: str,
+    change_slug: str | None = None,
+    *,
+    config_dir: Path | None = None,
+) -> dict[str, Any]:
     """Task slice. A path with no realization.paths or shared_paths match stays unmapped."""
     text = target.strip()
     if looks_like_spec_id(text):
         body = _context_body(kernel, text, change_slug)
         if body is None:
             return {"target": text, "unknown": True, "unmapped": False, "bodies": []}
-        return {"target": text, "unknown": False, "unmapped": False, "bodies": [body]}
+        result: dict[str, Any] = {"target": text, "unknown": False, "unmapped": False, "bodies": [body]}
+        slugs = _open_slugs_for_context(kernel, [body], change_slug)
+        if slugs:
+            prompts = _review_prompts_for_slugs(kernel, slugs, config_dir=config_dir)
+            if prompts:
+                result["review_prompts"] = prompts
+        return result
     rel = _norm_rel(text)
     matched = [
         spec_id
@@ -5389,13 +5417,19 @@ def build_context(kernel: Kernel, target: str, change_slug: str | None = None) -
         for spec_id in components
         if (body := _context_body(kernel, spec_id, change_slug)) is not None
     ]
-    return {
+    result = {
         "target": rel or text,
         "unknown": False,
         "unmapped": False,
         "components": components,
         "bodies": bodies,
     }
+    slugs = _open_slugs_for_context(kernel, bodies, change_slug)
+    if slugs:
+        prompts = _review_prompts_for_slugs(kernel, slugs, config_dir=config_dir)
+        if prompts:
+            result["review_prompts"] = prompts
+    return result
 
 
 def _format_context_body(lines: list[str], kernel: Kernel, body: dict[str, Any]) -> None:
@@ -5539,6 +5573,13 @@ def format_context(
         spec_id_hint=hint_id,
         include_touched_in_all=False,
     )
+    prompts = payload.get("review_prompts") or []
+    if prompts:
+        lines.append("visual_review:")
+        for prompt in prompts:
+            msg = str(prompt.get("message") or "").strip()
+            if msg:
+                lines.append(f"  - {msg}")
     return "\n".join(lines) + "\n"
 
 
@@ -5616,6 +5657,13 @@ def format_blast(payload: dict[str, Any]) -> str:
     if payload.get("decision_required"):
         lines.append("DECISION REQUIRED")
         lines.append("  SpecPlane does not pick spec vs code.")
+    prompts = payload.get("review_prompts") or []
+    if prompts:
+        lines.append("visual_review:")
+        for prompt in prompts:
+            msg = str(prompt.get("message") or "").strip()
+            if msg:
+                lines.append(f"  - {msg}")
     receipt = receipt_blast(payload)
     if receipt:
         lines.append(receipt)
@@ -7825,3 +7873,815 @@ def record_external_evidence(
         "evidence_record_path": evidence_record_path,
         "evidence_manifest_path": evidence_manifest_path,
     }
+
+
+# ---------------------------------------------------------------------------
+# Slice 1: Viewer runtime hint, shared ChangeProjection, and PR summary
+# ---------------------------------------------------------------------------
+
+VIEWER_HINT_REL = Path(".specplane") / "viewer.json"
+
+
+def viewer_hint_path(config_dir: Path) -> Path:
+    return config_dir.resolve() / VIEWER_HINT_REL
+
+
+def _is_pid_alive(pid: Any) -> bool:
+    if isinstance(pid, bool):
+        return False
+    try:
+        pid_int = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid_int <= 0:
+        return False
+    try:
+        os.kill(pid_int, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def write_viewer_hint(
+    config_dir: Path,
+    *,
+    url: str,
+    port: int,
+    pid: int,
+    spec_root: Path,
+) -> Path:
+    hint_file = viewer_hint_path(config_dir)
+    hint_file.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "url": str(url).rstrip("/") + "/",
+        "port": int(port),
+        "pid": int(pid),
+        "spec_root": str(spec_root.resolve()),
+    }
+    hint_file.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return hint_file
+
+
+def remove_viewer_hint(config_dir: Path, *, pid: int | None = None) -> None:
+    hint_file = viewer_hint_path(config_dir)
+    if not hint_file.is_file():
+        return
+    if pid is not None:
+        try:
+            stored = json.loads(hint_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            stored = None
+        if isinstance(stored, dict):
+            try:
+                stored_pid = int(stored.get("pid"))
+            except (TypeError, ValueError):
+                stored_pid = None
+            if stored_pid is not None and stored_pid != int(pid):
+                return
+    try:
+        hint_file.unlink()
+    except OSError:
+        return
+
+
+def read_active_viewer_hint(
+    config_dir: Path,
+    *,
+    spec_root: Path | None = None,
+) -> dict[str, Any] | None:
+    hint_file = viewer_hint_path(config_dir)
+    if not hint_file.is_file():
+        return None
+    try:
+        stored = json.loads(hint_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(stored, dict):
+        return None
+    url = str(stored.get("url") or "").strip()
+    if not url.startswith("http://127.0.0.1:"):
+        return None
+    if not _is_pid_alive(stored.get("pid")):
+        return None
+    stored_root = str(stored.get("spec_root") or "").strip()
+    if spec_root is not None and stored_root:
+        try:
+            if Path(stored_root).resolve() != spec_root.resolve():
+                return None
+        except OSError:
+            return None
+    return stored
+
+
+def format_viewer_change_url(base_url: str, slug: str) -> str:
+    base = str(base_url).rstrip("/") + "/"
+    return f"{base}?focus={quote(str(slug).strip(), safe='')}&tab=change"
+
+
+def resolve_viewer_review_link(
+    config_dir: Path,
+    slug: str,
+    *,
+    spec_root: Path | None = None,
+) -> dict[str, Any]:
+    cmd = f"specplane view --open --change {slug}"
+    hint = read_active_viewer_hint(config_dir, spec_root=spec_root)
+    if hint is None:
+        return {"running": False, "url": None, "command": cmd}
+    return {
+        "running": True,
+        "url": format_viewer_change_url(str(hint["url"]), slug),
+        "command": cmd,
+    }
+
+
+def _open_slugs_for_context(
+    kernel: Kernel,
+    bodies: list[dict[str, Any]],
+    change_slug: str | None,
+) -> list[str]:
+    seen: set[str] = set()
+    ordered: list[str] = []
+    if change_slug:
+        ch = resolve_open_change(kernel, change_slug)
+        if ch is not None:
+            seen.add(ch.change_id)
+            ordered.append(ch.change_id)
+    for body in bodies:
+        for item in body.get("in_flight") or []:
+            cid = str(item.get("id") or "").strip()
+            if cid and cid not in seen:
+                if resolve_open_change(kernel, cid) is not None:
+                    seen.add(cid)
+                    ordered.append(cid)
+    return ordered
+
+
+def _review_prompts_for_slugs(
+    kernel: Kernel,
+    slugs: list[str],
+    *,
+    config_dir: Path | None = None,
+) -> list[dict[str, Any]]:
+    prompts: list[dict[str, Any]] = []
+    for slug in slugs:
+        proj = build_change_projection(kernel, slug, config_dir=config_dir)
+        if proj is None:
+            continue
+        prompt = proj.get("review_prompt") or {}
+        if str(prompt.get("tier") or "") == "silent":
+            continue
+        if str(prompt.get("message") or "").strip():
+            prompts.append(
+                {
+                    "change_id": slug,
+                    "tier": prompt.get("tier"),
+                    "triggers": list(prompt.get("triggers") or []),
+                    "running": bool(prompt.get("running")),
+                    "url": prompt.get("url"),
+                    "command": prompt.get("command"),
+                    "message": prompt.get("message"),
+                }
+            )
+    return prompts
+
+
+def _doc_snapshot(doc: SpecDoc | None) -> dict[str, Any] | None:
+    if doc is None:
+        return None
+    meta = doc.meta or {}
+    resps = doc.data.get("responsibilities")
+    resp_count = len(resps) if isinstance(resps, list) else 0
+    return {
+        "id": doc.spec_id,
+        "level": doc.level,
+        "purpose": str(doc.data.get("purpose") or "").strip(),
+        "status": str(meta.get("status") or "").strip(),
+        "version": str(meta.get("version") or "").strip(),
+        "responsibilities_count": resp_count,
+    }
+
+
+def _compute_patch_field_diffs(
+    doc: SpecDoc | None,
+    patch: dict[str, Any],
+    target_id: str,
+) -> list[dict[str, Any]]:
+    """Compute non-mutating before/after field diffs for a delta.yaml patch block."""
+    if doc is None or not isinstance(patch, dict) or not patch:
+        return []
+    before_data = copy.deepcopy(doc.data)
+    after_data = copy.deepcopy(doc.data)
+    diffs: list[dict[str, Any]] = []
+
+    if "set_status" in patch:
+        want = str(patch.get("set_status") or "").strip()
+        found_b, cur_b = _get_dot_path(before_data, "meta.status")
+        diffs.append(
+            {
+                "op": "set_status",
+                "path": "meta.status",
+                "before": cur_b if found_b else None,
+                "after": want,
+            }
+        )
+
+    raw_set = patch.get("set")
+    if isinstance(raw_set, dict):
+        for dot_path, val in raw_set.items():
+            found_b, cur_b = _get_dot_path(before_data, dot_path)
+            diffs.append(
+                {
+                    "op": "set",
+                    "path": str(dot_path),
+                    "before": copy.deepcopy(cur_b) if found_b else None,
+                    "after": copy.deepcopy(val),
+                }
+            )
+
+    raw_append = patch.get("append")
+    if isinstance(raw_append, dict):
+        for dot_path, items in raw_append.items():
+            if not isinstance(items, list):
+                continue
+            found_b, cur_b = _get_dot_path(before_data, dot_path)
+            before_list = copy.deepcopy(cur_b) if found_b and isinstance(cur_b, list) else []
+            diffs.append(
+                {
+                    "op": "append",
+                    "path": str(dot_path),
+                    "before": before_list,
+                    "after": copy.deepcopy(items),
+                }
+            )
+
+    problems = _apply_delta_patch(after_data, patch, target_id)
+    if problems:
+        for d in diffs:
+            d["warnings"] = list(problems)
+    return diffs
+
+
+def _read_decision_body_preview(change: Change, *, max_chars: int = 800) -> str:
+    path = change.path / "decision.md"
+    if not path.is_file():
+        return ""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    _loaded, body, _err = _parse_front_matter_text(text)
+    cleaned = (body if _loaded is not None else text).strip()
+    if len(cleaned) > max_chars:
+        return cleaned[: max_chars - 1].rstrip() + "…"
+    return cleaned
+
+
+def _collect_change_evidence_summary(
+    kernel: Kernel,
+    change: Change,
+    *,
+    repo: Path | None = None,
+) -> dict[str, Any]:
+    criteria = success_criteria(change)
+    sensors = success_sensors(change)
+    recorded = _latest_recorded_sensor_outcomes(kernel, change)
+    manifest_data: dict[str, Any] = {}
+    manifest_path = change.path / "evidence.json"
+    if manifest_path.is_file():
+        try:
+            loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                manifest_data = loaded
+        except (OSError, json.JSONDecodeError):
+            manifest_data = {}
+
+    bound_count = 0
+    must_not_count = 0
+    passed_count = 0
+    failed_count = 0
+    not_run_count = 0
+    manual_count = 0
+    sensor_rows: list[dict[str, Any]] = []
+    for s in sensors:
+        sid = str(s.get("id") or "").strip()
+        is_manual = s.get("sensor_type") == "manual"
+        is_bound = bool(s.get("bound"))
+        raw_pol = str(s.get("polarity") or "positive").strip().lower()
+        is_must_not = bool(s.get("must_not")) or raw_pol in {"negative", "must_not"}
+        polarity = "must_not" if is_must_not else "must"
+        if is_bound:
+            bound_count += 1
+        if is_manual:
+            manual_count += 1
+        if is_must_not:
+            must_not_count += 1
+        outcome = recorded.get(sid, "") if sid else ""
+        if outcome in {"pass", "passed", "ok"}:
+            status = "passed"
+            passed_count += 1
+        elif outcome in {"fail", "failed", "error", "timeout"}:
+            status = outcome
+            failed_count += 1
+        else:
+            status = "not_run"
+            not_run_count += 1
+        sensor_rows.append(
+            {
+                "id": sid,
+                "promise": str(s.get("promise") or ""),
+                "polarity": polarity,
+                "claim": str(s.get("must") or ""),
+                "evidence": str(s.get("evidence") or "none"),
+                "sensor_type": "manual" if is_manual else "automated",
+                "bound": is_bound,
+                "status": status,
+                "criteria": list(s.get("criteria") or []),
+            }
+        )
+
+    staleness = {"exists": False, "stale": False, "stale_reasons": []}
+    if change.open and manifest_path.is_file():
+        staleness = check_evidence_staleness(
+            kernel, change, repo=(repo or kernel.spec_root.parent).resolve()
+        )
+
+    return {
+        "criteria_total": len(criteria),
+        "sensors_total": len(sensors),
+        "bound_count": bound_count,
+        "must_not_count": must_not_count,
+        "passed_count": passed_count,
+        "failed_count": failed_count,
+        "not_run_count": not_run_count,
+        "manual_count": manual_count,
+        "manifest_exists": bool(manifest_path.is_file()),
+        "latest_run_id": str(manifest_data.get("latest_run_id") or ""),
+        "stale": bool(staleness.get("stale")),
+        "stale_reasons": list(staleness.get("stale_reasons") or []),
+        "criteria": criteria,
+        "sensors": sensor_rows,
+    }
+
+
+def build_change_projection(
+    kernel: Kernel,
+    slug: str,
+    *,
+    config_dir: Path | None = None,
+) -> dict[str, Any] | None:
+    """Shared deterministic projection for Intent-Diff viewer, PR summary, and Moment #1 prompts."""
+    state_label, change = resolve_change(kernel, slug)
+    if change is None:
+        return None
+    actual_slug = change.path.name
+    effective_config = (config_dir or kernel.spec_root.parent).resolve()
+    folder = (
+        f"specs/changes/_archive/{actual_slug}/"
+        if (state_label == CHANGE_PROMOTED or change.path.parent.name == "_archive")
+        else f"specs/changes/{actual_slug}/"
+    )
+
+    added_rows = _delta_rows(change, "ADDED")
+    removed_rows = _delta_rows(change, "REMOVED")
+    mod_ops = _iter_delta_ops(change)
+    drift_warnings = _promote_structural_drift_warnings(kernel, change)
+
+    added_ids: set[str] = set()
+    retired_ids: set[str] = set()
+    modified_ids: set[str] = set()
+    has_patch = False
+
+    diffs: list[dict[str, Any]] = []
+    for row in added_rows:
+        sid = str(row.get("id") or "").strip()
+        if sid:
+            added_ids.add(sid)
+        diffs.append(
+            {
+                "op": "added",
+                "id": sid,
+                "summary": str(row.get("summary") or row.get("text") or "").strip(),
+                "mode": "added",
+                "before": None,
+                "after": copy.deepcopy(row),
+                "field_diffs": [],
+                "drift_warnings": [],
+            }
+        )
+
+    for row in removed_rows:
+        sid = str(row.get("id") or "").strip()
+        if sid:
+            retired_ids.add(sid)
+        doc = kernel.by_id.get(sid) if sid else None
+        diffs.append(
+            {
+                "op": "removed",
+                "id": sid,
+                "summary": str(row.get("summary") or row.get("text") or "").strip(),
+                "mode": "removed",
+                "before": _doc_snapshot(doc),
+                "after": None,
+                "field_diffs": [],
+                "drift_warnings": [],
+            }
+        )
+
+    for entry in mod_ops:
+        op_name = str(entry.get("op") or "modify").strip().lower()
+        row = entry.get("row") or {}
+        sid = str(row.get("id") or "").strip()
+        target_id = _rename_target(change, sid) if sid else ""
+        patch = row.get("patch") if isinstance(row.get("patch"), dict) else {}
+        if patch:
+            has_patch = True
+        set_status_val = str(patch.get("set_status") or "").strip().lower()
+        is_retire = op_name in {"replace", "retire"} or set_status_val in {
+            "deprecated",
+            "retired",
+            "archived",
+        }
+        if target_id:
+            if is_retire:
+                retired_ids.add(target_id)
+            else:
+                modified_ids.add(target_id)
+        doc = kernel.by_id.get(target_id) if target_id else None
+        summary = str(row.get("summary") or row.get("text") or "").strip()
+        field_diffs = _compute_patch_field_diffs(doc, patch, target_id) if patch else []
+        if field_diffs and summary:
+            mode = "patch+prose"
+        elif field_diffs:
+            mode = "patch"
+        else:
+            mode = "prose"
+        spec_drift = [
+            w for w in drift_warnings if target_id and w.startswith(f"{target_id}:")
+        ]
+        diffs.append(
+            {
+                "op": op_name,
+                "id": target_id or sid,
+                "summary": summary,
+                "mode": mode,
+                "before": _doc_snapshot(doc),
+                "after": None,
+                "field_diffs": field_diffs,
+                "drift_warnings": spec_drift,
+            }
+        )
+
+    for pid in change.promise_ids:
+        if pid not in added_ids and pid not in retired_ids:
+            modified_ids.add(pid)
+
+    # Compute affected subgraph + aggregated risks/seams across known live IDs
+    seed_ids = sorted((modified_ids | retired_ids) & set(kernel.by_id.keys()))
+    context_ids: set[str] = set()
+    inv_seen: set[tuple[str, str]] = set()
+    invariants: list[dict[str, Any]] = []
+    seam_seen: set[tuple[str, str, str]] = set()
+    entity_seams: list[dict[str, Any]] = []
+    assump_seen: set[tuple[str, str, str]] = set()
+    runtime_assumptions: list[dict[str, Any]] = []
+    dec_seen: set[str] = set()
+    linked_decisions: list[dict[str, Any]] = []
+
+    for seed in seed_ids:
+        b = blast(kernel, seed, _include_review_prompts=False)
+        if not b:
+            continue
+        affects = b.get("affects") or {}
+        for bucket in ("capabilities", "components", "foundations"):
+            for aid in affects.get(bucket) or []:
+                if aid not in added_ids and aid not in modified_ids and aid not in retired_ids:
+                    context_ids.add(aid)
+        for inv in b.get("foundation_invariants") or []:
+            key = (str(inv.get("foundation") or ""), str(inv.get("id") or ""))
+            if key not in inv_seen:
+                inv_seen.add(key)
+                invariants.append(inv)
+        for seam in b.get("entity_seams") or []:
+            key = (
+                str(seam.get("role") or ""),
+                str(seam.get("entity") or ""),
+                str(seam.get("owner") or seam.get("consumer") or ""),
+            )
+            if key not in seam_seen:
+                seam_seen.add(key)
+                entity_seams.append(seam)
+        for item in b.get("runtime_assumptions") or []:
+            key = (
+                str(item.get("container") or ""),
+                str(item.get("name") or ""),
+                str(item.get("assumption") or ""),
+            )
+            if key not in assump_seen:
+                assump_seen.add(key)
+                runtime_assumptions.append(item)
+        for dec in b.get("decisions") or []:
+            did = str(dec.get("id") or "").strip()
+            if did and did not in dec_seen:
+                dec_seen.add(did)
+                linked_decisions.append(dec)
+
+    all_node_ids = sorted(added_ids | modified_ids | retired_ids | context_ids)
+    node_set = set(all_node_ids)
+    nodes: list[dict[str, Any]] = []
+    for nid in all_node_ids:
+        if nid in added_ids:
+            role = "added"
+        elif nid in retired_ids:
+            role = "retired"
+        elif nid in modified_ids:
+            role = "modified"
+        else:
+            role = "context"
+        doc = kernel.by_id.get(nid)
+        level = doc.level if doc is not None else nid.split(".", 1)[0]
+        nodes.append(
+            {
+                "id": nid,
+                "level": level,
+                "role": role,
+                "terminal": level == "foundation",
+                "in_live": doc is not None,
+            }
+        )
+
+    edge_seen: set[tuple[str, str, str]] = set()
+    edges: list[dict[str, str]] = []
+
+    def _add_edge(src: str, dst: str, kind: str) -> None:
+        if src in node_set and dst in node_set and src != dst:
+            key = (src, dst, kind)
+            if key not in edge_seen:
+                edge_seen.add(key)
+                edges.append({"from": src, "to": dst, "kind": kind})
+
+    for nid in all_node_ids:
+        doc = kernel.by_id.get(nid)
+        if doc is None:
+            continue
+        if doc.level == "component":
+            implements, uses, neighbors = _component_edges(doc)
+            for cap in implements:
+                _add_edge(nid, cap, "implements")
+            for fnd in uses:
+                _add_edge(nid, fnd, "uses")
+            for other in neighbors:
+                if other.startswith("foundation."):
+                    _add_edge(nid, other, "uses")
+                elif other.startswith("capability."):
+                    _add_edge(nid, other, "implements")
+                else:
+                    _add_edge(nid, other, "depends_on")
+        elif doc.level == "capability":
+            realized = doc.data.get("realized_by")
+            if isinstance(realized, dict):
+                for cid in as_str_list(realized.get("components")):
+                    _add_edge(doc.spec_id, cid, "realized_by")
+            for fnd in as_str_list(doc.data.get("uses")):
+                _add_edge(doc.spec_id, fnd, "uses")
+        elif doc.level == "container":
+            for cap in as_str_list(doc.data.get("implements")):
+                _add_edge(doc.spec_id, cap, "implements")
+            for fnd in as_str_list(doc.data.get("uses")):
+                _add_edge(doc.spec_id, fnd, "uses")
+
+    decision_meta = _read_decision_meta(change)
+    decision_payload = {
+        **decision_meta,
+        "body_preview": _read_decision_body_preview(change),
+        "linked_adrs": linked_decisions,
+    }
+    evidence_payload = _collect_change_evidence_summary(
+        kernel, change, repo=effective_config
+    )
+    new_capabilities = sorted(nid for nid in added_ids if nid.startswith("capability."))
+
+    triggers: list[str] = []
+    if new_capabilities:
+        triggers.append("new_capability")
+    if invariants:
+        triggers.append("foundation_invariants")
+    if entity_seams:
+        triggers.append("entity_seams")
+    if runtime_assumptions:
+        triggers.append("runtime_assumptions")
+    if decision_meta.get("exists"):
+        triggers.append("decision_checkpoint")
+
+    ev_contract = str(change.data.get("evidence_contract") or "").strip().lower()
+    if ev_contract == "exempt" and not triggers and not added_ids and not retired_ids and not has_patch:
+        tier = "silent"
+    elif triggers:
+        tier = "warning"
+    else:
+        tier = "invite"
+
+    viewer = resolve_viewer_review_link(
+        effective_config,
+        actual_slug,
+        spec_root=kernel.spec_root,
+    )
+    target_str = str(viewer["url"] or viewer["command"])
+    if tier == "warning":
+        message = (
+            f"⚠ Visual review recommended for change '{actual_slug}' "
+            f"({', '.join(triggers)}): {target_str}"
+        )
+    elif tier == "invite":
+        message = f"Visual review for change '{actual_slug}': {target_str}"
+    else:
+        message = ""
+
+    raw_opened = change.data.get("opened")
+    opened_str = raw_opened.isoformat() if hasattr(raw_opened, "isoformat") else str(raw_opened or "").strip()
+    raw_prom = change.data.get("promoted_at")
+    prom_str = raw_prom.isoformat() if hasattr(raw_prom, "isoformat") else str(raw_prom or "").strip()
+    raw_closed = change.data.get("closed_at")
+    closed_str = raw_closed.isoformat() if hasattr(raw_closed, "isoformat") else str(raw_closed or "").strip()
+
+    return {
+        "change_id": actual_slug,
+        "kind": change.kind,
+        "state": state_label,
+        "status": str(change.status or ("open" if change.open else state_label)),
+        "why": str(change.data.get("why") or "").strip(),
+        "opened": opened_str,
+        "promoted_at": prom_str,
+        "closed_at": closed_str,
+        "promise_ids": list(change.promise_ids),
+        "folder": folder,
+        "subgraph": {
+            "nodes": nodes,
+            "edges": edges,
+            "counts": {
+                "added": len(added_ids),
+                "modified": len(modified_ids),
+                "retired": len(retired_ids),
+                "context": len(context_ids),
+            },
+        },
+        "diffs": diffs,
+        "risks": {
+            "new_capabilities": new_capabilities,
+            "foundation_invariants": invariants,
+            "entity_seams": entity_seams,
+            "runtime_assumptions": runtime_assumptions,
+            "decisions": linked_decisions,
+            "structural_drift_warnings": drift_warnings,
+        },
+        "evidence": evidence_payload,
+        "decision": decision_payload,
+        "review_prompt": {
+            "tier": tier,
+            "triggers": triggers,
+            "running": bool(viewer["running"]),
+            "url": viewer["url"],
+            "command": viewer["command"],
+            "message": message,
+        },
+    }
+
+
+def _short_val(val: Any, limit: int = 80) -> str:
+    if val is None:
+        return "(none)"
+    if isinstance(val, (dict, list)):
+        text = json.dumps(val, ensure_ascii=False, sort_keys=True)
+    else:
+        text = str(val)
+    text = text.replace("\n", " ")
+    if len(text) > limit:
+        return text[: limit - 1] + "…"
+    return text
+
+
+def format_pr_summary(projection: dict[str, Any], *, fmt: str = "md") -> str:
+    if fmt == "json":
+        return json.dumps(projection, indent=2, default=str) + "\n"
+
+    slug = str(projection.get("change_id") or "")
+    kind = str(projection.get("kind") or "")
+    state = str(projection.get("state") or "")
+    why = str(projection.get("why") or "").strip()
+    prompt = projection.get("review_prompt") or {}
+    sg = projection.get("subgraph") or {}
+    nodes = sg.get("nodes") or []
+    diffs = projection.get("diffs") or []
+    risks = projection.get("risks") or {}
+    ev = projection.get("evidence") or {}
+    dec = projection.get("decision") or {}
+
+    lines = [f"## SpecPlane Change Summary: `{slug}`"]
+    meta_parts = []
+    if kind:
+        meta_parts.append(f"**Kind:** `{kind}`")
+    if state:
+        meta_parts.append(f"**State:** `{state}`")
+    if projection.get("opened"):
+        meta_parts.append(f"**Opened:** `{projection['opened']}`")
+    if meta_parts:
+        lines.append(" · ".join(meta_parts))
+    if why:
+        lines.append("")
+        lines.append(f"> {why}")
+
+    if prompt.get("tier") == "warning" and prompt.get("message"):
+        lines.append("")
+        lines.append(f"> {prompt['message']}")
+
+    lines.append("")
+    lines.append("### Affected Subgraph")
+    grouped: dict[str, list[str]] = {"added": [], "modified": [], "retired": [], "context": []}
+    for node in nodes:
+        role = str(node.get("role") or "context")
+        label = f"`{node.get('id')}`"
+        if node.get("terminal"):
+            label += " (terminal)"
+        grouped.setdefault(role, []).append(label)
+    role_labels = [
+        ("added", "Added"),
+        ("modified", "Modified"),
+        ("retired", "Retired"),
+        ("context", "Blasted context"),
+    ]
+    any_nodes = False
+    for role_key, title in role_labels:
+        items = grouped.get(role_key) or []
+        if items:
+            any_nodes = True
+            lines.append(f"- **{title} ({len(items)}):** {', '.join(items)}")
+    if not any_nodes:
+        lines.append("- (none declared)")
+
+    if diffs:
+        lines.append("")
+        lines.append("### Before / After Delta")
+        for d in diffs:
+            op = str(d.get("op") or "modify").upper()
+            sid = str(d.get("id") or "")
+            mode = str(d.get("mode") or "")
+            summary = str(d.get("summary") or "").strip()
+            lines.append(f"- **`{op}` `{sid}`** ({mode}){(': ' + summary) if summary else ''}")
+            for fd in d.get("field_diffs") or []:
+                lines.append(
+                    f"  - `{fd.get('op')}` `{fd.get('path')}`: `{_short_val(fd.get('before'))}` → `{_short_val(fd.get('after'))}`"
+                )
+            for warn in d.get("drift_warnings") or []:
+                lines.append(f"  - ⚠ {warn}")
+
+    risk_lines: list[str] = []
+    if risks.get("new_capabilities"):
+        risk_lines.append(
+            "- **New capabilities:** "
+            + ", ".join(f"`{cid}`" for cid in risks["new_capabilities"])
+        )
+    for inv in risks.get("foundation_invariants") or []:
+        risk_lines.append(
+            f"- **Invariant** (`{inv.get('foundation')}` · `{inv.get('id')}`): {inv.get('rule')}"
+        )
+    for seam in risks.get("entity_seams") or []:
+        risk_lines.append(
+            f"- **Entity seam** (`{seam.get('entity')}` · {seam.get('role')}): owner `{seam.get('owner') or 'unknown'}`"
+        )
+    for assump in risks.get("runtime_assumptions") or []:
+        risk_lines.append(
+            f"- **Runtime assumption** (`{assump.get('container')}`): {assump.get('assumption')}"
+        )
+    if dec.get("exists"):
+        risk_lines.append(
+            f"- **Decision (`decision.md`):** [{dec.get('status') or 'unknown'}] {dec.get('summary') or '(no summary)'}"
+        )
+    for adr in dec.get("linked_adrs") or []:
+        risk_lines.append(
+            f"- **ADR** (`{adr.get('id')}` · `{adr.get('status')}`): {adr.get('summary')}"
+        )
+    if risk_lines:
+        lines.append("")
+        lines.append("### Risks, Seams & Decisions")
+        lines.extend(risk_lines)
+
+    lines.append("")
+    lines.append("### Verification & Evidence")
+    lines.append(
+        f"- Criteria: `{ev.get('criteria_total', 0)}` · Sensors: `{ev.get('sensors_total', 0)}` "
+        f"(bound `{ev.get('bound_count', 0)}`, `must_not` `{ev.get('must_not_count', 0)}`, manual `{ev.get('manual_count', 0)}`)"
+    )
+    lines.append(
+        f"- Latest outcomes: passed `{ev.get('passed_count', 0)}` · failed `{ev.get('failed_count', 0)}` · not_run `{ev.get('not_run_count', 0)}`"
+    )
+    if ev.get("stale"):
+        reasons = ", ".join(ev.get("stale_reasons") or [])
+        lines.append(f"- ⚠ Committed `evidence.json` is stale ({reasons}).")
+    lines.append(
+        "- _Declared coverage and bound command exits are not behavioral certification._"
+    )
+    return "\n".join(lines) + "\n"

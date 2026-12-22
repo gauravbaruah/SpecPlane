@@ -1,0 +1,8 @@
+change_id: ci_gate_multi_change_pr
+kind: fix
+ADDED: []
+MODIFIED:
+  - id: component.cli_check_sync
+    summary: "Scope per-change check_sync in ci_gate.py to each change's declared promise_ids when a PR contains multiple normal change slugs, while keeping full-PR union coverage enforced by unscoped check_sync and executing bound sensors for every change."
+REMOVED: []
+RENAMED: []

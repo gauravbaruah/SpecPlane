@@ -337,6 +337,68 @@ class CiGateTests(unittest.TestCase):
         self.assertIn("src/notes.py", result.stdout)
         self.assertIn("coverage: pass", result.stdout)
 
+    def test_multi_change_pr_disjoint_slices_pass_and_uncovered_fails(self) -> None:
+        repo = _repo_with_golden()
+        try:
+            banner = next((repo / "specs").rglob("component.banner.yaml"))
+            banner.write_text(banner.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+            marketing = next((repo / "specs").rglob("capability.marketing.yaml"))
+            marketing.write_text(marketing.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+            for slug, pid in (
+                ("slice_banner", "component.banner"),
+                ("slice_marketing", "capability.marketing"),
+            ):
+                folder = repo / "specs" / "changes" / slug
+                folder.mkdir(parents=True)
+                (folder / "proposal.yaml").write_text(
+                    f'id: "{slug}"\nkind: "fix"\nstatus: "in-flight"\n'
+                    f"promise_ids:\n  - {pid}\n",
+                    encoding="utf-8",
+                )
+                (folder / "success.yaml").write_text(
+                    "sensors:\n"
+                    "  - id: ok\n"
+                    "    must: bound argv exits 0\n"
+                    "    run:\n"
+                    "      argv:\n"
+                    f'        - "{sys.executable}"\n'
+                    '        - "-c"\n'
+                    '        - "raise SystemExit(0)"\n',
+                    encoding="utf-8",
+                )
+            _git(repo, "add", "specs")
+            _git(repo, "commit", "-m", "two disjoint slices")
+            ok_res = _run_gate(repo)
+            self.assertEqual(ok_res.returncode, 0, ok_res.stdout + ok_res.stderr)
+            self.assertIn("slice_banner", ok_res.stdout)
+            self.assertIn("slice_marketing", ok_res.stdout)
+
+            # Now add a third uncovered wired component spec and confirm union coverage fails
+            extra_cap = repo / "specs" / "capabilities" / "capability.extra_cap.yaml"
+            extra_cap.write_text(
+                "schemaVersion: 9.2.2\n"
+                "meta:\n  id: capability.extra_cap\n  level: capability\n  version: 1.0.0\n  status: active\n"
+                "purpose: Extra capability\n"
+                "realized_by:\n  components: [component.extra_comp]\n",
+                encoding="utf-8",
+            )
+            extra = repo / "specs" / "components" / "web_app" / "component.extra_comp.yaml"
+            extra.write_text(
+                "schemaVersion: 9.2.2\n"
+                "meta:\n  id: component.extra_comp\n  level: component\n  version: 1.0.0\n  status: active\n"
+                "purpose: Extra component\n"
+                "implements: [capability.extra_cap]\n",
+                encoding="utf-8",
+            )
+            _git(repo, "add", "specs")
+            _git(repo, "commit", "-m", "add uncovered component edit")
+            fail_res = _run_gate(repo)
+            self.assertEqual(fail_res.returncode, 1, fail_res.stdout + fail_res.stderr)
+            self.assertIn("coverage: fail", fail_res.stdout)
+            self.assertIn("component.extra_comp", fail_res.stdout)
+        finally:
+            shutil.rmtree(repo)
+
 
 def _check_sync(repo: Path, config_dir: Path, spec_root: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(

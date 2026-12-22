@@ -1,0 +1,20 @@
+id: slice1_change_projection_intent_diff
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-22"
+opened: "2026-12-22"
+evidence_contract: required
+promise_ids:
+  - capability.specplane_viewer
+  - capability.specplane_blast
+  - capability.specplane_change_ledger
+  - capability.specplane_retrieve
+  - component.cli_view
+  - component.cli_blast
+  - component.cli_retrieve
+  - component.cli_init
+  - component.mcp_stdio
+why: "Deliver Slice 1: shared ChangeProjection primitive feeding the focused Viewer Intent-Diff screen, risk-tiered Moment #1 chat review invitation/warning with live viewer deep links, and specplane pr-summary."
+scope_notes:
+  - "No new capabilities, no new components, and no 13th MCP tool; extends existing kernel, CLI, MCP, viewer, and specplane-implement skill."
+  - "Uses .specplane/viewer.json runtime hint with stale-PID guard and exit cleanup (no background daemon)."

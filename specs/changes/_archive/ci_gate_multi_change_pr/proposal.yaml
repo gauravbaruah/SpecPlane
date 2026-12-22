@@ -1,0 +1,9 @@
+id: ci_gate_multi_change_pr
+kind: fix
+status: "promoted"
+promoted_at: "2026-12-22"
+opened: "2026-12-22"
+evidence_contract: required
+promise_ids:
+  - component.cli_check_sync
+why: "Fix ci_gate.py multi-change PR handling so per-change check_sync validates each change's own promise scope after unscoped check_sync verifies union coverage across the PR."

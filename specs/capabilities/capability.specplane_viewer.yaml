@@ -4,13 +4,21 @@ meta:
   level: "capability"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "viewer"]
-  last_updated: "2026-12-17"
+  last_updated: "2026-12-22"
   status: "active"
-  version: "1.5.8"
+  version: "1.5.10"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-22"
+    author: "slice1_5_change_flows_arch_and_quiet_disconnect"
+    summary: "Project subject specs' architecture, user-interaction, info/trust-boundary, and data-persistence diagrams conditionally into the Change Intent-Diff screen as a Flows & Architecture tab (omitted when empty), with automatic Live vs. Proposed previews when delta.yaml patch: edits diagram-relevant fields, and silence benign browser disconnect tracebacks."
+    breaking: false
+  - date: "2026-12-22"
+    author: "slice1_change_projection_intent_diff"
+    summary: "Render the focused Intent-Diff Change screen (color-coded affected subgraph with terminal foundations, risk/seam banner, and Before/After, Criteria & Evidence, Decision & Tradeoffs tabs), support --change <slug> deep-link launch, manage gitignored .specplane/viewer.json runtime hint, and strip excluded ADR bodies from intent_diff on --export --exclude-adr-bodies."
+    breaking: false
   - date: "2026-12-17"
     author: "wave4_polish_and_kit_verify"
     summary: "Omit local command activity counts from exported static bundles."
@@ -85,6 +93,8 @@ responsibilities:
   - "Project explicit ER cardinalities vs neutral relationship flowcharts without inventing ||--o{ (SP-05), generate collision-safe Mermaid node IDs (SP-06), project stages/lifecycle/information together non-sequentially for information (SP-07), unify viewer change metadata with change_ledger (SP-09), and enforce data-layer --focus / --exclude-adr-bodies export scoping with export_manifest.json (SP-08)."
   - "Support optional --focus-depth <n> hop bounds on --export --focus, pruning nested impact perspectives to the kept subgraph and recording focus_depth in export_manifest.json."
   - "Omit local command activity counts from exported static bundles."
+  - "Render the focused Intent-Diff Change screen (color-coded affected subgraph with terminal foundations, risk/seam banner, and Before/After, Criteria & Evidence, Decision & Tradeoffs tabs), support --change <slug> deep-link launch, manage gitignored .specplane/viewer.json runtime hint, and strip excluded ADR bodies from intent_diff on --export --exclude-adr-bodies."
+  - "Project subject specs' architecture, user-interaction, info/trust-boundary, and data-persistence diagrams conditionally into the Change Intent-Diff screen as a Flows & Architecture tab (omitted when empty), with automatic Live vs. Proposed previews when delta.yaml patch: edits diagram-relevant fields, and silence benign browser disconnect tracebacks."
 
 flows:
   - "specplane view generates into .specplane/view/ and serves 127.0.0.1"
