@@ -8,12 +8,16 @@ meta:
   tags:
   - kernel
   - cli
-  last_updated: '2026-12-16'
+  last_updated: '2026-12-22'
   status: draft
-  version: 1.9.10
+  version: "1.9.11"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-22"
+  author: "ci_gate_multi_change_pr"
+  summary: "Scope per-change check_sync in ci_gate.py to each change's declared promise_ids when a PR contains multiple normal change slugs, while keeping full-PR union coverage enforced by unscoped check_sync and executing bound sensors for every change."
+  breaking: false
 - date: '2026-12-16'
   author: release_0_1_0a10
   summary: Keep ci_gate.py in realization.paths and move shared cli.py and kernel.py
