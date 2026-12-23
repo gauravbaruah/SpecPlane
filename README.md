@@ -27,11 +27,11 @@ Product intent, architecture, implementation, quality, governance, ownership, an
 
 The CLI, MCP, viewer, skills, and a pasted CI check are projections of one kernel.
 
-**Free now:** kit, local kernel, skills, optional MCP, and `specplane view` (local, `127.0.0.1`, no API key).
+**Free now:** kit, local kernel, skills, optional MCP, and `specplane view` (local, `127.0.0.1`, no API key) — with Intent-Diff, Flows & Architecture previews, and a Quiet Companion activity log.
 
-Local usage logging stays on this machine in `~/.specplane/events` with zero upload. `specplane usage report` prints the counts; run `specplane usage disable` to turn it off.
+Local usage logging stays on this machine in `~/.specplane/events` with zero upload (`specplane usage disable` turns it off). Repo-local provenance (`.specplane/events.jsonl`, self-ignored via `.specplane/.gitignore`) records local CLI/MCP calls and outcomes for the viewer with zero upload (`SPECPLANE_PROVENANCE=0` turns it off).
 
-**Later:** hosted share, a required GitHub check, and a spec coach. An optional paste-in check can ask whether a change is accounted for by declared intent and bound evidence. Init does not install it.
+**Later:** hosted share, a required GitHub check, and a spec coach. An optional paste-in check ([`docs/ci.md`](./docs/ci.md)) asks whether a change is accounted for by declared intent and bound evidence, and can post a sticky `pr-summary` comment on pull requests. Init does not install it.
 
 ## Contents
 
@@ -75,7 +75,7 @@ Already have a repo? Ask the agent to map what is here. That uses the **specplan
 
 Already know which files realize a component? Declare them as `implementation.realization.paths` (or `implementation.realization.shared_paths` for co-realized files like shared CLI dispatchers or kernels, where covering any owning sibling satisfies `check_sync`). Maps are optional. Greenfield can declare maps without infer. `reconcile` reports a missing declared path and an unmapped changed app file. SpecPlane does not write your code, does not parse source to learn values, and does not turn an infer cite into a map. When a mapped file changes, `check_sync`'s default changed-set includes matching components. `--changed-ids` still overrides. A coverage pass is still declared coverage, not behavioral agreement. `reconcile` is a CLI command, not an MCP tool.
 
-Specs also support `must_not:` negative invariants in `success.yaml`, durable ADRs under `specs/decisions/decision.<id>.md`, declarative `delta.yaml` `patch:` ops (`set_status`, `set`, `append`) applied on `promote`, read-time chronological `specplane timeline` (use `fetch-depth: 0` in CI checkouts when building timelines or exports so git archive provenance stays intact), and offline static bundles via `specplane view --export <dir>` (with deep links, `?embed=1`, and optional data-layer scoping via `--focus <id>`, `--focus-depth <n>`, and `--exclude-adr-bodies` emitting `export_manifest.json`).
+Specs also support `must_not:` negative invariants in `success.yaml`, durable ADRs under `specs/decisions/decision.<id>.md`, declarative `delta.yaml` `patch:` ops (`set_status`, `set`, `append`, `remove`, plus keyed paths like `flows[id].stages` and fail-closed list drops with `allow_drop: true`) applied on `promote` (capturing `promotion_snapshot.json` for historical Intent-Diffs), `specplane pr-summary <slug>` for compact PR diffs and risk tiers (`observe`, `review`, `governed`), read-time chronological `specplane timeline` (use `fetch-depth: 0` in CI checkouts when building timelines or exports so git archive provenance stays intact), and privacy-sanitized offline static bundles via `specplane view --export <dir>` (with deep links, `?embed=1`, and optional data-layer scoping via `--focus <id>`, `--focus-depth <n|all>` defaulting to `1`, and `--exclude-adr-bodies` emitting `export_manifest.json`).
 
 Issues are welcome when `pip install specplane` or the try path fails.
 
@@ -126,7 +126,7 @@ The terminal recordings are optional: [ask](./docs/ask.gif), [impact](./docs/imp
 | “Make destructive actions green” | SpecPlane warns if this changes a shared design rule |
 | “Map what’s already in this repo” | The agent uses **specplane-infer**, writes a handful of inferred capabilities, and waits for you to name which ids to promote |
 
-Ceremony scales with **semantic consequence**, not diff size. Full transcript: [`docs/golden-journey.md`](./docs/golden-journey.md).
+Ceremony scales with **semantic consequence**, not diff size, using three deterministic risk tiers calibrated to directly touched seams: **`observe`** (exempt/prose-only, silent), **`review`** (normal changes, quiet invite), and **`governed`** (new capabilities, retired specs, directly promised/used foundation invariants, entity/disposal/data-model seams, direct container `runtime_assumptions`, open/proposed decisions, or direct cross-change/cross-worktree overlaps). Full transcript: [`docs/golden-journey.md`](./docs/golden-journey.md).
 
 **Works with your coding agent.** Cursor, Claude Code, and Codex use the same deterministic kernel through **skills** today (including `specplane-review` for milestone cross-slice seam audits). Local MCP exposes 12 tools (`retrieve`, `context`, `blast`, `impact`, `check_sync`, `validate`, `list_gaps`, `history`, `timeline`, `run`, `get_acceptance_criteria`, `record_evidence`) when you want tool-native calls. You are not meant to type those commands.
 
@@ -152,9 +152,13 @@ Auth, billing, notifications, one open billing change, and `src/auth.py` with a 
 
 ![Blast of capability.authentication: what a 60→15 change puts at risk](./docs/view-blast.png)
 
-This example already has an open billing change:
+Open changes render as a focused **Intent-Diff** with the affected subgraph, risk tier, seam notes, and Before / After patch diffs (and reset-link expiry stays 60 minutes until promoted):
 
-![Open change add_dunning. Reset-link expiry stays 60 minutes.](./docs/view-change.png)
+![Open change add_dunning Intent-Diff view. Reset-link expiry stays 60 minutes.](./docs/view-change.png)
+
+When a change touches flows, entities, or architecture, a conditional **Flows & Architecture** tab projects the affected Mermaid diagrams right inside the change review:
+
+![Flows & Architecture tab on open change add_dunning showing projected flow, lifecycle, and data diagrams](./docs/view-flows.png)
 
 ## Optional: local MCP
 

@@ -21,7 +21,7 @@ specplane init
 #           --dest PATH          if you are not already in the product repo
 ```
 
-The current PyPI release is the pre-release `0.1.0a10` (schema v9.2.2, slim default `init` with `--vendor-cli` & `--example tiny-saas`, quiet first `check_sync`, `--version`, `specplane/` Python package layout, 12-tool stdio MCP server, honest kernel, promote-before-merge, `timeline`, `view --export`, QA handshake, and live-watch viewer). Python 3.10 or newer. There is no `npx` package. Local usage logging stays on your machine in `~/.specplane/events` with zero upload; run `specplane usage disable` to turn it off. To pin a commit: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init`. Use `fetch-depth: 0` in CI checkouts when building timelines or exports so git archive provenance stays intact.
+The current PyPI release is the pre-release `0.1.0a10` (schema v9.2.2, slim default `init` with `--vendor-cli` & `--example tiny-saas`, quiet first `check_sync`, `--version`, `specplane/` Python package layout, 12-tool stdio MCP server, honest kernel, promote-before-merge, `timeline`, `view --export`, QA handshake, and live-watch viewer). Main also adds Intent-Diff, `pr-summary`, risk tiers (`observe`/`review`/`governed`), keyed `patch:` paths with `patch.remove`, historical `promotion_snapshot.json`, and self-ignored `.specplane/events.jsonl` provenance (`SPECPLANE_PROVENANCE=0` to disable; decoupled from `specplane usage disable`). Python 3.10 or newer. There is no `npx` package. Local usage logging stays on your machine in `~/.specplane/events` with zero upload; run `specplane usage disable` to turn it off. To pin a commit: `uvx --from git+https://github.com/gauravbaruah/SpecPlane.git@main specplane init`. Use `fetch-depth: 0` in CI checkouts when building timelines or exports so git archive provenance stays intact.
 
 Fallback from a checkout (Python 3.10+):
 
@@ -32,7 +32,7 @@ python3 /path/to/SpecPlane/tools/specplane/cli.py init
 
 `pip install pyyaml` does not install the `specplane` command. Running `cli.py` directly still needs PyYAML importable by that `python3`.
 
-That copies the slim kit (`specplane/` without `core_prompt/archived/`, skills, and rules); writes or appends `AGENTS.md` and `CLAUDE.md` (`@AGENTS.md`); adds `**/.specplane/{view,evidence,project_id}` to `.gitignore`; and creates empty `specs/` folders (`capabilities`, `foundations`, `containers`, `components`, `changes`). It does **not** vendor `tools/specplane/` by default (pass `--vendor-cli` if your CI needs a vendored copy without installing the package), does **not** copy this repo’s kernel `specs/`, does not add an example capability unless you pass `--example tiny-saas`, and does not write GitHub Actions. `specplane uninstall` removes the kit, its `AGENTS.md`/`CLAUDE.md` additions, and `.specplane/` cleanly while leaving `specs/` in place. It does not ask which coding agent you use — skills for Cursor, Claude Code, and Codex are copied together.
+That copies the slim kit (`specplane/` without `core_prompt/archived/`, skills, and rules); writes or appends `AGENTS.md` and `CLAUDE.md` (`@AGENTS.md`); adds `**/.specplane/{view,evidence,project_id,viewer.json,events.jsonl,events.meta.json}` to `.gitignore` (and lazily writes `.specplane/.gitignore` containing `*` on first runtime write); and creates empty `specs/` folders (`capabilities`, `foundations`, `containers`, `components`, `changes`). It does **not** vendor `tools/specplane/` by default (pass `--vendor-cli` if your CI needs a vendored copy without installing the package), does **not** copy this repo’s kernel `specs/`, does not add an example capability unless you pass `--example tiny-saas`, and does not write GitHub Actions. `specplane uninstall` removes the kit, its `AGENTS.md`/`CLAUDE.md` additions, and `.specplane/` cleanly while leaving `specs/` in place. It does not ask which coding agent you use — skills for Cursor, Claude Code, and Codex are copied together.
 
 ## What you are installing
 
@@ -122,7 +122,7 @@ If `specplane` is not on PATH (or if you vendored with `specplane init --vendor-
 
 ### Optional CI
 
-Paste [`docs/ci.md`](./ci.md) if a pull request should ask whether a change is accounted for by declared intent and bound evidence. `specplane init --vendor-cli` copies `ci_gate.py`. Init does not write that workflow. It is not a required GitHub check unless you turn branch protection on yourself. `check_sync` still does not execute sensors. A coverage pass is declared coverage, not behavioral agreement.
+Paste [`docs/ci.md`](./ci.md) if a pull request should ask whether a change is accounted for by declared intent and bound evidence (and optionally post a sticky `pr-summary` PR comment). `specplane init --vendor-cli` copies `ci_gate.py`. Init does not write that workflow. It is not a required GitHub check unless you turn branch protection on yourself. `check_sync` still does not execute sensors. A coverage pass is declared coverage, not behavioral agreement.
 
 ### Consuming `AGENTS.md`
 
@@ -184,8 +184,9 @@ You speak product language. The agent should run the ritual in [`golden-journey.
 | Add a capability / foundation / component (explicit spec work) | `specplane-author` → applicable sections 03 + 04–07. If the thing already exists and behavior is changing, switch to implement. |
 | Review / validate specs | `specplane-validate` → `cli.py validate` / `check_sync`, then sections 08 and 11 |
 | Pre-production cross-slice seam review | `specplane-review` → audits live capabilities, containers, and foundations for delete/cascade collisions, async races, tenancy gaps, and `runtime_assumptions` drift |
-| Inspect history or share a static view | Run `specplane timeline` (git-aware chronology) or `specplane view --export <dir>` (supports `--focus`, `--focus-depth`, `--exclude-adr-bodies`) |
-| “Ship it” | Run `specplane promote <slug>`: apply the delta into live YAML and archive the folder |
+| Inspect history, PR diff, or share a static view | Run `specplane timeline` (git-aware chronology), `specplane pr-summary <slug>` (risk tier + item-level Intent-Diff), `specplane view --change <slug>`, or `specplane view --export <dir>` (`--focus`, `--focus-depth <n|all>` default `1`, `--exclude-adr-bodies`; strips sibling worktree metadata) |
+| Edit one item in a keyed list (`flows`, `entities`) | Use keyed `delta.yaml` patch paths (`flows[renewal_charge].stages`) or explicit `patch.remove` (`allow_drop: true` required if `patch.set` drops existing items) |
+| “Ship it” | Run `specplane promote <slug>`: apply the delta into live YAML, capture `promotion_snapshot.json`, and archive the folder |
 
 Authoring order for a **new** tree: **capability Phase 1** → foundations you actually need → system/containers → components with `implements` / `uses`. After that, in-flight work belongs in `specs/changes/`. Index of nouns, verbs, and the loop: [`specplane/dialect.md`](../specplane/dialect.md).
 
