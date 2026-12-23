@@ -238,6 +238,12 @@ REMOVED: []
             fdiffs = drop_proj["diffs"][0]["field_diffs"]
             self.assertIn("- checkout", fdiffs[0]["item_diffs"])
             self.assertIn('renewal_charge.stages: + "Send dunning email"', fdiffs[0]["item_diffs"])
+            drop_res = K.promote_change(k2, "drop_checkout_flow", today="2026-12-22", repo=repo)
+            self.assertFalse(drop_res["ok"])
+            self.assertTrue(
+                any("would drop existing item(s): checkout" in p for p in drop_res["problems"]),
+                drop_res["problems"],
+            )
 
     def test_dot_specplane_self_gitignore_on_upgrade_without_init(self) -> None:
         with tempfile.TemporaryDirectory() as td:

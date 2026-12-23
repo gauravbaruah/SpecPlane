@@ -1,0 +1,593 @@
+{
+  "captured_at": "2026-12-22",
+  "change_id": "pre_a11_polish",
+  "diffs": [
+    {
+      "after": null,
+      "before": {
+        "id": "component.cli_init",
+        "level": "component",
+        "purpose": "",
+        "responsibilities_count": 0,
+        "status": "draft",
+        "version": "1.9.15"
+      },
+      "drift_warnings": [],
+      "field_diffs": [],
+      "id": "component.cli_init",
+      "mode": "prose",
+      "op": "modify",
+      "summary": "Clean stale build/lib/specplane/_specplane_kit in build_backend.py."
+    },
+    {
+      "after": null,
+      "before": {
+        "id": "component.cli_validate",
+        "level": "component",
+        "purpose": "",
+        "responsibilities_count": 0,
+        "status": "draft",
+        "version": "1.4.16"
+      },
+      "drift_warnings": [],
+      "field_diffs": [],
+      "id": "component.cli_validate",
+      "mode": "prose",
+      "op": "modify",
+      "summary": "Reject duplicate ids in flows, entities, invariants, diagrams, guardrails, evaluators."
+    },
+    {
+      "after": null,
+      "before": {
+        "id": "component.cli_promote",
+        "level": "component",
+        "purpose": "",
+        "responsibilities_count": 0,
+        "status": "draft",
+        "version": "1.0.15"
+      },
+      "drift_warnings": [],
+      "field_diffs": [],
+      "id": "component.cli_promote",
+      "mode": "prose",
+      "op": "modify",
+      "summary": "Block keyed id mutation/dups and silent list drops; add patch.remove & allow_drop."
+    },
+    {
+      "after": null,
+      "before": {
+        "id": "component.cli_check_sync",
+        "level": "component",
+        "purpose": "",
+        "responsibilities_count": 0,
+        "status": "draft",
+        "version": "1.9.13"
+      },
+      "drift_warnings": [],
+      "field_diffs": [],
+      "id": "component.cli_check_sync",
+      "mode": "prose",
+      "op": "modify",
+      "summary": "Wire sticky pr-summary comment in specplane-gate.yml and update docs/ci.md."
+    }
+  ],
+  "risk_tier": "review",
+  "schema": "specplane-promotion-snapshot/v1",
+  "subgraph": {
+    "counts": {
+      "added": 0,
+      "context": 18,
+      "modified": 4,
+      "retired": 0
+    },
+    "edges": [
+      {
+        "from": "capability.specplane_blast",
+        "kind": "realized_by",
+        "to": "component.cli_blast"
+      },
+      {
+        "from": "capability.specplane_blast",
+        "kind": "realized_by",
+        "to": "component.mcp_stdio"
+      },
+      {
+        "from": "capability.specplane_change_folders",
+        "kind": "realized_by",
+        "to": "component.cli_promote"
+      },
+      {
+        "from": "capability.specplane_change_ledger",
+        "kind": "realized_by",
+        "to": "component.cli_list_gaps"
+      },
+      {
+        "from": "capability.specplane_check_sync",
+        "kind": "realized_by",
+        "to": "component.cli_check_sync"
+      },
+      {
+        "from": "capability.specplane_check_sync",
+        "kind": "realized_by",
+        "to": "component.mcp_stdio"
+      },
+      {
+        "from": "capability.specplane_init",
+        "kind": "realized_by",
+        "to": "component.cli_init"
+      },
+      {
+        "from": "capability.specplane_list_gaps",
+        "kind": "realized_by",
+        "to": "component.cli_list_gaps"
+      },
+      {
+        "from": "capability.specplane_list_gaps",
+        "kind": "realized_by",
+        "to": "component.mcp_stdio"
+      },
+      {
+        "from": "capability.specplane_retrieve",
+        "kind": "realized_by",
+        "to": "component.cli_retrieve"
+      },
+      {
+        "from": "capability.specplane_retrieve",
+        "kind": "realized_by",
+        "to": "component.mcp_stdio"
+      },
+      {
+        "from": "capability.specplane_run",
+        "kind": "realized_by",
+        "to": "component.cli_run"
+      },
+      {
+        "from": "capability.specplane_run",
+        "kind": "realized_by",
+        "to": "component.mcp_stdio"
+      },
+      {
+        "from": "capability.specplane_validate",
+        "kind": "realized_by",
+        "to": "component.cli_validate"
+      },
+      {
+        "from": "component.cli_blast",
+        "kind": "implements",
+        "to": "capability.specplane_blast"
+      },
+      {
+        "from": "component.cli_blast",
+        "kind": "uses",
+        "to": "foundation.epistemic_status"
+      },
+      {
+        "from": "component.cli_blast",
+        "kind": "uses",
+        "to": "foundation.join_key"
+      },
+      {
+        "from": "component.cli_blast",
+        "kind": "uses",
+        "to": "foundation.error_handling"
+      },
+      {
+        "from": "component.cli_blast",
+        "kind": "uses",
+        "to": "foundation.observability_standards"
+      },
+      {
+        "from": "component.cli_blast",
+        "kind": "depends_on",
+        "to": "component.cli_retrieve"
+      },
+      {
+        "from": "component.cli_blast",
+        "kind": "depends_on",
+        "to": "component.cli_check_sync"
+      },
+      {
+        "from": "component.cli_blast",
+        "kind": "depends_on",
+        "to": "component.mcp_stdio"
+      },
+      {
+        "from": "component.cli_check_sync",
+        "kind": "implements",
+        "to": "capability.specplane_check_sync"
+      },
+      {
+        "from": "component.cli_check_sync",
+        "kind": "uses",
+        "to": "foundation.epistemic_status"
+      },
+      {
+        "from": "component.cli_check_sync",
+        "kind": "uses",
+        "to": "foundation.join_key"
+      },
+      {
+        "from": "component.cli_check_sync",
+        "kind": "uses",
+        "to": "foundation.error_handling"
+      },
+      {
+        "from": "component.cli_check_sync",
+        "kind": "uses",
+        "to": "foundation.observability_standards"
+      },
+      {
+        "from": "component.cli_check_sync",
+        "kind": "depends_on",
+        "to": "component.cli_retrieve"
+      },
+      {
+        "from": "component.cli_check_sync",
+        "kind": "depends_on",
+        "to": "component.cli_blast"
+      },
+      {
+        "from": "component.cli_check_sync",
+        "kind": "depends_on",
+        "to": "component.mcp_stdio"
+      },
+      {
+        "from": "component.cli_init",
+        "kind": "implements",
+        "to": "capability.specplane_init"
+      },
+      {
+        "from": "component.cli_init",
+        "kind": "uses",
+        "to": "foundation.error_handling"
+      },
+      {
+        "from": "component.cli_list_gaps",
+        "kind": "implements",
+        "to": "capability.specplane_list_gaps"
+      },
+      {
+        "from": "component.cli_list_gaps",
+        "kind": "implements",
+        "to": "capability.specplane_change_ledger"
+      },
+      {
+        "from": "component.cli_list_gaps",
+        "kind": "uses",
+        "to": "foundation.error_handling"
+      },
+      {
+        "from": "component.cli_list_gaps",
+        "kind": "depends_on",
+        "to": "component.mcp_stdio"
+      },
+      {
+        "from": "component.cli_promote",
+        "kind": "implements",
+        "to": "capability.specplane_change_folders"
+      },
+      {
+        "from": "component.cli_retrieve",
+        "kind": "implements",
+        "to": "capability.specplane_retrieve"
+      },
+      {
+        "from": "component.cli_retrieve",
+        "kind": "uses",
+        "to": "foundation.epistemic_status"
+      },
+      {
+        "from": "component.cli_retrieve",
+        "kind": "uses",
+        "to": "foundation.join_key"
+      },
+      {
+        "from": "component.cli_retrieve",
+        "kind": "uses",
+        "to": "foundation.error_handling"
+      },
+      {
+        "from": "component.cli_retrieve",
+        "kind": "uses",
+        "to": "foundation.observability_standards"
+      },
+      {
+        "from": "component.cli_retrieve",
+        "kind": "depends_on",
+        "to": "component.cli_blast"
+      },
+      {
+        "from": "component.cli_retrieve",
+        "kind": "depends_on",
+        "to": "component.cli_check_sync"
+      },
+      {
+        "from": "component.cli_retrieve",
+        "kind": "depends_on",
+        "to": "component.mcp_stdio"
+      },
+      {
+        "from": "component.cli_run",
+        "kind": "implements",
+        "to": "capability.specplane_run"
+      },
+      {
+        "from": "component.cli_run",
+        "kind": "uses",
+        "to": "foundation.epistemic_status"
+      },
+      {
+        "from": "component.cli_run",
+        "kind": "uses",
+        "to": "foundation.join_key"
+      },
+      {
+        "from": "component.cli_run",
+        "kind": "uses",
+        "to": "foundation.error_handling"
+      },
+      {
+        "from": "component.cli_run",
+        "kind": "uses",
+        "to": "foundation.observability_standards"
+      },
+      {
+        "from": "component.cli_run",
+        "kind": "depends_on",
+        "to": "component.mcp_stdio"
+      },
+      {
+        "from": "component.cli_validate",
+        "kind": "implements",
+        "to": "capability.specplane_validate"
+      },
+      {
+        "from": "component.cli_validate",
+        "kind": "uses",
+        "to": "foundation.epistemic_status"
+      },
+      {
+        "from": "component.cli_validate",
+        "kind": "uses",
+        "to": "foundation.join_key"
+      },
+      {
+        "from": "component.cli_validate",
+        "kind": "uses",
+        "to": "foundation.error_handling"
+      },
+      {
+        "from": "component.cli_validate",
+        "kind": "uses",
+        "to": "foundation.observability_standards"
+      },
+      {
+        "from": "component.mcp_stdio",
+        "kind": "implements",
+        "to": "capability.specplane_retrieve"
+      },
+      {
+        "from": "component.mcp_stdio",
+        "kind": "implements",
+        "to": "capability.specplane_blast"
+      },
+      {
+        "from": "component.mcp_stdio",
+        "kind": "implements",
+        "to": "capability.specplane_check_sync"
+      },
+      {
+        "from": "component.mcp_stdio",
+        "kind": "implements",
+        "to": "capability.specplane_list_gaps"
+      },
+      {
+        "from": "component.mcp_stdio",
+        "kind": "implements",
+        "to": "capability.specplane_run"
+      },
+      {
+        "from": "component.mcp_stdio",
+        "kind": "uses",
+        "to": "foundation.epistemic_status"
+      },
+      {
+        "from": "component.mcp_stdio",
+        "kind": "uses",
+        "to": "foundation.join_key"
+      },
+      {
+        "from": "component.mcp_stdio",
+        "kind": "uses",
+        "to": "foundation.error_handling"
+      },
+      {
+        "from": "component.mcp_stdio",
+        "kind": "uses",
+        "to": "foundation.observability_standards"
+      },
+      {
+        "from": "component.mcp_stdio",
+        "kind": "depends_on",
+        "to": "component.cli_retrieve"
+      },
+      {
+        "from": "component.mcp_stdio",
+        "kind": "depends_on",
+        "to": "component.cli_blast"
+      },
+      {
+        "from": "component.mcp_stdio",
+        "kind": "depends_on",
+        "to": "component.cli_check_sync"
+      },
+      {
+        "from": "component.mcp_stdio",
+        "kind": "depends_on",
+        "to": "component.cli_list_gaps"
+      },
+      {
+        "from": "component.mcp_stdio",
+        "kind": "depends_on",
+        "to": "component.cli_run"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "capability.specplane_blast",
+        "in_live": true,
+        "level": "capability",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "capability.specplane_change_folders",
+        "in_live": true,
+        "level": "capability",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "capability.specplane_change_ledger",
+        "in_live": true,
+        "level": "capability",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "capability.specplane_check_sync",
+        "in_live": true,
+        "level": "capability",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "capability.specplane_init",
+        "in_live": true,
+        "level": "capability",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "capability.specplane_list_gaps",
+        "in_live": true,
+        "level": "capability",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "capability.specplane_retrieve",
+        "in_live": true,
+        "level": "capability",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "capability.specplane_run",
+        "in_live": true,
+        "level": "capability",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "capability.specplane_validate",
+        "in_live": true,
+        "level": "capability",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "component.cli_blast",
+        "in_live": true,
+        "level": "component",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "component.cli_check_sync",
+        "in_live": true,
+        "level": "component",
+        "role": "modified",
+        "terminal": false
+      },
+      {
+        "id": "component.cli_init",
+        "in_live": true,
+        "level": "component",
+        "role": "modified",
+        "terminal": false
+      },
+      {
+        "id": "component.cli_list_gaps",
+        "in_live": true,
+        "level": "component",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "component.cli_promote",
+        "in_live": true,
+        "level": "component",
+        "role": "modified",
+        "terminal": false
+      },
+      {
+        "id": "component.cli_retrieve",
+        "in_live": true,
+        "level": "component",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "component.cli_run",
+        "in_live": true,
+        "level": "component",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "component.cli_validate",
+        "in_live": true,
+        "level": "component",
+        "role": "modified",
+        "terminal": false
+      },
+      {
+        "id": "component.mcp_stdio",
+        "in_live": true,
+        "level": "component",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "foundation.epistemic_status",
+        "in_live": true,
+        "level": "foundation",
+        "role": "context",
+        "terminal": true
+      },
+      {
+        "id": "foundation.error_handling",
+        "in_live": true,
+        "level": "foundation",
+        "role": "context",
+        "terminal": true
+      },
+      {
+        "id": "foundation.join_key",
+        "in_live": true,
+        "level": "foundation",
+        "role": "context",
+        "terminal": true
+      },
+      {
+        "id": "foundation.observability_standards",
+        "in_live": true,
+        "level": "foundation",
+        "role": "context",
+        "terminal": true
+      }
+    ]
+  },
+  "triggers": []
+}

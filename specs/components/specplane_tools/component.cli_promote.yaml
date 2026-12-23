@@ -11,10 +11,15 @@ meta:
   - promote
   last_updated: '2026-12-22'
   status: draft
-  version: "1.0.15"
+  version: "1.0.16"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-22"
+  author: "pre_a11_polish"
+  summary: "Block keyed id mutation/dups and silent list drops; add patch.remove & allow_drop."
+  breaking: false
+  decision_ids: ["decision.pre_a11_polish"]
 - date: "2026-12-22"
   author: "advisor_g_integrity"
   summary: "Save promotion_snapshot.json on promote; read snapshot/git parent or mark unavailable."

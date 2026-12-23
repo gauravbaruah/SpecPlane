@@ -1,0 +1,12 @@
+id: pre_a11_polish
+kind: fix
+status: "promoted"
+promoted_at: "2026-12-22"
+opened: "2026-12-22"
+why: "Fix stale build/lib kit leakage, reject duplicate keyed IDs & id mutation, fail closed on list drops with patch.remove/allow_drop, and wire sticky pr-summary into specplane-gate.yml."
+promise_ids:
+  - component.cli_init
+  - component.cli_validate
+  - component.cli_promote
+  - component.cli_check_sync
+evidence_contract: required

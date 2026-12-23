@@ -1,0 +1,56 @@
+change_id: pre_a11_polish
+kind: fix
+criteria:
+  - id: criterion.clean_stale_build_kit
+    promise: component.cli_init
+    outcome: "Incremental wheel builds remove stale build/lib/specplane/_specplane_kit files so default init stays clean and below 75 files."
+  - id: criterion.unique_keyed_list_ids
+    promise: component.cli_validate
+    outcome: "Validation rejects duplicate id values inside flows, entities, invariants, diagrams, guardrails, and evaluators."
+  - id: criterion.keyed_patch_id_and_drop_safety
+    promise: component.cli_promote
+    outcome: "Keyed patches reject id mutation and duplicate ids, fail closed on implicit list drops, and support explicit patch.remove and allow_drop: true."
+  - id: criterion.ci_gate_sticky_pr_summary
+    promise: component.cli_check_sync
+    outcome: "specplane-gate.yml posts a sticky pr-summary comment safely and docs/ci.md documents pr-summary, SpecPlane-No-Spec-Impact, and Windows locking."
+sensors:
+  - id: sensor_clean_stale_build_kit
+    criteria: [criterion.clean_stale_build_kit]
+    promise: component.cli_init
+    must: "build_backend._clean_stale_build_kit removes leftover files in build/lib/specplane/_specplane_kit"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_pre_a11_polish.TestPreA11Polish.test_clean_stale_build_kit_removes_leftover_files
+  - id: sensor_unique_keyed_list_ids
+    criteria: [criterion.unique_keyed_list_ids]
+    promise: component.cli_validate
+    must: "validate rejects duplicate ids inside flows, entities, invariants, and diagrams"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_pre_a11_polish.TestPreA11Polish.test_validate_rejects_duplicate_ids_in_keyed_lists
+  - id: sensor_no_keyed_id_mutation_or_dups
+    criteria: [criterion.keyed_patch_id_and_drop_safety]
+    promise: component.cli_promote
+    must_not: "patch.set and patch.append MUST NOT mutate a keyed item's own id or introduce duplicate item ids"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_pre_a11_polish.TestPreA11Polish.test_keyed_patch_rejects_id_mutation_and_duplicate_ids
+  - id: sensor_fail_closed_list_drops_and_remove
+    criteria: [criterion.keyed_patch_id_and_drop_safety]
+    promise: component.cli_promote
+    must: "Implicit list drops fail promote unless allow_drop: true or explicit patch.remove is used"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_pre_a11_polish.TestPreA11Polish.test_patch_set_drop_fails_closed_and_remove_or_allow_drop_succeeds
+  - id: sensor_ci_gate_pr_summary_and_docs
+    criteria: [criterion.ci_gate_sticky_pr_summary]
+    promise: component.cli_check_sync
+    must: "specplane-gate.yml wires sticky pr-summary comments and docs/ci.md documents pr-summary, SpecPlane-No-Spec-Impact, and Windows best-effort locking"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_pre_a11_polish.TestPreA11Polish.test_specplane_gate_workflow_and_docs_wire_pr_summary

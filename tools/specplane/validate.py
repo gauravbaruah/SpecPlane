@@ -1422,8 +1422,40 @@ def check_analytics(docs: list[SpecDoc], by_id: dict[str, SpecDoc], report: Repo
             )
 
 
+def _check_unique_list_ids(
+    doc: SpecDoc,
+    items: Any,
+    field_label: str,
+    rule: str,
+    report: Report,
+    sev: str = "error",
+) -> None:
+    """Reject duplicate non-empty 'id' values within a keyed list of mappings."""
+    if not isinstance(items, list):
+        return
+    seen: set[str] = set()
+    for idx, item in enumerate(items):
+        if not isinstance(item, dict):
+            continue
+        raw_id = item.get("id")
+        if not isinstance(raw_id, str) or not raw_id.strip():
+            continue
+        eid = raw_id.strip()
+        if eid in seen:
+            report.findings.append(
+                Finding(
+                    sev,
+                    rule,
+                    doc.path,
+                    f"duplicate id '{eid}' in {field_label} (at {field_label}[{idx}])",
+                )
+            )
+        else:
+            seen.add(eid)
+
+
 def check_capability_flows(doc: SpecDoc, report: Report) -> None:
-    """Rule 22: a flow mapping needs a non-empty id. Strings stay valid. goal is optional."""
+    """Rule 22: a flow mapping needs a non-empty unique id. Strings stay valid. goal is optional."""
     if doc.level != "capability":
         return
     flows = doc.data.get("flows")
@@ -1456,6 +1488,7 @@ def check_capability_flows(doc: SpecDoc, report: Report) -> None:
                 f"flows[{index}] must be a string or a mapping",
             )
         )
+    _check_unique_list_ids(doc, flows, "flows", "22", report, "error")
 
 
 def check_refs_and_names(doc: SpecDoc, report: Report) -> None:
@@ -1663,6 +1696,7 @@ def check_foundations_v92(
                                 f"foundation.invariants[{idx}] requires a non-empty 'rule'",
                             )
                         )
+                _check_unique_list_ids(doc, raw_invariants, "invariants", "25", report, "error")
         if doc.spec_id:
             own_invariants[doc.spec_id] = inv_ids
 
@@ -1822,6 +1856,7 @@ def check_entities_v92(docs: list[SpecDoc], report: Report, sev: str) -> None:
                 Finding(sev, "27", doc.path, "capability.entities must be a list")
             )
             continue
+        _check_unique_list_ids(doc, raw_entities, "entities", "27", report, "error")
         for idx, ent in enumerate(raw_entities):
             if not isinstance(ent, dict):
                 report.findings.append(
@@ -1986,25 +2021,28 @@ def check_resources_v92(doc: SpecDoc, report: Report, sev: str) -> None:
 
 
 def check_diagram_roles(doc: SpecDoc, report: Report, sev: str) -> None:
-    """Rule 29: diagrams[].diagram_role must be in the 3-value taxonomy when present."""
+    """Rule 29: diagrams[].diagram_role must be in the 3-value taxonomy when present, and ids unique."""
     diagrams = doc.data.get("diagrams")
-    if not isinstance(diagrams, list):
-        return
-    for idx, diagram in enumerate(diagrams):
-        if not isinstance(diagram, dict):
-            continue
-        if "diagram_role" not in diagram or diagram["diagram_role"] is None or diagram["diagram_role"] == "":
-            continue
-        role = diagram["diagram_role"]
-        if not isinstance(role, str) or role.strip() not in DIAGRAM_ROLES:
-            report.findings.append(
-                Finding(
-                    sev,
-                    "29",
-                    doc.path,
-                    f"diagrams[{idx}].diagram_role invalid value {role!r} (expected one of: {', '.join(sorted(DIAGRAM_ROLES))})",
+    if isinstance(diagrams, list):
+        _check_unique_list_ids(doc, diagrams, "diagrams", "29", report, "error")
+        for idx, diagram in enumerate(diagrams):
+            if not isinstance(diagram, dict):
+                continue
+            if "diagram_role" not in diagram or diagram["diagram_role"] is None or diagram["diagram_role"] == "":
+                continue
+            role = diagram["diagram_role"]
+            if not isinstance(role, str) or role.strip() not in DIAGRAM_ROLES:
+                report.findings.append(
+                    Finding(
+                        sev,
+                        "29",
+                        doc.path,
+                        f"diagrams[{idx}].diagram_role invalid value {role!r} (expected one of: {', '.join(sorted(DIAGRAM_ROLES))})",
+                    )
                 )
-            )
+    for key in ("guardrails", "evaluators"):
+        if isinstance(doc.data.get(key), list):
+            _check_unique_list_ids(doc, doc.data.get(key), key, "33", report, "error")
 
 
 def _extract_cap_event_names(raw_events: Any) -> list[str]:

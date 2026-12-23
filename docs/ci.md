@@ -40,3 +40,23 @@ jobs:
 ```
 
 `specplane init --vendor-cli` copies `tools/specplane/ci_gate.py`. Init does not write this workflow. Note `fetch-depth: 0` also preserves git archive provenance for `specplane timeline` and `specplane view --export`. This repository’s own workflows install this checkout as a package, because this repository is a Python package. A product repo should not. `pip install pyyaml` is enough when you do not copy `requirements.txt`.
+
+## Sticky `pr-summary` PR comments
+
+`specplane pr-summary <slug>` prints a compact Markdown summary of a change's Intent-Diff, risk tier (`observe`, `review`, or `governed`), affected subgraph, item-level list diffs, and bound sensor outcomes.
+
+In [`.github/workflows/specplane-gate.yml`](../.github/workflows/specplane-gate.yml), a fork-safe step generates `/tmp/specplane-pr-summary.md` before `--apply-diff` runs and updates a single sticky PR comment (marker `<!-- specplane-pr-summary -->`) via `actions/github-script@v7` when `pull-requests: write` is granted.
+
+## Scoped `SpecPlane-No-Spec-Impact` exemptions
+
+For genuinely non-spec edits (docs, comments, formatting), commits can include:
+
+```text
+SpecPlane-No-Spec-Impact: <non-empty reason>
+```
+
+The gate checks this trailer **per commit**: if a PR is mixed-impact (only some commits carry the trailer), the trailer is ignored and full `validate` + `check_sync` + `run` verification executes. Any exemption accompanying live spec YAML or change-packet edits fails closed.
+
+## Platform note (Windows file locking)
+
+Repo-local provenance logging (`.specplane/events.jsonl` and `.specplane/events.meta.json`) uses `fcntl.flock` on POSIX platforms to serialize concurrent appends and counter updates. On Windows, interprocess locking is best-effort; atomic metadata replacement (`os.replace`) and authoritative count recovery from `.specplane/events.jsonl` still apply.
