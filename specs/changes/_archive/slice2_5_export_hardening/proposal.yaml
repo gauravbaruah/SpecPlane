@@ -1,6 +1,7 @@
 id: slice2_5_export_hardening
 kind: evolve
-status: in-flight
+status: "promoted"
+promoted_at: "2026-12-23"
 opened: "2026-12-23"
 evidence_contract: required
 promise_ids:
