@@ -272,32 +272,29 @@ class TestSlice25ExportDistribution(unittest.TestCase):
             self.assertIn("--include-internal", err_buf2.getvalue())
 
     def test_meta_visibility_validation_and_default_export_exclusion(self) -> None:
+        import yaml
         from kernel import structural_validate
+        from validate import VISIBILITY_VALUES
+
+        def _set_spec_visibility(path: Path, level: str) -> None:
+            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+            doc["meta"]["visibility"] = level
+            path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+
+        restricted_level = sorted(VISIBILITY_VALUES - {"internal", "public"})[0]
 
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
             specs = repo / "specs"
             shutil.copytree(TINY_SAAS, specs)
 
-            # Mark billing as internal and notifications as private
+            # Mark billing as internal, notifications as the restricted tier, auth as public
             billing_path = specs / "capabilities" / "capability.billing.yaml"
-            billing_text = billing_path.read_text(encoding="utf-8")
-            billing_path.write_text(
-                billing_text.replace("  status:", "  visibility: internal\n  status:", 1),
-                encoding="utf-8",
-            )
+            _set_spec_visibility(billing_path, "internal")
             notif_path = specs / "capabilities" / "capability.notifications.yaml"
-            notif_text = notif_path.read_text(encoding="utf-8")
-            notif_path.write_text(
-                notif_text.replace("  status:", "  visibility: private\n  status:", 1),
-                encoding="utf-8",
-            )
+            _set_spec_visibility(notif_path, restricted_level)
             auth_path = specs / "capabilities" / "capability.authentication.yaml"
-            auth_text = auth_path.read_text(encoding="utf-8")
-            auth_path.write_text(
-                auth_text.replace("  status:", "  visibility: public\n  status:", 1),
-                encoding="utf-8",
-            )
+            _set_spec_visibility(auth_path, "public")
 
             report_ok = structural_validate(specs)
             self.assertEqual(
@@ -306,21 +303,11 @@ class TestSlice25ExportDistribution(unittest.TestCase):
             )
 
             # Invalid meta.visibility must fail validation
-            auth_path.write_text(
-                auth_path.read_text(encoding="utf-8").replace(
-                    "  visibility: public", "  visibility: secret_only", 1
-                ),
-                encoding="utf-8",
-            )
+            _set_spec_visibility(auth_path, "invalid_tier")
             report_bad = structural_validate(specs)
             vis_errors = [f for f in report_bad.errors if f.rule == "meta-visibility"]
             self.assertTrue(vis_errors)
-            auth_path.write_text(
-                auth_path.read_text(encoding="utf-8").replace(
-                    "  visibility: secret_only", "  visibility: public", 1
-                ),
-                encoding="utf-8",
-            )
+            _set_spec_visibility(auth_path, "public")
 
             # Default single-file .html export omits internal and private specs + IDs
             default_html = repo / "default.html"
