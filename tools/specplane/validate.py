@@ -48,6 +48,7 @@ CLASSIFICATION_RANK = {
 }
 ACCEPTANCE_VALUES = {"pending", "accepted", "rejected", "deferred"}
 ACTIVATION_VALUES = {"off", "pilot", "on"}
+VISIBILITY_VALUES = {"public", "internal", "private"}
 TEST_TYPES = {
     "unit",
     "module",
@@ -1094,6 +1095,17 @@ def check_meta_and_layout(doc: SpecDoc, spec_root: Path, report: Report) -> None
                     "meta-lifecycle",
                     doc.path,
                     f"meta.activation must be one of {sorted(ACTIVATION_VALUES)}, got {raw_act!r}",
+                )
+            )
+    if "visibility" in doc.meta and doc.meta["visibility"] is not None:
+        raw_vis = doc.meta["visibility"]
+        if not isinstance(raw_vis, str) or raw_vis.strip() not in VISIBILITY_VALUES:
+            report.findings.append(
+                Finding(
+                    "error",
+                    "meta-visibility",
+                    doc.path,
+                    f"meta.visibility must be one of {sorted(VISIBILITY_VALUES)}, got {raw_vis!r}",
                 )
             )
 

@@ -619,17 +619,20 @@ def cmd_view(args: argparse.Namespace) -> int:
         raw_depth = getattr(args, "focus_depth", None)
         try:
             parse_focus_depth(raw_depth)
+            index_path = export_site(
+                spec_root,
+                export_dir,
+                project_id,
+                focus_ids=getattr(args, "focus", None),
+                focus_depth=raw_depth,
+                exclude_adr_bodies=bool(getattr(args, "exclude_adr_bodies", False)),
+                public=bool(getattr(args, "public", False)),
+                include_internal=bool(getattr(args, "include_internal", False)),
+                config_dir=args.config_dir.resolve(),
+            )
         except ValueError as exc:
             sys.stderr.write(f"{exc}\n")
             return 2
-        index_path = export_site(
-            spec_root,
-            export_dir,
-            project_id,
-            focus_ids=getattr(args, "focus", None),
-            focus_depth=raw_depth,
-            exclude_adr_bodies=bool(getattr(args, "exclude_adr_bodies", False)),
-        )
         print(str(index_path))
         return 0
     out = args.out if args.out is not None else args.config_dir / ".specplane" / "view"
@@ -1188,6 +1191,18 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=False,
         help="Omit full Markdown ADR bodies from --export data.json and payload.js",
+    )
+    p_view.add_argument(
+        "--public",
+        action="store_true",
+        default=False,
+        help="Assert public-hosting export; requires export.public: true in specplane.config.json",
+    )
+    p_view.add_argument(
+        "--include-internal",
+        action="store_true",
+        default=False,
+        help="Include specs marked meta.visibility: internal or private (cannot combine with --public)",
     )
     p_view.add_argument(
         "--change",

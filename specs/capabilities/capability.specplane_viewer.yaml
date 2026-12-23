@@ -9,10 +9,22 @@ meta:
   - viewer
   last_updated: '2026-12-23'
   status: active
-  version: 1.5.13
+  version: 1.5.14
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: '2026-12-23'
+  author: slice2_5_export_hardening
+  summary: 'Enforce visibility-before-projection across static exports (--public deny-by-default
+    requiring meta.visibility: public, orphan component cascade, mixed change/ADR
+    exclusion, rejected excluded --focus IDs, explicit manifest policy metadata),
+    preserve browser-wrapped native SVG text with Helvetica/Arial fallback and default
+    Built with SpecPlane logo footer across Mermaid and Blast/Map/Layers exports,
+    hide Activity in exports, hide Copy embed outside public web origins, and suppress
+    nav/banners in ?embed=1.'
+  breaking: false
+  decision_ids:
+  - decision.slice2_5_export_hardening
 - date: '2026-12-23'
   author: slice2_5_export_distribution
   summary: Support single-file offline HTML export (--export <file>.html), client-side
@@ -207,6 +219,19 @@ responsibilities:
   sanitization, client-side SVG and 2x Retina PNG diagram downloads with a toggleable
   caption strip, subtle Built with SpecPlane attribution in ?embed=1 mode, and a Copy
   embed iframe snippet button.
+- 'Enforce visibility-before-projection across static exports (--public deny-by-default
+  requiring meta.visibility: public, orphan component cascade, mixed change/ADR exclusion,
+  rejected excluded --focus IDs, explicit manifest policy metadata), preserve browser-wrapped
+  native SVG text with Helvetica/Arial fallback and default Built with SpecPlane logo
+  footer across Mermaid and Blast/Map/Layers exports, hide Activity in exports, hide
+  Copy embed outside public web origins, and suppress nav/banners in ?embed=1.'
+- 'Apply meta.visibility policy before projecting static exports (Option A: --public
+  deny-by-default includes only meta.visibility: public; local --export excludes internal/private),
+  cascade orphan child components, exclude mixed-visibility changes and ADRs, reject
+  excluded --focus IDs, record export_policy metadata in export_manifest, emit native
+  SVG text with visual line wrapping and Built with SpecPlane logo footer across Mermaid
+  and Blast/Map/Layers exports, hide Activity in exports, hide Copy embed outside
+  public web origins, and suppress breadcrumb/star banners in ?embed=1.'
 flows:
 - specplane view generates into .specplane/view/ and serves 127.0.0.1
 - specplane view --open does the same and launches the browser

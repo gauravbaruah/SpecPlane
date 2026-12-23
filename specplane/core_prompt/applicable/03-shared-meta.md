@@ -40,6 +40,10 @@ meta:
   migration_notes: "" # Only when status: "deprecated" or changelog has breaking: true
                       # Plain-text standing instruction for consumers arriving at this spec cold
                       # e.g., "Replace uses: [foundation.design_system] with uses: [foundation.design_system_v2]; update all color tokens to semantic aliases"
+  visibility: ""      # Optional: public | internal | private (controls static export disclosure)
+                      # Separate from constraints.data_classification (which describes runtime data).
+                      # --public exports use deny-by-default and include ONLY visibility: public.
+                      # Ordinary local --export excludes internal/private specs by default.
 
 changelog:
   - date: "YYYY-MM-DD"

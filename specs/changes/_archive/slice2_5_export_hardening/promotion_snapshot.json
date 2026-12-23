@@ -1,0 +1,237 @@
+{
+  "captured_at": "2026-12-23",
+  "change_id": "slice2_5_export_hardening",
+  "diffs": [
+    {
+      "after": null,
+      "before": {
+        "id": "capability.specplane_viewer",
+        "level": "capability",
+        "purpose": "",
+        "responsibilities_count": 22,
+        "status": "active",
+        "version": "1.5.13"
+      },
+      "drift_warnings": [],
+      "field_diffs": [
+        {
+          "after": [
+            "Apply meta.visibility policy before projecting static exports (Option A: --public deny-by-default includes only meta.visibility: public; local --export excludes internal/private), cascade orphan child components, exclude mixed-visibility changes and ADRs, reject excluded --focus IDs, record export_policy metadata in export_manifest, emit native SVG text with visual line wrapping and Built with SpecPlane logo footer across Mermaid and Blast/Map/Layers exports, hide Activity in exports, hide Copy embed outside public web origins, and suppress breadcrumb/star banners in ?embed=1."
+          ],
+          "before": [
+            "Generate a local readout of retrieve, impact, and list_gaps",
+            "Serve that readout on 127.0.0.1 and print the URL",
+            "Show one projection at a time when the record has that data: Map, Blast, Layers, Journey, Diagrams, or Data",
+            "Render a declared diagram with the vendored Mermaid. Map, Blast, Layers, Journey, and Data stay cards and curves",
+            "Keep an inferred record from looking live",
+            "The Changes tab lists in-flight folders and archived folders separately. Archived folders are not open work.",
+            "Activity counts the project the viewer was opened in, on this machine, for the last 30 days. Events with no project attribution are omitted. Each command says what it does, what it checks, and how that helps. A ? on OK says what an exit of 0 means. A ? on a nonzero count says what that exit means. A missing caller label is shown as unattributed, not as a failed check. Copy summary copies the counts, not the hover text. Nothing is posted. After that project's oldest attributed event is at least 7 days old, the page links https://github.com/gauravbaruah/SpecPlane/issues/new and asks the person to paste the summary. After 2 days it links https://github.com/gauravbaruah/SpecPlane and asks for a star. The page shows no email address.",
+            "Read Blast from impact distance and from the five perspectives on that same drawing",
+            "Render a local 3-dimension lifecycle table (Dimension | Value | Meaning covering bit, acceptance, activation) highlighting merged-dark states in specplane view.",
+            "Support --port (default 8765 with busy-port auto-fallback and --port 0 ephemeral) and --watch/--no-watch live SSE auto-reload with non-crashing YAML parse-error banner recovery, instant global search (/ shortcut), 5C level filter pills with live counts, sortable/filterable Changes and History tables defaulting newest-first, diagram_role badges on authored diagrams, and Auto-projected fallback Mermaid diagrams from structured flows, system_context.external_systems, and entities.",
+            "Package-relative import support in view.py when installed under the specplane/ Python package namespace; viewer behavior unchanged.",
+            "Surface non-open changes (deferred, superseded, failed), decision.md/specs/decisions ADR views, and a chronological Timeline tab; improve auto-projected lifecycle flows and ER diagrams; and support --export <dir> static bundle generation with ?focus=<id>&tab=<tab>&embed=1 deep links.",
+            "Graduate shipped capability.specplane_viewer from planned to active for 0.1.0a10.",
+            "Project explicit ER cardinalities vs neutral relationship flowcharts without inventing ||--o{ (SP-05), generate collision-safe Mermaid node IDs (SP-06), project stages/lifecycle/information together non-sequentially for information (SP-07), unify viewer change metadata with change_ledger (SP-09), and enforce data-layer --focus / --exclude-adr-bodies export scoping with export_manifest.json (SP-08).",
+            "Support optional --focus-depth <n> hop bounds on --export --focus, pruning nested impact perspectives to the kept subgraph and recording focus_depth in export_manifest.json.",
+            "Omit local command activity counts from exported static bundles.",
+            "Render the focused Intent-Diff Change screen (color-coded affected subgraph with terminal foundations, risk/seam banner, and Before/After, Criteria & Evidence, Decision & Tradeoffs tabs), support --change <slug> deep-link launch, manage gitignored .specplane/viewer.json runtime hint, and strip excluded ADR bodies from intent_diff on --export --exclude-adr-bodies.",
+            "Project subject specs' architecture, user-interaction, info/trust-boundary, and data-persistence diagrams conditionally into the Change Intent-Diff screen as a Flows & Architecture tab (omitted when empty), with automatic Live vs. Proposed previews when delta.yaml patch: edits diagram-relevant fields, and silence benign browser disconnect tracebacks.",
+            "Stream repo-local .specplane/events.jsonl (merged read-only across git worktrees, tail-read limit 200) over SSE --watch into a compact 1-line live companion strip, a filterable Repo Provenance feed inside Activity (leaving Copy summary counts-only), and a per-change Provenance drawer inside Intent-Diff Criteria & Evidence; display risk_tier pills and blast_overlaps in the Risk/Seam banner; omit provenance completely from static --export.",
+            "Default --export --focus to depth 1 when --focus-depth is omitted (with --focus-depth all for unbounded blast), render concise item_diffs lines in Intent-Diff Before/After, and ensure .specplane/.gitignore (*) on viewer writes.",
+            "Support single-file offline HTML export (--export <file>.html), client-side SVG and 2x Retina PNG diagram downloads with toggleable caption strip, ?embed=1 attribution footer, and Copy embed iframe snippet.",
+            "Support single-file offline HTML export (--export <file>.html) reusing export privacy sanitization, client-side SVG and 2x Retina PNG diagram downloads with a toggleable caption strip, subtle Built with SpecPlane attribution in ?embed=1 mode, and a Copy embed iframe snippet button."
+          ],
+          "item_diffs": [
+            "+ \"Apply meta.visibility policy before projecting static exports (Option A: --public deny-by-default includes only meta.visibility: public; local --export excludes internal/private), cascade orphan child components, exclude mixed-visibility changes and ADRs, reject excluded --focus IDs, record export_policy metadata in export_manifest, emit native SVG text with visual line wrapping and Built with SpecPlane logo footer across Mermaid and Blast/Map/Layers exports, hide Activity in exports, hide Copy embed outside public web origins, and suppress breadcrumb/star banners in ?embed=1.\""
+          ],
+          "op": "append",
+          "path": "responsibilities"
+        }
+      ],
+      "id": "capability.specplane_viewer",
+      "mode": "patch+prose",
+      "op": "modify",
+      "summary": "Enforce visibility-before-projection across static exports (--public deny-by-default requiring meta.visibility: public, orphan component cascade, mixed change/ADR exclusion, rejected excluded --focus IDs, explicit manifest policy metadata), preserve browser-wrapped native SVG text with Helvetica/Arial fallback and default Built with SpecPlane logo footer across Mermaid and Blast/Map/Layers exports, hide Activity in exports, hide Copy embed outside public web origins, and suppress nav/banners in ?embed=1."
+    },
+    {
+      "after": null,
+      "before": {
+        "id": "component.cli_view",
+        "level": "component",
+        "purpose": "",
+        "responsibilities_count": 0,
+        "status": "draft",
+        "version": "1.6.14"
+      },
+      "drift_warnings": [],
+      "field_diffs": [],
+      "id": "component.cli_view",
+      "mode": "prose",
+      "op": "modify",
+      "summary": "Add _build_authorized_kernel() visibility-before-projection pipeline, reject excluded --focus IDs, fail closed under --public on missing export.public opt-in, malformed meta.visibility, or YAML parse errors, warn in CI without --public, add versioned export_policy manifest metadata and accurate disclosure_warning, add extractForeignObjectVisualLines + Helvetica/Arial SVG export fallback + serializeGraphToSvg for Blast/Map/Layers, hide Copy embed outside public web origins, suppress honesty/starAsk in ?embed=1, hide Activity in exports, and update docs/ci.md."
+    },
+    {
+      "after": null,
+      "before": {
+        "id": "component.cli_validate",
+        "level": "component",
+        "purpose": "",
+        "responsibilities_count": 0,
+        "status": "draft",
+        "version": "1.4.17"
+      },
+      "drift_warnings": [],
+      "field_diffs": [],
+      "id": "component.cli_validate",
+      "mode": "prose",
+      "op": "modify",
+      "summary": "Validate optional meta.visibility field against public | internal | private without altering constraints.data_classification, and document meta.visibility in canonical v9.2.2 schema reference and applicable/03-shared-meta.md."
+    }
+  ],
+  "risk_tier": "review",
+  "schema": "specplane-promotion-snapshot/v1",
+  "subgraph": {
+    "counts": {
+      "added": 0,
+      "context": 7,
+      "modified": 3,
+      "retired": 0
+    },
+    "edges": [
+      {
+        "from": "capability.specplane_telemetry_share",
+        "kind": "realized_by",
+        "to": "component.cli_view"
+      },
+      {
+        "from": "capability.specplane_validate",
+        "kind": "realized_by",
+        "to": "component.cli_validate"
+      },
+      {
+        "from": "capability.specplane_viewer",
+        "kind": "realized_by",
+        "to": "component.cli_view"
+      },
+      {
+        "from": "component.cli_validate",
+        "kind": "implements",
+        "to": "capability.specplane_validate"
+      },
+      {
+        "from": "component.cli_validate",
+        "kind": "uses",
+        "to": "foundation.epistemic_status"
+      },
+      {
+        "from": "component.cli_validate",
+        "kind": "uses",
+        "to": "foundation.join_key"
+      },
+      {
+        "from": "component.cli_validate",
+        "kind": "uses",
+        "to": "foundation.error_handling"
+      },
+      {
+        "from": "component.cli_validate",
+        "kind": "uses",
+        "to": "foundation.observability_standards"
+      },
+      {
+        "from": "component.cli_view",
+        "kind": "implements",
+        "to": "capability.specplane_viewer"
+      },
+      {
+        "from": "component.cli_view",
+        "kind": "implements",
+        "to": "capability.specplane_telemetry_share"
+      },
+      {
+        "from": "component.cli_view",
+        "kind": "uses",
+        "to": "foundation.design_system"
+      },
+      {
+        "from": "component.cli_view",
+        "kind": "uses",
+        "to": "foundation.observability_standards"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "capability.specplane_telemetry_share",
+        "in_live": true,
+        "level": "capability",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "capability.specplane_validate",
+        "in_live": true,
+        "level": "capability",
+        "role": "context",
+        "terminal": false
+      },
+      {
+        "id": "capability.specplane_viewer",
+        "in_live": true,
+        "level": "capability",
+        "role": "modified",
+        "terminal": false
+      },
+      {
+        "id": "component.cli_validate",
+        "in_live": true,
+        "level": "component",
+        "role": "modified",
+        "terminal": false
+      },
+      {
+        "id": "component.cli_view",
+        "in_live": true,
+        "level": "component",
+        "role": "modified",
+        "terminal": false
+      },
+      {
+        "id": "foundation.design_system",
+        "in_live": true,
+        "level": "foundation",
+        "role": "context",
+        "terminal": true
+      },
+      {
+        "id": "foundation.epistemic_status",
+        "in_live": true,
+        "level": "foundation",
+        "role": "context",
+        "terminal": true
+      },
+      {
+        "id": "foundation.error_handling",
+        "in_live": true,
+        "level": "foundation",
+        "role": "context",
+        "terminal": true
+      },
+      {
+        "id": "foundation.join_key",
+        "in_live": true,
+        "level": "foundation",
+        "role": "context",
+        "terminal": true
+      },
+      {
+        "id": "foundation.observability_standards",
+        "in_live": true,
+        "level": "foundation",
+        "role": "context",
+        "terminal": true
+      }
+    ]
+  },
+  "triggers": []
+}

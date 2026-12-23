@@ -1141,7 +1141,7 @@ body.embed-mode .page {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   padding: 10px 20px;
   border-top: 1px solid var(--border);
   background: var(--bg-surface);

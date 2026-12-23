@@ -8,11 +8,16 @@ meta:
   tags: ["kernel", "cli", "viewer"]
   last_updated: "2026-12-23"
   status: "draft"
-  version: "1.6.14"
+  version: "1.6.15"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-23"
+    author: "slice2_5_export_hardening"
+    summary: "Add _build_authorized_kernel() visibility-before-projection pipeline, reject excluded --focus IDs, fail closed under --public on missing export.public opt-in, malformed meta.visibility, or YAML parse errors, warn in CI without --public, add versioned export_policy manifest metadata and accurate disclosure_warning, add extractForeignObjectVisualLines + Helvetica/Arial SVG export fallback + serializeGraphToSvg for Blast/Map/Layers, hide Copy embed outside public web origins, suppress honesty/starAsk in ?embed=1, hide Activity in exports, and update docs/ci.md."
+    breaking: false
+    decision_ids: ["decision.slice2_5_export_hardening"]
   - date: "2026-12-23"
     author: "slice2_5_export_distribution"
     summary: "Auto-detect .html/.htm --export targets to write a self-contained single-file HTML bundle with safe inline script/JSON escaping, add client-side SVG/2x PNG diagram download and ?embed=1 attribution/Copy embed UI in app.js/app.css, and document GitHub Pages static publishing in docs/ci.md."

@@ -1,0 +1,61 @@
+change_id: slice2_5_export_hardening
+kind: evolve
+criteria:
+  - id: criterion.public_export_opt_in_and_docs
+    promise: component.cli_view
+    outcome: "--public fails closed unless specplane.config.json sets export.public: true, rejects --include-internal, fails closed on invalid meta.visibility or YAML parse errors, uses deny-by-default (Option A), warns in CI without --public, and docs/ci.md documents the policy accurately."
+  - id: criterion.meta_visibility_validation_and_pruning
+    promise: component.cli_validate
+    outcome: "validate checks meta.visibility public|internal|private (documented in v9.2.2 reference and 03-shared-meta.md), visibility-before-projection excludes hidden specs/orphans/entities/mixed changes/ADRs/diagrams from the ENTIRE serialized artifact, rejects excluded --focus IDs, and records export_policy metadata without leaking excluded IDs."
+  - id: criterion.native_svg_and_tidy_export_ui
+    promise: capability.specplane_viewer
+    outcome: "Downloaded SVGs convert foreignObject labels to native SVG text using visual line wrapping and Helvetica/Arial fallback with default SpecPlane mark and Built with SpecPlane footer across Mermaid and Blast/Map/Layers graphs, Activity is hidden in exports, Copy embed is hidden on localhost/file://, and ?embed=1 hides honesty and starAsk."
+sensors:
+  - id: sensor_public_export_opt_in
+    criteria: [criterion.public_export_opt_in_and_docs]
+    promise: component.cli_view
+    must: "--public export fails closed without export.public: true, rejects --include-internal, enforces deny-by-default (Option A), fails closed on invalid visibility/parse errors, and warns in CI without --public"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_public_export_deny_by_default_and_fail_closed
+  - id: sensor_docs_ci_pages_hardened
+    criteria: [criterion.public_export_opt_in_and_docs]
+    promise: component.cli_view
+    must: "docs/ci.md warns about public GitHub Pages on private repos, documents Option A deny-by-default, uses --public --exclude-adr-bodies, and pins specplane version"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_docs_ci_github_pages_snippet
+  - id: sensor_whole_artifact_zero_leak
+    criteria: [criterion.meta_visibility_validation_and_pruning]
+    promise: component.cli_validate
+    must_not: "Excluded spec IDs, orphan child components, owned entities, mixed-visibility changes/ADRs, and excluded --focus IDs MUST NOT appear anywhere in exported folder or single-file HTML artifacts"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_whole_artifact_zero_leak_and_excluded_focus_rejected
+  - id: sensor_schema_doc_sync
+    criteria: [criterion.meta_visibility_validation_and_pruning]
+    promise: component.cli_validate
+    must: "meta.visibility is documented in canonical v9.2.2 schema reference and applicable/03-shared-meta.md"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_meta_visibility_documented_in_kit_schema
+  - id: sensor_native_svg_and_tidy_ui
+    criteria: [criterion.native_svg_and_tidy_export_ui]
+    promise: capability.specplane_viewer
+    must: "app.js uses visual line wrapping and Helvetica/Arial fallback for native SVG text, includes default SpecPlane mark footer, exports Blast/Map/Layers graphs, hides Activity in exports, hides Copy embed outside public web origins, and suppresses honesty/starAsk in ?embed=1"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_viewer_export_and_embed_wiring
+  - id: sensor_no_network_calls
+    criteria: [criterion.native_svg_and_tidy_export_ui]
+    promise: capability.specplane_viewer
+    must_not: "view.py and viewer/app.js MUST NOT introduce network request primitives or forbidden telemetry wording"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_activity.ActivityTests.test_copy_does_not_post

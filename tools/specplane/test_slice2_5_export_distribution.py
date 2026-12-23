@@ -209,6 +209,294 @@ class TestSlice25ExportDistribution(unittest.TestCase):
             self.assertTrue(parsed["provenance"]["omitted_in_export"])  # type: ignore[index]
             self.assertEqual(parsed["provenance"]["events"], [])  # type: ignore[index]
 
+    def test_public_export_deny_by_default_and_fail_closed(self) -> None:
+        import io
+        from contextlib import redirect_stderr
+        import yaml
+
+        def _set_meta_visibility(path: Path, level: str) -> None:
+            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+            doc["meta"]["visibility"] = level
+            path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            specs = repo / "specs"
+            shutil.copytree(TINY_SAAS, specs)
+            # Mark ONLY capability.authentication as explicitly public
+            _set_meta_visibility(specs / "capabilities" / "capability.authentication.yaml", "public")
+
+            # CI warning when exporting without --public
+            old_ci = os.environ.get("CI")
+            os.environ["CI"] = "true"
+            ci_err = io.StringIO()
+            try:
+                with redirect_stderr(ci_err):
+                    rc_ci = cli.main([
+                        "view",
+                        "--spec-root",
+                        str(specs),
+                        "--config-dir",
+                        str(repo),
+                        "--export",
+                        str(repo / "ci_local.html"),
+                    ])
+            finally:
+                if old_ci is None:
+                    os.environ.pop("CI", None)
+                else:
+                    os.environ["CI"] = old_ci
+            self.assertEqual(rc_ci, 0)
+            self.assertIn("without --public", ci_err.getvalue())
+
+            # --public without export.public: true fails closed
+            out_dir = repo / "site"
+            err_buf = io.StringIO()
+            with redirect_stderr(err_buf):
+                rc = cli.main([
+                    "view",
+                    "--spec-root",
+                    str(specs),
+                    "--config-dir",
+                    str(repo),
+                    "--export",
+                    str(out_dir),
+                    "--public",
+                ])
+            self.assertEqual(rc, 2)
+            self.assertIn('{"export": {"public": true}}', err_buf.getvalue())
+            self.assertFalse(out_dir.exists())
+
+            # With export.public: true, --public is DENY-BY-DEFAULT (Option A)
+            (repo / "specplane.config.json").write_text(
+                json.dumps({"specRoot": "specs", "export": {"public": True}}),
+                encoding="utf-8",
+            )
+            rc_ok = cli.main([
+                "view",
+                "--spec-root",
+                str(specs),
+                "--config-dir",
+                str(repo),
+                "--export",
+                str(out_dir),
+                "--public",
+            ])
+            self.assertEqual(rc_ok, 0)
+            manifest = json.loads((out_dir / "export_manifest.json").read_text(encoding="utf-8"))
+            data = json.loads((out_dir / "data.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["export_policy"], "public")
+            self.assertEqual(manifest["export_policy_version"], 1)
+            self.assertEqual(manifest["visibility_default"], "deny")
+            self.assertEqual(list(data["records"].keys()), ["capability.authentication"])
+            self.assertGreater(manifest["excluded_visibility_count"], 0)
+            self.assertNotIn("includes all specifications", manifest["disclosure_warning"])
+
+            # --public combined with --include-internal fails closed
+            err_buf2 = io.StringIO()
+            with redirect_stderr(err_buf2):
+                rc_bad = cli.main([
+                    "view",
+                    "--spec-root",
+                    str(specs),
+                    "--config-dir",
+                    str(repo),
+                    "--export",
+                    str(repo / "bad.html"),
+                    "--public",
+                    "--include-internal",
+                ])
+            self.assertEqual(rc_bad, 2)
+            self.assertIn("--include-internal", err_buf2.getvalue())
+
+            # --public fails closed on invalid meta.visibility typo
+            _set_meta_visibility(specs / "capabilities" / "capability.billing.yaml", "pirvate")
+            err_buf3 = io.StringIO()
+            with redirect_stderr(err_buf3):
+                rc_typo = cli.main([
+                    "view",
+                    "--spec-root",
+                    str(specs),
+                    "--config-dir",
+                    str(repo),
+                    "--export",
+                    str(repo / "typo.html"),
+                    "--public",
+                ])
+            self.assertEqual(rc_typo, 2)
+            self.assertIn("invalid meta.visibility", err_buf3.getvalue())
+            _set_meta_visibility(specs / "capabilities" / "capability.billing.yaml", "public")
+
+            # --public fails closed on YAML parse error
+            (specs / "capabilities" / "broken.yaml").write_text(":\n  - [unclosed", encoding="utf-8")
+            err_buf4 = io.StringIO()
+            with redirect_stderr(err_buf4):
+                rc_parse = cli.main([
+                    "view",
+                    "--spec-root",
+                    str(specs),
+                    "--config-dir",
+                    str(repo),
+                    "--export",
+                    str(repo / "parse_err.html"),
+                    "--public",
+                ])
+            self.assertEqual(rc_parse, 2)
+            self.assertIn("YAML parse errors", err_buf4.getvalue())
+
+    def test_whole_artifact_zero_leak_and_excluded_focus_rejected(self) -> None:
+        import io
+        from contextlib import redirect_stderr
+        import yaml
+        from kernel import structural_validate
+        from validate import VISIBILITY_VALUES
+
+        def _set_spec_visibility(path: Path, level: str) -> None:
+            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+            doc["meta"]["visibility"] = level
+            path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+
+        restricted_level = sorted(VISIBILITY_VALUES - {"internal", "public"})[0]
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            specs = repo / "specs"
+            shutil.copytree(TINY_SAAS, specs)
+
+            # Mark capability.authentication internal (its sole child component.password_reset must cascade!)
+            auth_path = specs / "capabilities" / "capability.authentication.yaml"
+            _set_spec_visibility(auth_path, "internal")
+            notif_path = specs / "capabilities" / "capability.notifications.yaml"
+            _set_spec_visibility(notif_path, restricted_level)
+            billing_path = specs / "capabilities" / "capability.billing.yaml"
+            _set_spec_visibility(billing_path, "public")
+
+            # Inject a mixed-visibility open change touching BOTH billing (public) and authentication (internal)
+            mixed_chg = specs / "changes" / "mixed_auth_billing"
+            mixed_chg.mkdir(parents=True, exist_ok=True)
+            (mixed_chg / "proposal.yaml").write_text(
+                "id: mixed_auth_billing\n"
+                "kind: evolve\n"
+                "status: in-flight\n"
+                'opened: "2026-12-23"\n'
+                "promise_ids:\n"
+                "  - capability.billing\n"
+                "  - capability.authentication\n"
+                'why: "MIXED_CHANGE_SENTINEL_99"\n',
+                encoding="utf-8",
+            )
+            (mixed_chg / "delta.yaml").write_text(
+                "change_id: mixed_auth_billing\n"
+                "kind: evolve\n"
+                "ADDED: []\n"
+                "MODIFIED:\n"
+                "  - id: capability.billing\n"
+                '    summary: "MIXED_DELTA_SENTINEL_99"\n'
+                "REMOVED: []\n",
+                encoding="utf-8",
+            )
+
+            # Inject a mixed-visibility ADR
+            adr_dir = specs / "decisions"
+            adr_dir.mkdir(parents=True, exist_ok=True)
+            (adr_dir / "decision.mixed_session.md").write_text(
+                "---\n"
+                "id: decision.mixed_session\n"
+                "date: 2026-12-20\n"
+                "status: decided\n"
+                'summary: "MIXED_ADR_SUMMARY_SENTINEL_99"\n'
+                "affected_spec_ids:\n"
+                "  - capability.billing\n"
+                "  - capability.authentication\n"
+                "---\n"
+                "MIXED_ADR_BODY_SENTINEL_99\n",
+                encoding="utf-8",
+            )
+
+            # Inject an authored diagram on billing that mentions capability.authentication
+            bdoc = yaml.safe_load(billing_path.read_text(encoding="utf-8"))
+            bdoc.setdefault("diagrams", []).append({
+                "type": "flowchart",
+                "title": "Hidden Link Diagram",
+                "mermaid": "flowchart LR\n  capability.billing --> capability.authentication\n",
+            })
+            billing_path.write_text(yaml.safe_dump(bdoc, sort_keys=False), encoding="utf-8")
+
+            report_ok = structural_validate(specs)
+            self.assertEqual([f for f in report_ok.errors if f.rule == "meta-visibility"], [])
+
+            # T01: Explicitly focusing an excluded spec MUST fail closed without echoing the ID
+            err_focus = io.StringIO()
+            with redirect_stderr(err_focus):
+                rc_focus = cli.main([
+                    "view",
+                    "--spec-root",
+                    str(specs),
+                    "--config-dir",
+                    str(repo),
+                    "--export",
+                    str(repo / "focus_excluded.html"),
+                    "--focus",
+                    "capability.authentication",
+                ])
+            self.assertEqual(rc_focus, 2)
+            self.assertNotIn("capability.authentication", err_focus.getvalue())
+            self.assertFalse((repo / "focus_excluded.html").exists())
+
+            # T09 + T10: Scan COMPLETE serialized folder AND single-file HTML artifacts
+            forbidden_needles = (
+                "capability.authentication",
+                "capability.notifications",
+                "component.password_reset",
+                "account_session",
+                "mixed_auth_billing",
+                "MIXED_CHANGE_SENTINEL_99",
+                "MIXED_DELTA_SENTINEL_99",
+                "MIXED_ADR_SUMMARY_SENTINEL_99",
+                "MIXED_ADR_BODY_SENTINEL_99",
+                "Hidden Link Diagram",
+            )
+
+            out_dir = repo / "local_dir"
+            view.export_site(specs, out_dir, project_id="tiny-saas")
+            manifest = json.loads((out_dir / "export_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["export_policy"], "local")
+            self.assertEqual(manifest["export_policy_version"], 1)
+            self.assertEqual(manifest["visibility_default"], "allow_unmarked")
+            self.assertGreaterEqual(manifest["excluded_visibility_count"], 3)
+            self.assertNotIn("includes all specifications", manifest["disclosure_warning"])
+            for fname in ("data.json", "payload.js", "export_manifest.json"):
+                blob = (out_dir / fname).read_text(encoding="utf-8")
+                for needle in forbidden_needles:
+                    self.assertNotIn(needle, blob, f"leaked {needle!r} in {fname}")
+
+            out_html = repo / "local.html"
+            view.export_site(specs, out_html, project_id="tiny-saas")
+            html_blob = out_html.read_text(encoding="utf-8")
+            for needle in forbidden_needles:
+                self.assertNotIn(needle, html_blob, f"leaked {needle!r} in local.html")
+
+            # --include-internal brings them back for authorized internal exports
+            internal_html = repo / "internal.html"
+            view.export_site(specs, internal_html, project_id="tiny-saas", include_internal=True)
+            internal_payload = _extract_embedded_payload(internal_html.read_text(encoding="utf-8"))
+            self.assertIn("capability.authentication", internal_payload["records"])  # type: ignore[operator]
+            self.assertIn("capability.notifications", internal_payload["records"])  # type: ignore[operator]
+            self.assertEqual(internal_payload["export_manifest"]["export_policy"], "internal")  # type: ignore[index]
+            self.assertEqual(internal_payload["export_manifest"]["excluded_visibility_count"], 0)  # type: ignore[index]
+
+    def test_meta_visibility_documented_in_kit_schema(self) -> None:
+        canonical = (
+            REPO_ROOT / "specplane" / "core_prompt" / "specplane_schema_prompt_v9.2.2.md"
+        ).read_text(encoding="utf-8")
+        shared_meta = (
+            REPO_ROOT / "specplane" / "core_prompt" / "applicable" / "03-shared-meta.md"
+        ).read_text(encoding="utf-8")
+        for doc_text in (canonical, shared_meta):
+            self.assertIn("visibility:", doc_text)
+            self.assertIn("public | internal | private", doc_text)
+            self.assertIn("data_classification", doc_text)
+
     def test_viewer_export_and_embed_wiring(self) -> None:
         js = (ROOT / "viewer" / "app.js").read_text(encoding="utf-8")
         css = (ROOT / "viewer" / "app.css").read_text(encoding="utf-8")
@@ -217,19 +505,34 @@ class TestSlice25ExportDistribution(unittest.TestCase):
         for needle in (
             "downloadDiagramSvg",
             "downloadDiagramPng",
+            "downloadGraphSvg",
+            "downloadGraphPng",
+            "serializeGraphToSvg",
+            "appendSpecPlaneLogoSvg",
+            "createSpecPlaneLogoEl",
+            "Built with SpecPlane",
             "stripForeignObjectsToSvgText",
+            "extractForeignObjectVisualLines",
+            "Helvetica, Arial, sans-serif",
             "prepareExportSvg",
             "16000 / maxDim",
-            "Caption: on",
-            "Caption: off",
             "PNG 2×",
             "Copy embed",
             "buildEmbedSnippet",
+            "isPublicWebOrigin",
+            "omittedExport",
+            "embed ? null : honesty(route)",
+            "embed ? null : starAsk()",
             "embed-attribution",
-            "Built with ",
             "https://specplane.dev",
         ):
             self.assertIn(needle, js, needle)
+
+        self.assertNotIn("Caption: on", js)
+        self.assertNotIn("Caption: off", js)
+        self.assertNotIn("https://YOUR_HOST/index.html?embed=1", js)
+        svg_fn = js.split("function exportSvgAsSvgFile", 1)[1].split("function exportSvgAsPngFile", 1)[0]
+        self.assertIn("stripForeignObjectsToSvgText(prepared.svgNode, prepared.ink1, liveSvgEl)", svg_fn)
 
         for cls in (".diagram-action-btn", ".embed-copy-btn", ".embed-attribution"):
             self.assertIn(cls, css, cls)
@@ -251,7 +554,12 @@ class TestSlice25ExportDistribution(unittest.TestCase):
         docs_ci = (REPO_ROOT / "docs" / "ci.md").read_text(encoding="utf-8")
         self.assertIn("actions/upload-pages-artifact@v3", docs_ci)
         self.assertIn("actions/deploy-pages@v4", docs_ci)
-        self.assertIn("specplane view --spec-root specs --export site", docs_ci)
+        self.assertIn("specplane view --spec-root specs --export site --public --exclude-adr-bodies", docs_ci)
+        self.assertIn("pip install specplane==", docs_ci)
+        self.assertIn('{"export": {"public": true}}', docs_ci)
+        self.assertIn("deny-by-default", docs_ci)
+        self.assertIn("GitHub Enterprise Cloud", docs_ci)
+        self.assertIn("meta.visibility", docs_ci)
         self.assertIn("review.html", docs_ci)
         self.assertNotIn("pip install -e .", docs_ci)
         self.assertNotIn("CI checks at the intent level", docs_ci)

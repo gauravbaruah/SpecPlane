@@ -1,0 +1,16 @@
+id: slice2_5_export_hardening
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-23"
+opened: "2026-12-23"
+evidence_contract: required
+promise_ids:
+  - capability.specplane_viewer
+  - component.cli_view
+  - component.cli_validate
+why: "Remediate PR #113 export disclosure and fidelity findings: enforce visibility-before-projection (Option A: --public is deny-by-default, requiring meta.visibility: public), cascade orphan child components, exclude mixed-visibility changes/ADRs, reject excluded --focus IDs, emit policy metadata in export_manifest, fail closed on malformed visibility/parse errors under --public, warn in CI without --public, sync meta.visibility into kit schema docs, and preserve browser-wrapped Mermaid SVG labels with Helvetica/Arial fallback."
+scope_notes:
+  - "meta.visibility (public | internal | private) is distinct from constraints.data_classification."
+  - "Option A: --public includes ONLY specs explicitly marked meta.visibility: public; local --export excludes internal/private while keeping unmarked specs."
+  - "Excluded spec IDs, orphan child components, and mixed changes/ADRs are omitted before projection and absent from serialized artifacts."
+  - "MANIFEST.in / pyproject.toml packaging warnings intentionally left untouched in this PR."

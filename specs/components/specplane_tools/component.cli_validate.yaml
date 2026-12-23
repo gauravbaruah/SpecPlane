@@ -9,12 +9,17 @@ meta:
   tags:
   - kernel
   - cli
-  last_updated: '2026-12-22'
+  last_updated: '2026-12-23'
   status: draft
-  version: "1.4.17"
+  version: "1.4.18"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-23"
+  author: "slice2_5_export_hardening"
+  summary: "Validate optional meta.visibility field against public | internal | private without altering constraints.data_classification, and document meta.visibility in canonical v9.2.2 schema reference and applicable/03-shared-meta.md."
+  breaking: false
+  decision_ids: ["decision.slice2_5_export_hardening"]
 - date: "2026-12-22"
   author: "pre_a11_polish"
   summary: "Reject duplicate ids in flows, entities, invariants, diagrams, guardrails, evaluators."
