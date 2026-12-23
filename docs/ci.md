@@ -67,9 +67,10 @@ Repo-local provenance logging (`.specplane/events.jsonl` and `.specplane/events.
 
 To avoid accidental disclosure:
 
-- `--public` fails closed unless `specplane.config.json` explicitly opts in with `{"export": {"public": true}}`.
-- Mark sensitive specs with `meta.visibility: internal` (or `private`) so static exports exclude them by default. (`meta.visibility` is separate from `constraints.data_classification`, which describes the runtime data a capability handles.) Excluded spec IDs are omitted from `export_manifest.json` (count only).
-- Combine `--public` with `--exclude-adr-bodies` (and optionally `--focus <id>`, which defaults to depth `1`) for public portals.
+- `--public` fails closed unless `specplane.config.json` explicitly opts in with `{"export": {"public": true}}`, fails closed on malformed `meta.visibility` or YAML parse errors, and uses **deny-by-default**: **only specs explicitly marked `meta.visibility: public`** are exported under `--public` (unmarked specs are excluded).
+- Mark sensitive specs with `meta.visibility: internal` (or `private`) so ordinary local static exports exclude them by default too. (`meta.visibility` is separate from `constraints.data_classification`, which describes the runtime data a capability handles.) Excluded spec IDs, orphan child components, and mixed-visibility changes/ADRs are excluded before projection and never listed in `export_manifest.json` (count only).
+- Running `specplane view --export` inside CI (`CI` or `GITHUB_ACTIONS` set) without `--public` emits a warning on `stderr`.
+- Combine `--public` with `--exclude-adr-bodies` (and optionally `--focus <id>`, which defaults to depth `1` and rejects excluded IDs) for public portals.
 - `--public` cannot be combined with `--include-internal`. Use `--include-internal` only for authorized internal single-file `.html` snapshots.
 
 Only add this workflow for repositories whose exported spec graph is intentionally public (or on GitHub Enterprise Cloud with private Pages enabled):

@@ -2851,6 +2851,72 @@
       .filter(Boolean);
   }
 
+  function extractForeignObjectVisualLines(liveFo, fallbackFo) {
+    if (liveFo) {
+      const walker = document.createTreeWalker(liveFo, NodeFilter.SHOW_TEXT, null);
+      const chunks = [];
+      let node;
+      while ((node = walker.nextNode())) {
+        const raw = node.nodeValue || "";
+        if (!raw) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const rects = Array.prototype.slice.call(range.getClientRects()).filter(function (r) {
+          return r.width > 0.5 && r.height > 0.5;
+        });
+        if (!rects.length) continue;
+        const distinctRows = [];
+        rects.forEach(function (r) {
+          const prev = distinctRows[distinctRows.length - 1];
+          if (!prev || Math.abs(r.top - prev.top) >= 4) distinctRows.push({ top: r.top });
+        });
+        if (distinctRows.length <= 1) {
+          const text = raw.replace(/\s+/g, " ");
+          if (text.trim()) chunks.push({ top: distinctRows[0].top, text: text });
+        } else {
+          let curLine = "";
+          let curTop = null;
+          for (let i = 0; i < raw.length; i += 1) {
+            const cr = document.createRange();
+            cr.setStart(node, i);
+            cr.setEnd(node, i + 1);
+            const r = cr.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) {
+              curLine += raw[i];
+              continue;
+            }
+            if (curTop !== null && Math.abs(r.top - curTop) >= 4) {
+              if (curLine.trim()) chunks.push({ top: curTop, text: curLine.replace(/\s+/g, " ") });
+              curLine = raw[i];
+              curTop = r.top;
+            } else {
+              curLine += raw[i];
+              if (curTop === null) curTop = r.top;
+            }
+          }
+          if (curLine.trim() && curTop !== null) {
+            chunks.push({ top: curTop, text: curLine.replace(/\s+/g, " ") });
+          }
+        }
+      }
+      if (chunks.length) {
+        chunks.sort(function (a, b) { return a.top - b.top; });
+        const rows = [];
+        chunks.forEach(function (ch) {
+          const last = rows[rows.length - 1];
+          if (last && Math.abs(ch.top - last.top) < 4) {
+            last.text += ch.text;
+          } else {
+            rows.push({ top: ch.top, text: ch.text });
+          }
+        });
+        const merged = rows.map(function (row) { return row.text.replace(/\s+/g, " ").trim(); }).filter(Boolean);
+        if (merged.length) return merged;
+      }
+    }
+    return extractForeignObjectLines(fallbackFo);
+  }
+
   function stripForeignObjectsToSvgText(svgNode, fallbackInk, liveSvgEl) {
     const ns = "http://www.w3.org/2000/svg";
     const liveFos = liveSvgEl ? Array.prototype.slice.call(liveSvgEl.querySelectorAll("foreignObject")) : [];
@@ -2871,7 +2937,7 @@
         if (cs.fontSize) fontSize = cs.fontSize;
         if (cs.fontWeight) fontWeight = cs.fontWeight;
       }
-      const lines = extractForeignObjectLines(fo);
+      const lines = extractForeignObjectVisualLines(liveFo, fo);
       const cx = x + w / 2;
       const cy = y + hgt / 2;
       const textEl = document.createElementNS(ns, "text");
@@ -2879,7 +2945,7 @@
       textEl.setAttribute("y", String(cy));
       textEl.setAttribute("text-anchor", "middle");
       textEl.setAttribute("dominant-baseline", "central");
-      textEl.setAttribute("font-family", "-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif");
+      textEl.setAttribute("font-family", "Helvetica, Arial, sans-serif");
       textEl.setAttribute("font-size", fontSize);
       textEl.setAttribute("font-weight", fontWeight);
       textEl.setAttribute("fill", fill);
@@ -2973,7 +3039,7 @@
     brandText.setAttribute("x", String(pad + 22));
     brandText.setAttribute("y", String(midY));
     brandText.setAttribute("dominant-baseline", "central");
-    brandText.setAttribute("font-family", "-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif");
+    brandText.setAttribute("font-family", "Helvetica, Arial, sans-serif");
     brandText.setAttribute("font-size", "12");
     brandText.setAttribute("font-weight", "600");
     brandText.setAttribute("fill", ink1);

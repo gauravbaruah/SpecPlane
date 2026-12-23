@@ -7,8 +7,9 @@ promise_ids:
   - capability.specplane_viewer
   - component.cli_view
   - component.cli_validate
-why: "Harden Slice 2.5 exports per Advisor C and founder review: require explicit export.public opt-in for --public exports and warn on public GitHub Pages, exclude meta.visibility internal/private specs by default, convert downloaded SVG foreignObject labels to native SVG text, bake the SpecPlane logo + Built with SpecPlane footer into exports by default (removing Caption toggle), hide Copy embed on localhost/127.0.0.1/file:// and Activity in static exports, suppress honesty/starAsk in ?embed=1, and add SVG/PNG 2x export to 5-Perspective Blast/Map/Layers."
+why: "Remediate PR #113 export disclosure and fidelity findings: enforce visibility-before-projection (Option A: --public is deny-by-default, requiring meta.visibility: public), cascade orphan child components, exclude mixed-visibility changes/ADRs, reject excluded --focus IDs, emit policy metadata in export_manifest, fail closed on malformed visibility/parse errors under --public, warn in CI without --public, sync meta.visibility into kit schema docs, and preserve browser-wrapped Mermaid SVG labels with Helvetica/Arial fallback."
 scope_notes:
   - "meta.visibility (public | internal | private) is distinct from constraints.data_classification."
-  - "Excluded spec IDs are never written to export_manifest.json (count only)."
-  - "No network calls added to view.py or viewer/app.js."
+  - "Option A: --public includes ONLY specs explicitly marked meta.visibility: public; local --export excludes internal/private while keeping unmarked specs."
+  - "Excluded spec IDs, orphan child components, and mixed changes/ADRs are omitted before projection and absent from serialized artifacts."
+  - "MANIFEST.in / pyproject.toml packaging warnings intentionally left untouched in this PR."

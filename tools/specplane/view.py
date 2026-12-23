@@ -32,6 +32,7 @@ if __package__:
     from .kernel import (
         PROVENANCE_LOG_REL,
         Change,
+        Kernel,
         _apply_delta_patch,
         _date_str,
         _iter_delta_ops,
@@ -55,7 +56,7 @@ if __package__:
         write_viewer_hint,
     )
     from .telemetry import activity_mtime, activity_summary, project_root, project_token
-    from .validate import as_str_list, dig, load_config, load_specs, resolve_spec_root
+    from .validate import VISIBILITY_VALUES, SpecDoc, as_str_list, dig, index_by_id, load_config, load_specs, resolve_spec_root
 else:
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
@@ -64,6 +65,7 @@ else:
     from kernel import (  # type: ignore[no-redef]  # noqa: E402
         PROVENANCE_LOG_REL,
         Change,
+        Kernel,
         _apply_delta_patch,
         _date_str,
         _iter_delta_ops,
@@ -87,7 +89,7 @@ else:
         write_viewer_hint,
     )
     from telemetry import activity_mtime, activity_summary, project_root, project_token  # type: ignore[no-redef]  # noqa: E402
-    from validate import as_str_list, dig, load_config, load_specs, resolve_spec_root  # type: ignore[no-redef]  # noqa: E402
+    from validate import VISIBILITY_VALUES, SpecDoc, as_str_list, dig, index_by_id, load_config, load_specs, resolve_spec_root  # type: ignore[no-redef]  # noqa: E402
 
 def assets_dir() -> Path:
     """Checkout keeps viewer/ beside this file. A wheel keeps it inside the bundled kit."""
@@ -512,6 +514,7 @@ def build_payload(
     *,
     watch: bool = False,
     parse_errors: list[dict[str, str]] | None = None,
+    use_kernel_archived: bool = False,
 ) -> dict[str, Any]:
     records: dict[str, Any] = {}
     for doc in sorted(kernel.docs, key=lambda item: item.spec_id):
@@ -532,7 +535,8 @@ def build_payload(
         state = "in-flight" if change.open else (str(change.status or "closed").strip().lower() or "closed")
         lrow = ledger_by_id.get(change.change_id) or ledger_by_id.get(change.path.name)
         changes.append(_public_change(kernel, change, state, ledger_row=lrow))
-    for change in _archived_changes(kernel.spec_root):
+    archived_list = list(kernel.archived) if use_kernel_archived else _archived_changes(kernel.spec_root)
+    for change in archived_list:
         lrow = ledger_by_id.get(change.change_id) or ledger_by_id.get(change.path.name)
         changes.append(_public_change(kernel, change, "archived", ledger_row=lrow))
 
@@ -1854,6 +1858,371 @@ def _prune_delta_for_excluded(delta: Any, excluded_ids: set[str]) -> Any:
     return cleaned
 
 
+def _compile_id_regex(ids: set[str]) -> re.Pattern[str] | None:
+    cleaned = sorted({i.strip() for i in ids if i and i.strip()}, key=len, reverse=True)
+    if not cleaned:
+        return None
+    alt = "|".join(re.escape(item) for item in cleaned)
+    return re.compile(rf"(?<![A-Za-z0-9_.\-]){alt}(?![A-Za-z0-9_.\-])")
+
+
+def _extract_doc_entities(doc: Any) -> set[str]:
+    out: set[str] = set()
+    raw_ents = doc.data.get("entities")
+    if isinstance(raw_ents, list):
+        for ent in raw_ents:
+            if isinstance(ent, dict):
+                eid = _filled(ent.get("id") or ent.get("name"))
+                if eid:
+                    out.add(eid)
+            elif isinstance(ent, str) and ent.strip():
+                out.add(ent.strip())
+    elif isinstance(raw_ents, dict):
+        for k in raw_ents:
+            if str(k).strip():
+                out.add(str(k).strip())
+    contracts = doc.data.get("contracts")
+    if not isinstance(contracts, dict):
+        contracts = dig(doc.data, "implementation", "contracts")
+    if isinstance(contracts, dict) and isinstance(contracts.get("data_models"), dict):
+        for mname in contracts["data_models"]:
+            if str(mname).strip():
+                out.add(str(mname).strip())
+    return out
+
+
+def _change_touches_excluded(
+    change: Any,
+    excluded_ids: set[str],
+    id_re: re.Pattern[str] | None,
+) -> bool:
+    if not excluded_ids:
+        return False
+    for pid in (change.promise_ids or []):
+        if str(pid).strip() in excluded_ids:
+            return True
+    delta = (change.data or {}).get("delta") if isinstance(change.data, dict) else None
+    if isinstance(delta, dict):
+        for key in ("added", "modified", "removed", "renamed", "replaced", "retired", "attempted", "ADDED", "MODIFIED", "REMOVED", "RENAMED"):
+            for item in delta.get(key) or []:
+                if isinstance(item, str) and item.strip() in excluded_ids:
+                    return True
+                if isinstance(item, dict):
+                    for fld in ("id", "from", "to", "successor"):
+                        val = str(item.get(fld) or "").strip()
+                        if val in excluded_ids:
+                            return True
+    if id_re is not None and isinstance(change.data, dict):
+        try:
+            blob = json.dumps(change.data, ensure_ascii=False, default=str)
+        except Exception:
+            blob = str(change.data)
+        if id_re.search(blob):
+            return True
+    return False
+
+
+def _decision_touches_excluded(
+    dec: Any,
+    excluded_ids: set[str],
+    excluded_change_ids: set[str],
+    id_re: re.Pattern[str] | None,
+) -> bool:
+    if not excluded_ids and not excluded_change_ids:
+        return False
+    if dec.change_id and dec.change_id.strip() in excluded_change_ids:
+        return True
+    if set(dec.affected_spec_ids or []) & excluded_ids:
+        return True
+    if id_re is not None:
+        if id_re.search(dec.summary or "") or id_re.search(dec.body or ""):
+            return True
+    return False
+
+
+def _filter_str_list(raw: Any, drop: set[str]) -> Any:
+    if not isinstance(raw, list):
+        return raw
+    out = []
+    for item in raw:
+        if isinstance(item, str) and item.strip() in drop:
+            continue
+        if isinstance(item, dict):
+            ident = _filled(item.get("id") or item.get("name"))
+            if ident and ident in drop:
+                continue
+        out.append(item)
+    return out
+
+
+def _sanitize_doc_for_export(
+    doc: Any,
+    excluded_ids: set[str],
+    excluded_entities: set[str],
+    excluded_change_ids: set[str],
+    excluded_decision_ids: set[str],
+    spec_re: re.Pattern[str] | None,
+    ent_re: re.Pattern[str] | None,
+) -> Any:
+    data = copy.deepcopy(doc.data)
+    meta = copy.deepcopy(doc.meta)
+
+    if _filled(meta.get("replaced_by")) in excluded_ids:
+        meta.pop("replaced_by", None)
+    data["meta"] = meta
+
+    # Direct reference lists and mappings
+    for key in ("implements", "uses", "used_by", "depended_on_by"):
+        if key in data:
+            data[key] = _filter_str_list(data[key], excluded_ids)
+
+    rb = data.get("realized_by")
+    if isinstance(rb, dict):
+        for k in ("components", "containers"):
+            if k in rb:
+                rb[k] = _filter_str_list(rb[k], excluded_ids)
+
+    deps = data.get("dependencies")
+    if isinstance(deps, dict):
+        for k in ("internal", "external"):
+            if k in deps:
+                deps[k] = _filter_str_list(deps[k], excluded_ids)
+
+    sc = data.get("system_context")
+    if isinstance(sc, dict):
+        for k in ("capabilities", "components", "containers"):
+            if k in sc:
+                sc[k] = _filter_str_list(sc[k], excluded_ids)
+
+    rels = data.get("relationships")
+    if isinstance(rels, dict):
+        for k, v in list(rels.items()):
+            rels[k] = _filter_str_list(v, excluded_ids)
+
+    rm = data.get("roadmap")
+    if isinstance(rm, dict):
+        for k in ("depends_on", "enables"):
+            if k in rm:
+                rm[k] = _filter_str_list(rm[k], excluded_ids)
+
+    if "uses_entities" in data and excluded_entities:
+        data["uses_entities"] = _filter_str_list(data["uses_entities"], excluded_entities)
+
+    if isinstance(data.get("entities"), list) and excluded_entities:
+        for ent in data["entities"]:
+            if not isinstance(ent, dict):
+                continue
+            if isinstance(ent.get("relationships"), list):
+                kept_rels = []
+                for rel in ent["relationships"]:
+                    if isinstance(rel, str) and rel.strip() in excluded_entities:
+                        continue
+                    if isinstance(rel, dict):
+                        target = _filled(rel.get("target") or rel.get("to"))
+                        if target and target in excluded_entities:
+                            continue
+                    kept_rels.append(rel)
+                ent["relationships"] = kept_rels
+            disposal = ent.get("disposal")
+            if isinstance(disposal, dict) and "delete_cascade" in disposal:
+                disposal["delete_cascade"] = _filter_str_list(disposal["delete_cascade"], excluded_entities)
+
+    planning = data.get("planning")
+    if isinstance(planning, dict) and isinstance(planning.get("analytics"), dict):
+        events = planning["analytics"].get("events")
+        if isinstance(events, list):
+            for ev in events:
+                if isinstance(ev, dict) and _filled(ev.get("emitted_by")) in excluded_ids:
+                    ev.pop("emitted_by", None)
+
+    sm = data.get("success_metrics")
+    if isinstance(sm, dict) and isinstance(sm.get("derived_from"), dict):
+        # Leave derived_from intact unless an entry literally equals an excluded spec id
+        for mk, mv in list(sm["derived_from"].items()):
+            if isinstance(mv, list):
+                sm["derived_from"][mk] = [x for x in mv if str(x).strip() not in excluded_ids]
+            elif isinstance(mv, str) and mv.strip() in excluded_ids:
+                sm["derived_from"].pop(mk, None)
+
+    # Filter authored diagrams mentioning excluded spec IDs or excluded entities
+    if isinstance(data.get("diagrams"), list):
+        kept_diags = []
+        for diag in data["diagrams"]:
+            if not isinstance(diag, dict):
+                kept_diags.append(diag)
+                continue
+            hay = "\n".join([
+                str(diag.get("title") or ""),
+                str(diag.get("description") or ""),
+                str(diag.get("mermaid") or ""),
+            ])
+            if spec_re is not None and spec_re.search(hay):
+                continue
+            if ent_re is not None and ent_re.search(hay):
+                continue
+            kept_diags.append(diag)
+        data["diagrams"] = kept_diags
+
+    # Filter changelog entries tied to excluded changes/decisions or mentioning excluded specs
+    if isinstance(data.get("changelog"), list):
+        kept_log = []
+        for entry in data["changelog"]:
+            if not isinstance(entry, dict):
+                kept_log.append(entry)
+                continue
+            author = _filled(entry.get("author"))
+            if author and author in excluded_change_ids:
+                continue
+            dids = set(as_str_list(entry.get("decision_ids")))
+            if dids & excluded_decision_ids:
+                continue
+            if spec_re is not None and spec_re.search(str(entry.get("summary") or "")):
+                continue
+            kept_log.append(entry)
+        data["changelog"] = kept_log
+
+    return SpecDoc(
+        path=doc.path,
+        data=data,
+        meta=meta,
+        spec_id=doc.spec_id,
+        level=doc.level,
+        spec_type=doc.spec_type,
+    )
+
+
+def _build_authorized_kernel(
+    kernel: Any,
+    *,
+    public: bool = False,
+    include_internal: bool = False,
+) -> tuple[Any, set[str], dict[str, Any]]:
+    """Apply visibility disclosure policy BEFORE deriving projections."""
+    if public:
+        for doc in kernel.docs:
+            raw_vis = (doc.meta or {}).get("visibility")
+            if raw_vis is not None:
+                if not isinstance(raw_vis, str) or raw_vis.strip().lower() not in VISIBILITY_VALUES:
+                    raise ValueError(
+                        "Refusing --public export: invalid meta.visibility value found; run specplane validate."
+                    )
+
+    if include_internal:
+        export_policy = "internal"
+        visibility_default = "allow_all"
+        excluded_ids: set[str] = set()
+    elif public:
+        export_policy = "public"
+        visibility_default = "deny"
+        excluded_ids = {
+            doc.spec_id
+            for doc in kernel.docs
+            if str((doc.meta or {}).get("visibility") or "").strip().lower() != "public"
+        }
+    else:
+        export_policy = "local"
+        visibility_default = "allow_unmarked"
+        excluded_ids = {
+            doc.spec_id
+            for doc in kernel.docs
+            if str((doc.meta or {}).get("visibility") or "").strip().lower() not in {"", "public"}
+        }
+
+    # Cascade to orphan child components whose ONLY implemented capabilities are excluded
+    changed = True
+    while changed and excluded_ids:
+        changed = False
+        for doc in kernel.docs:
+            if doc.spec_id in excluded_ids:
+                continue
+            impl = as_str_list(doc.data.get("implements"))
+            if impl and all(cid in excluded_ids for cid in impl):
+                excluded_ids.add(doc.spec_id)
+                changed = True
+
+    policy_meta = {
+        "export_policy": export_policy,
+        "visibility_default": visibility_default,
+        "excluded_visibility_count": len(excluded_ids),
+    }
+
+    if not excluded_ids:
+        return kernel, set(), policy_meta
+
+    excluded_entities: set[str] = set()
+    for doc in kernel.docs:
+        if doc.spec_id in excluded_ids:
+            excluded_entities.update(_extract_doc_entities(doc))
+
+    spec_re = _compile_id_regex(excluded_ids)
+    ent_re = _compile_id_regex(excluded_entities)
+
+    kept_open_changes = []
+    excluded_change_ids: set[str] = set()
+    for ch in kernel.changes:
+        if _change_touches_excluded(ch, excluded_ids, spec_re):
+            excluded_change_ids.add(ch.change_id)
+            excluded_change_ids.add(ch.path.name)
+        else:
+            kept_open_changes.append(ch)
+
+    kept_archived_changes = []
+    for ch in getattr(kernel, "archived", []) or []:
+        if _change_touches_excluded(ch, excluded_ids, spec_re):
+            excluded_change_ids.add(ch.change_id)
+            excluded_change_ids.add(ch.path.name)
+        else:
+            kept_archived_changes.append(ch)
+
+    kept_decisions = []
+    excluded_decision_ids: set[str] = set()
+    for dec in getattr(kernel, "decisions", []) or []:
+        if _decision_touches_excluded(dec, excluded_ids, excluded_change_ids, spec_re):
+            excluded_decision_ids.add(dec.decision_id)
+        else:
+            kept_decisions.append(dec)
+
+    kept_docs = [
+        _sanitize_doc_for_export(
+            doc,
+            excluded_ids,
+            excluded_entities,
+            excluded_change_ids,
+            excluded_decision_ids,
+            spec_re,
+            ent_re,
+        )
+        for doc in kernel.docs
+        if doc.spec_id not in excluded_ids
+    ]
+
+    auth_kernel = Kernel(
+        spec_root=kernel.spec_root,
+        docs=kept_docs,
+        by_id=index_by_id(kept_docs),
+        changes=kept_open_changes,
+        archived=kept_archived_changes,
+        decisions=kept_decisions,
+        decisions_by_id={d.decision_id: d for d in kept_decisions},
+    )
+    return auth_kernel, excluded_ids, policy_meta
+
+
+def _redact_excluded_strings(obj: Any, spec_re: re.Pattern[str], excluded_ids: set[str]) -> Any:
+    """Defense-in-depth redaction replacing any surviving excluded spec ID strings with [withheld]."""
+    if isinstance(obj, str):
+        return spec_re.sub("[withheld]", obj)
+    if isinstance(obj, list):
+        return [_redact_excluded_strings(item, spec_re, excluded_ids) for item in obj]
+    if isinstance(obj, dict):
+        return {
+            k: _redact_excluded_strings(v, spec_re, excluded_ids)
+            for k, v in obj.items()
+            if k not in excluded_ids
+        }
+    return obj
+
+
 def _filter_payload_for_export(
     payload: dict[str, Any],
     *,
@@ -1861,6 +2230,8 @@ def _filter_payload_for_export(
     focus_depth: int | str | None = None,
     exclude_adr_bodies: bool = False,
     include_internal: bool = False,
+    policy_meta: dict[str, Any] | None = None,
+    excluded_ids: set[str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Filter exported payload at the data layer so scoped bundles cannot disclose unrelated records."""
     parsed_depth, explicit_all = parse_focus_depth(focus_depth)
@@ -1889,15 +2260,23 @@ def _filter_payload_for_export(
     gaps = dict(payload.get("gaps") or {})
 
     excluded_vis: set[str] = (
-        set()
-        if include_internal
-        else {
-            k
-            for k, v in records.items()
-            if isinstance(v, dict)
-            and str(v.get("visibility") or "").strip().lower() in _EXCLUDED_VISIBILITIES
-        }
+        set(excluded_ids)
+        if excluded_ids is not None
+        else (
+            set()
+            if include_internal
+            else {
+                k
+                for k, v in records.items()
+                if isinstance(v, dict)
+                and str(v.get("visibility") or "").strip().lower() in _EXCLUDED_VISIBILITIES
+            }
+        )
     )
+    if focus_list and (set(focus_list) & excluded_vis):
+        raise ValueError(
+            "Refusing export: one or more requested --focus spec IDs are excluded by the active visibility policy."
+        )
 
     if focus_list or excluded_vis:
         if focus_list:
@@ -2041,15 +2420,34 @@ def _filter_payload_for_export(
         "omitted_in_export": True,
     }
 
+    pm = policy_meta or {
+        "export_policy": "internal" if include_internal else "local",
+        "visibility_default": "allow_all" if include_internal else "allow_unmarked",
+        "excluded_visibility_count": len(excluded_vis),
+    }
+    excl_count = int(pm.get("excluded_visibility_count") or len(excluded_vis))
     scope = "scoped" if focus_list else "full"
     included_adr_bodies = bool(not exclude_adr_bodies and len(decisions) > 0)
-    if scope == "full" and included_adr_bodies:
+    authorized_focus_ids = [fid for fid in focus_list if fid in records]
+    if excl_count > 0:
+        adr_note = "ADR bodies included" if included_adr_bodies else "ADR bodies omitted"
+        if scope == "scoped":
+            disclosure_warning = (
+                f"Scoped export includes {len(records)} authorized specification(s) "
+                f"({excl_count} spec(s) excluded by visibility policy; {adr_note})."
+            )
+        else:
+            disclosure_warning = (
+                f"Export includes {len(records)} authorized specification(s) "
+                f"({excl_count} spec(s) excluded by visibility policy; {adr_note})."
+            )
+    elif scope == "full" and included_adr_bodies:
         disclosure_warning = "Full export includes all specifications, change history, and full ADR bodies."
     elif scope == "full":
         disclosure_warning = "Full export includes all specifications and change history (ADR bodies omitted)."
     elif included_adr_bodies:
         disclosure_warning = (
-            f"Scoped export restricted to {len(records)} spec(s) from focus={focus_list}; "
+            f"Scoped export restricted to {len(records)} spec(s) from focus={authorized_focus_ids}; "
             "matching ADR bodies are included."
         )
     else:
@@ -2057,11 +2455,15 @@ def _filter_payload_for_export(
 
     manifest = {
         "scope": scope,
-        "focus_ids": focus_list,
+        "export_policy": str(pm.get("export_policy") or "local"),
+        "export_policy_version": 1,
+        "visibility_default": str(pm.get("visibility_default") or "allow_unmarked"),
+        "adr_bodies_included": included_adr_bodies,
+        "focus_ids": authorized_focus_ids,
         "focus_depth": manifest_depth,
         "exclude_adr_bodies": bool(exclude_adr_bodies),
         "include_internal": bool(include_internal),
-        "excluded_visibility_count": len(excluded_vis),
+        "excluded_visibility_count": excl_count,
         "included_spec_ids": sorted(records.keys()),
         "counts": {
             "records": len(records),
@@ -2073,6 +2475,11 @@ def _filter_payload_for_export(
     }
     filtered["export_manifest"] = manifest
     _sanitize_export_payload(filtered)
+    spec_re = _compile_id_regex(excluded_vis)
+    if spec_re is not None:
+        for section in ("records", "changes", "impacts", "decisions", "timeline", "gaps"):
+            if section in filtered:
+                filtered[section] = _redact_excluded_strings(filtered[section], spec_re, excluded_vis)
     return filtered, manifest
 
 
@@ -2254,14 +2661,59 @@ def export_site(
             'Refusing --public export: set {"export": {"public": true}} in '
             "specplane.config.json to confirm this spec graph is safe for public hosting."
         )
+    if not public and (os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS")):
+        sys.stderr.write(
+            "warning: specplane view --export running in CI without --public; "
+            'pass --public (with {"export": {"public": true}} in specplane.config.json) '
+            "when publishing to public hosting.\n"
+        )
     parse_focus_depth(focus_depth)
-    payload, _errors = build_payload_safe(spec_root, project_id, watch=False)
+    focus_list = _normalize_focus_ids(focus_ids)
+    parse_errors = _collect_yaml_parse_errors(spec_root)
+    if public and parse_errors:
+        raise ValueError("Refusing --public export: YAML parse errors found; fix them before publishing.")
+    try:
+        kernel = load_kernel(spec_root)
+    except Exception as exc:
+        if public:
+            raise ValueError(f"Refusing --public export: failed to load spec graph ({exc}).") from exc
+        payload = _empty_payload(
+            spec_root,
+            project_id,
+            watch=False,
+            parse_errors=parse_errors or [{"file": spec_root.name, "message": str(exc)}],
+        )
+        excluded_ids: set[str] = set()
+        policy_meta = {
+            "export_policy": "internal" if include_internal else "local",
+            "visibility_default": "allow_all" if include_internal else "allow_unmarked",
+            "excluded_visibility_count": 0,
+        }
+    else:
+        auth_kernel, excluded_ids, policy_meta = _build_authorized_kernel(
+            kernel,
+            public=public,
+            include_internal=include_internal,
+        )
+        if focus_list and (set(focus_list) & excluded_ids):
+            raise ValueError(
+                "Refusing export: one or more requested --focus spec IDs are excluded by the active visibility policy."
+            )
+        payload = build_payload(
+            auth_kernel,
+            project_id,
+            watch=False,
+            parse_errors=parse_errors,
+            use_kernel_archived=True,
+        )
     filtered, manifest = _filter_payload_for_export(
         payload,
         focus_ids=focus_ids,
         focus_depth=focus_depth,
         exclude_adr_bodies=exclude_adr_bodies,
         include_internal=include_internal,
+        policy_meta=policy_meta,
+        excluded_ids=excluded_ids,
     )
     if export_dir.suffix.lower() in {".html", ".htm"}:
         return write_single_html(filtered, export_dir)

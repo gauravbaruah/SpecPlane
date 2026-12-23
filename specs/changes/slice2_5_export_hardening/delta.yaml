@@ -3,14 +3,14 @@ kind: evolve
 ADDED: []
 MODIFIED:
   - id: capability.specplane_viewer
-    summary: "Require export.public opt-in for --public exports, exclude meta.visibility internal/private specs by default, render native SVG text labels with default Built with SpecPlane logo footer on SVG/PNG exports (including Blast/Map/Layers), hide Activity tab in static exports, hide Copy embed on localhost/file://, and suppress nav/banners in ?embed=1."
+    summary: "Enforce visibility-before-projection across static exports (--public deny-by-default requiring meta.visibility: public, orphan component cascade, mixed change/ADR exclusion, rejected excluded --focus IDs, explicit manifest policy metadata), preserve browser-wrapped native SVG text with Helvetica/Arial fallback and default Built with SpecPlane logo footer across Mermaid and Blast/Map/Layers exports, hide Activity in exports, hide Copy embed outside public web origins, and suppress nav/banners in ?embed=1."
     patch:
       append:
         responsibilities:
-          - "Exclude specs marked meta.visibility internal or private from static exports by default (overridable with --include-internal), guard --public exports behind export.public: true in specplane.config.json, emit native SVG text labels with the SpecPlane mark and Built with SpecPlane footer by default across Mermaid and Blast/Map/Layers exports, hide Activity tab when provenance is omitted in export, hide Copy embed outside public web origins, and omit breadcrumb/star banners in ?embed=1 mode."
+          - "Apply meta.visibility policy before projecting static exports (Option A: --public deny-by-default includes only meta.visibility: public; local --export excludes internal/private), cascade orphan child components, exclude mixed-visibility changes and ADRs, reject excluded --focus IDs, record export_policy metadata in export_manifest, emit native SVG text with visual line wrapping and Built with SpecPlane logo footer across Mermaid and Blast/Map/Layers exports, hide Activity in exports, hide Copy embed outside public web origins, and suppress breadcrumb/star banners in ?embed=1."
   - id: component.cli_view
-    summary: "Add --public and --include-internal flags, prune meta.visibility internal/private specs without leaking excluded IDs in export_manifest, add native SVG text conversion and serializeGraphToSvg for Blast/Map/Layers exports with default logo footer, hide Copy embed on localhost/file://, suppress honesty/starAsk in ?embed=1, hide Activity in exports, and harden docs/ci.md Pages warning."
+    summary: "Add _build_authorized_kernel() visibility-before-projection pipeline, reject excluded --focus IDs, fail closed under --public on missing export.public opt-in, malformed meta.visibility, or YAML parse errors, warn in CI without --public, add versioned export_policy manifest metadata and accurate disclosure_warning, add extractForeignObjectVisualLines + Helvetica/Arial SVG export fallback + serializeGraphToSvg for Blast/Map/Layers, hide Copy embed outside public web origins, suppress honesty/starAsk in ?embed=1, hide Activity in exports, and update docs/ci.md."
   - id: component.cli_validate
-    summary: "Validate optional meta.visibility field against public | internal | private without altering constraints.data_classification."
+    summary: "Validate optional meta.visibility field against public | internal | private without altering constraints.data_classification, and document meta.visibility in canonical v9.2.2 schema reference and applicable/03-shared-meta.md."
 REMOVED: []
 RENAMED: []
