@@ -44,12 +44,12 @@ Local usage logging stays on this machine in `~/.specplane/events` with zero upl
 
 ## Use it in your project
 
-Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a11` (see [`CHANGELOG.md`](./CHANGELOG.md) and [specplane.dev](https://specplane.dev)). There is no `npx` package. Isolated install is recommended:
+Python 3.10 or newer. The current PyPI release is the pre-release `0.1.0a12` (see [`CHANGELOG.md`](./CHANGELOG.md) and [specplane.dev](https://specplane.dev)). There is no `npx` package. Isolated install is recommended:
 
 ```bash
-uv tool install specplane==0.1.0a11
-# or run without a global install: uvx specplane==0.1.0a11 init
-# or: pip install "specplane==0.1.0a11" (pip install specplane)
+uv tool install specplane==0.1.0a12
+# or run without a global install: uvx specplane==0.1.0a12 init
+# or: pip install "specplane==0.1.0a12" (pip install specplane)
 specplane init
 # optional: specplane init --example tiny-saas   (try a populated graph in 30s)
 #           specplane init --vendor-cli          (vendor tools/specplane/ for offline/CI repos)
@@ -164,7 +164,7 @@ When a change touches flows, entities, or architecture, a conditional **Flows & 
 
 Skills already call the kernel. MCP is optional. Twelve tools: `retrieve`, `context`, `blast`, `impact`, `check_sync`, `validate`, `list_gaps`, `history`, `timeline`, `run`, `get_acceptance_criteria`, `record_evidence`. Mutating or interactive commands (`reconcile`, `promote`, `accept`, `checklist`, `init`, `view`) stay CLI-only.
 
-After installing `specplane` (e.g., `uv tool install specplane==0.1.0a11` or `pip install -e .` from this checkout), `specplane mcp` starts the stdio MCP server. Prefer **per-project** configuration with an explicit `--spec-root` pointing to your project’s `specs/` directory so clients do not depend on an ambiguous working directory.
+After installing `specplane` (e.g., `uv tool install specplane==0.1.0a12` or `pip install -e .` from this checkout), `specplane mcp` starts the stdio MCP server. Prefer **per-project** configuration with an explicit `--spec-root` pointing to your project’s `specs/` directory so clients do not depend on an ambiguous working directory.
 
 **Cursor** (per-project `.cursor/mcp.json`):
 

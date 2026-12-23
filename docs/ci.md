@@ -97,7 +97,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install specplane==0.1.0a11
+      - run: pip install specplane==0.1.0a12
       - name: Export static viewer
         run: specplane view --spec-root specs --export site --public --exclude-adr-bodies
       - uses: actions/upload-pages-artifact@v3

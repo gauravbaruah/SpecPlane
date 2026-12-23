@@ -1,0 +1,26 @@
+change_id: release_0_1_0a12
+kind: evolve
+criteria:
+  - id: criterion.release_version_parity_a12
+    promise: capability.specplane_package
+    outcome: "pyproject.toml, telemetry.VERSION, plugin.json, server.json, uv.lock, PYPI.md, README.md, docs/use-in-your-project.md, docs/try.md, docs/ci.md, and capability.specplane_package all reflect 0.1.0a12."
+  - id: criterion.cli_version_smoke_a12
+    promise: capability.specplane_telemetry_share
+    outcome: "Built wheel reports 'specplane 0.1.0a12' on --version, -V, and python -m specplane --version without logging telemetry."
+sensors:
+  - id: sensor_release_version_parity_a12
+    criteria: [criterion.release_version_parity_a12]
+    promise: capability.specplane_package
+    must: "test_current_release_is_a_prerelease passes for 0.1.0a12"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_init.InitJourneyTests.test_current_release_is_a_prerelease
+  - id: sensor_cli_version_smoke_a12
+    criteria: [criterion.cli_version_smoke_a12]
+    promise: capability.specplane_telemetry_share
+    must: "Built wheel CLI reports specplane 0.1.0a12 cleanly without logging usage events"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_first_run_smoke.FirstRunSmokeTests.test_version_help_and_usage_defaults
