@@ -2,10 +2,10 @@
 
 You say the change in product language. The agent retrieves, blasts, and implements. You look at blast in `specplane view`.
 
-The consumer obtain path is an isolated install: `uv tool install specplane==0.1.0a10` (or `uvx specplane==0.1.0a10`, or `pip install "specplane==0.1.0a10"`). You can try the full `examples/tiny-saas` project in one command without cloning this repo:
+The consumer obtain path is an isolated install: `uv tool install specplane==0.1.0a11` (or `uvx specplane==0.1.0a11`, or `pip install "specplane==0.1.0a11"`). You can try the full `examples/tiny-saas` project in one command without cloning this repo:
 
 ```bash
-uv tool install specplane==0.1.0a10
+uv tool install specplane==0.1.0a11
 mkdir tiny-saas-try && cd tiny-saas-try
 specplane init --example tiny-saas
 specplane view --open
@@ -104,4 +104,4 @@ Copy-paste per-project Cursor / Claude Code / Claude Desktop snippets: [README �
 
 ## Advanced
 
-`python3 tools/specplane/cli.py` is the same CLI when `specplane` is not on PATH. From a SpecPlane checkout, `uvx --from ../.. specplane …` also works inside `examples/tiny-saas` after `pip install -e ../..`. A hand copy of the toolkit (`--vendor-cli`) is in [`use-in-your-project.md`](./use-in-your-project.md). `uv tool install specplane==0.1.0a10`, `uvx specplane==0.1.0a10`, and `pip install "specplane==0.1.0a10"` install the pre-release `0.1.0a10` (schema v9.2.2, slim default `init` with `--example tiny-saas` and `--vendor-cli`, quiet first `check_sync`, `--version`, `specplane/` Python package layout, 12-tool stdio MCP server, QA commands, `timeline`, `view --export`, and live-watch viewer).
+`python3 tools/specplane/cli.py` is the same CLI when `specplane` is not on PATH. From a SpecPlane checkout, `uvx --from ../.. specplane …` also works inside `examples/tiny-saas` after `pip install -e ../..`. A hand copy of the toolkit (`--vendor-cli`) is in [`use-in-your-project.md`](./use-in-your-project.md). `uv tool install specplane==0.1.0a11`, `uvx specplane==0.1.0a11`, and `pip install "specplane==0.1.0a11"` install the pre-release `0.1.0a11` (schema v9.2.2, slim default `init` with `--example tiny-saas` and `--vendor-cli`, quiet first `check_sync`, `--version`, `specplane/` Python package layout, 12-tool stdio MCP server, QA commands, `timeline`, `view --export`, and live-watch viewer).

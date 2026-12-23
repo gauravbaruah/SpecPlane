@@ -334,8 +334,8 @@ class InitJourneyTests(unittest.TestCase):
 
     def test_current_release_is_a_prerelease(self) -> None:
         text = (KIT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.1.0a10"', text)
-        self.assertEqual(VERSION, "0.1.0a10")
+        self.assertIn('version = "0.1.0a11"', text)
+        self.assertEqual(VERSION, "0.1.0a11")
         for rel in (
             "PYPI.md",
             "README.md",
@@ -343,17 +343,17 @@ class InitJourneyTests(unittest.TestCase):
             "docs/try.md",
         ):
             doc = (KIT / rel).read_text(encoding="utf-8")
-            self.assertIn("0.1.0a10", doc, rel)
-            for old in ("0.1.0a9", "0.1.0a8", "0.1.0a7", "0.1.0a6", "0.1.0a4", "0.1.0a1"):
+            self.assertIn("0.1.0a11", doc, rel)
+            for old in ("0.1.0a10", "0.1.0a9", "0.1.0a8", "0.1.0a7", "0.1.0a6", "0.1.0a4", "0.1.0a1"):
                 self.assertNotRegex(doc, rf"\b{re.escape(old)}\b", rel)
         package = (KIT / "specs" / "capabilities" / "capability.specplane_package.yaml").read_text(
             encoding="utf-8"
         )
-        delta_path = KIT / "specs" / "changes" / "release_0_1_0a10" / "delta.yaml"
+        delta_path = KIT / "specs" / "changes" / "release_0_1_0a11" / "delta.yaml"
         if delta_path.is_file():
             package = package + "\n" + delta_path.read_text(encoding="utf-8")
         self.assertIn("The first publish is the pre-release 0.1.0a1", package)
-        self.assertIn("The current published pre-release is 0.1.0a10.", package)
+        self.assertIn("The current published pre-release is 0.1.0a11.", package)
 
     def test_package_has_four_flows_and_diagrams(self) -> None:
         loaded = yaml_load(KIT / "specs" / "capabilities" / "capability.specplane_package.yaml")

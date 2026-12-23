@@ -77,7 +77,7 @@ wheels = [
 
 [[package]]
 name = "specplane"
-version = "0.1.0a10"
+version = "0.1.0a11"
 source = { editable = "." }
 dependencies = [
     { name = "pyyaml" },

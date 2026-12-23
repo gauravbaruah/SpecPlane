@@ -1,0 +1,5 @@
+MODIFIED:
+  - id: capability.specplane_package
+    summary: "The current published pre-release is 0.1.0a11. The first publish remains 0.1.0a1."
+  - id: capability.specplane_telemetry_share
+    summary: "Bump VERSION to 0.1.0a11 across package manifests and telemetry."

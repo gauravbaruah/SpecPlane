@@ -2,7 +2,7 @@
 
 All notable changes to SpecPlane are documented in this file.
 
-## [Unreleased]
+## [0.1.0a11] — 2026-12-23
 - **Slice 1 & 1.5 — Shared `ChangeProjection`, Intent-Diff Viewer & `pr-summary`:** Added a deterministic `build_change_projection()` shared across the Viewer, PR summaries, and Moment #1 review prompts; replaced the raw change screen with the focused **Intent-Diff** view (Affected Subgraph, Before / After, Criteria & Evidence, Decision & Tradeoffs); added a conditional **Flows & Architecture** tab with Live vs. Proposed patch previews; added `specplane pr-summary <slug>` and `.specplane/viewer.json` deep links (`specplane view --change <slug>`); fixed multi-change `ci_gate` handling; improved dark-mode ER/subgraph legibility; and silenced benign browser disconnect tracebacks.
 - **Slice 2 — Repo-Local Provenance, Quiet Companion & Cross-Worktree Overlaps:** Added append-only, gitignored `.specplane/events.jsonl` provenance (`schema_version: 1`, `scope: "local" | "ci"`, universal `SPECPLANE_CALLER=agent_skill`, opt out via `SPECPLANE_PROVENANCE=0`) with a non-blocking `stderr` notice every 10,000 events; added a 1-line Quiet Companion live status strip, filterable **Repo Provenance** feed inside **Activity**, and per-change **Change Provenance** drawer; added read-only multi-worktree provenance merge and direct vs. indirect non-foundation blast overlap detection; and introduced risk-tiered operating modes (`observe`, `review`, `governed`).
 - **Advisor C & G Integrity Hardening & Pre-`0.1.0a11` Polish:**
