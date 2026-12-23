@@ -1,0 +1,64 @@
+change_id: slice2_5_export_distribution
+kind: feature
+criteria:
+  - id: criterion.single_file_html_export
+    promise: component.cli_view
+    outcome: "specplane view --export <file>.html writes one self-contained offline HTML file with inline CSS/JS/Mermaid/payload, zero external stylesheet/script/font references, and embedded export_manifest while preserving folder export backward compatibility."
+  - id: criterion.single_file_privacy_and_escaping
+    promise: component.cli_view
+    outcome: "Single-file .html exports honor --focus (default depth 1), --focus-depth, and --exclude-adr-bodies, omit provenance and sibling worktree metadata, and escape closing </script sequences in spec/ADR content."
+  - id: criterion.diagram_export_and_embed_ui
+    promise: capability.specplane_viewer
+    outcome: "Viewer exposes client-side SVG and 2x Retina PNG download buttons with a toggleable caption strip on Mermaid diagrams, renders subtle Built with SpecPlane attribution in ?embed=1 mode, provides a Copy embed iframe snippet button, and performs zero network calls."
+  - id: criterion.github_pages_ci_snippet
+    promise: capability.specplane_viewer
+    outcome: "docs/ci.md documents a copy-paste GitHub Pages workflow for publishing static SpecPlane exports while preserving existing CI gate documentation contracts."
+sensors:
+  - id: sensor_single_file_html_self_contained
+    criteria: [criterion.single_file_html_export]
+    promise: component.cli_view
+    must: "Single-file .html export is self-contained with inline style, payload, Mermaid, and app scripts, and preserves folder export"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_single_file_html_self_contained_and_folder_compat
+  - id: sensor_single_file_focus_and_exclude_adr
+    criteria: [criterion.single_file_privacy_and_escaping]
+    promise: component.cli_view
+    must: "Single-file .html honors --focus default depth 1, --focus-depth, and --exclude-adr-bodies"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_single_file_html_focus_and_exclude_adr_bodies
+  - id: sensor_single_file_no_worktree_or_script_breakout
+    criteria: [criterion.single_file_privacy_and_escaping]
+    promise: component.cli_view
+    must_not: "Single-file .html MUST NOT leak provenance/worktree sentinels or allow raw </script breakout in payload JSON"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_single_file_html_privacy_and_script_escaping
+  - id: sensor_diagram_export_and_embed_wiring
+    criteria: [criterion.diagram_export_and_embed_ui]
+    promise: capability.specplane_viewer
+    must: "app.js and app.css wire SVG/PNG 2x export, caption toggle, ?embed=1 attribution, and Copy embed"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_viewer_export_and_embed_wiring
+  - id: sensor_no_network_calls
+    criteria: [criterion.diagram_export_and_embed_ui]
+    promise: capability.specplane_viewer
+    must_not: "view.py and viewer/app.js MUST NOT introduce network request primitives or forbidden telemetry wording"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_activity.ActivityTests.test_copy_does_not_post
+  - id: sensor_github_pages_ci_docs
+    criteria: [criterion.github_pages_ci_snippet]
+    promise: capability.specplane_viewer
+    must: "docs/ci.md includes a copy-paste GitHub Pages publish workflow for specplane view --export"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_docs_ci_github_pages_snippet

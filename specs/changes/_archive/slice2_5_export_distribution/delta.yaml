@@ -1,0 +1,14 @@
+change_id: slice2_5_export_distribution
+kind: feature
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_viewer
+    summary: "Support single-file offline HTML export (--export <file>.html), client-side SVG and 2x Retina PNG diagram downloads with toggleable caption strip, ?embed=1 attribution footer, and Copy embed iframe snippet."
+    patch:
+      append:
+        responsibilities:
+          - "Support single-file offline HTML export (--export <file>.html) reusing export privacy sanitization, client-side SVG and 2x Retina PNG diagram downloads with a toggleable caption strip, subtle Built with SpecPlane attribution in ?embed=1 mode, and a Copy embed iframe snippet button."
+  - id: component.cli_view
+    summary: "Auto-detect .html/.htm --export targets to write a self-contained single-file HTML bundle with safe inline script/JSON escaping, add client-side SVG/2x PNG diagram download and ?embed=1 attribution/Copy embed UI in app.js/app.css, and document GitHub Pages static publishing in docs/ci.md."
+REMOVED: []
+RENAMED: []

@@ -1,158 +1,260 @@
 meta:
-  id: "capability.specplane_viewer"
-  purpose: "Local read-only projection of the kernel a person can open in a browser"
-  level: "capability"
-  owner: "SpecPlane"
-  tags: ["kernel", "cli", "viewer"]
-  last_updated: "2026-12-22"
-  status: "active"
-  version: "1.5.12"
-  review_state: "unreviewed"
-  introduced_in: "1.0.0"
-
+  id: capability.specplane_viewer
+  purpose: Local read-only projection of the kernel a person can open in a browser
+  level: capability
+  owner: SpecPlane
+  tags:
+  - kernel
+  - cli
+  - viewer
+  last_updated: '2026-12-23'
+  status: active
+  version: 1.5.13
+  review_state: unreviewed
+  introduced_in: 1.0.0
 changelog:
-  - date: "2026-12-22"
-    author: "advisor_c_hardening"
-    summary: "Default --export --focus to depth 1 when --focus-depth is omitted (with --focus-depth all for unbounded blast), render concise item_diffs lines in Intent-Diff Before/After, and ensure .specplane/.gitignore (*) on viewer writes."
-    breaking: false
-    decision_ids: ["decision.advisor_c_hardening"]
-  - date: "2026-12-22"
-    author: "slice2_provenance_companion_modes"
-    summary: "Stream repo-local .specplane/events.jsonl (merged read-only across git worktrees, tail-read limit 200) over SSE --watch into a compact 1-line live companion strip, a filterable Repo Provenance feed inside Activity (leaving Copy summary counts-only), and a per-change Provenance drawer inside Intent-Diff Criteria & Evidence; display risk_tier pills and blast_overlaps in the Risk/Seam banner; omit provenance completely from static --export."
-    breaking: false
-    decision_ids: ["decision.slice2_provenance_companion_modes"]
-  - date: "2026-12-22"
-    author: "slice1_5_change_flows_arch_and_quiet_disconnect"
-    summary: "Project subject specs' architecture, user-interaction, info/trust-boundary, and data-persistence diagrams conditionally into the Change Intent-Diff screen as a Flows & Architecture tab (omitted when empty), with automatic Live vs. Proposed previews when delta.yaml patch: edits diagram-relevant fields, and silence benign browser disconnect tracebacks."
-    breaking: false
-  - date: "2026-12-22"
-    author: "slice1_change_projection_intent_diff"
-    summary: "Render the focused Intent-Diff Change screen (color-coded affected subgraph with terminal foundations, risk/seam banner, and Before/After, Criteria & Evidence, Decision & Tradeoffs tabs), support --change <slug> deep-link launch, manage gitignored .specplane/viewer.json runtime hint, and strip excluded ADR bodies from intent_diff on --export --exclude-adr-bodies."
-    breaking: false
-  - date: "2026-12-17"
-    author: "wave4_polish_and_kit_verify"
-    summary: "Omit local command activity counts from exported static bundles."
-    breaking: false
-  - date: "2026-12-17"
-    author: "wave4_perf_focus_depth"
-    summary: "Support optional --focus-depth <n> hop bounds on --export --focus, pruning nested impact perspectives to the kept subgraph and recording focus_depth in export_manifest.json."
-    breaking: false
-  - date: "2026-12-17"
-    author: "wave4c_projection_export_integrity"
-    summary: "Project explicit ER cardinalities vs neutral relationship flowcharts without inventing ||--o{ (SP-05), generate collision-safe Mermaid node IDs (SP-06), project stages/lifecycle/information together non-sequentially for information (SP-07), unify viewer change metadata with change_ledger (SP-09), and enforce data-layer --focus / --exclude-adr-bodies export scoping with export_manifest.json (SP-08)."
-    breaking: false
-  - date: "2026-12-16"
-    author: "release_0_1_0a10"
-    summary: "Graduate shipped capability.specplane_viewer from planned to active for 0.1.0a10."
-    breaking: false
-  - date: "2026-12-16"
-    author: "wave3_viewer_v2"
-    summary: "Surface non-open changes (deferred, superseded, failed), decision.md/specs/decisions ADR views, and a chronological Timeline tab; improve auto-projected lifecycle flows and ER diagrams; and support --export <dir> static bundle generation with ?focus=<id>&tab=<tab>&embed=1 deep links."
-    breaking: false
-  - date: "2026-12-06"
-    author: "release_0_1_0a8"
-    summary: "Package-relative import support in view.py when installed under the specplane/ Python package namespace; viewer behavior unchanged."
-    breaking: false
-  - date: "2026-12-03"
-    author: "cluster_a2_viewer_ergonomics"
-    summary: "Support --port (default 8765 with busy-port auto-fallback and --port 0 ephemeral) and --watch/--no-watch live SSE auto-reload with non-crashing YAML parse-error banner recovery, instant global search (/ shortcut), 5C level filter pills with live counts, sortable/filterable Changes and History tables defaulting newest-first, diagram_role badges on authored diagrams, and Auto-projected fallback Mermaid diagrams from structured flows, system_context.external_systems, and entities."
-    breaking: false
-  - date: "2026-12-03"
-    author: "wave_1b_promote_qa"
-    summary: "Render a local 3-dimension lifecycle table (Dimension | Value | Meaning covering bit, acceptance, activation) highlighting merged-dark states in specplane view."
-    breaking: false
-  - date: "2026-10-05"
-    author: "viewer_stills"
-    summary: "README Try it, docs/try.md, and the tiny-saas example README show stills of Blast for capability.authentication and the open add_dunning change. specplane view is unchanged."
-    breaking: false
-  - date: "2026-10-02"
-    author: "telemetry_share"
-    summary: "Activity counts the open project on this machine, not every project. Events with no project attribution are omitted. After 7 days the page reminds the person to paste the summary on a new GitHub issue. After 2 days it asks for a star. The page shows no email address. Nothing is posted."
-    breaking: false
-  - date: "2026-10-01"
-    author: "activity_command_help"
-    summary: "Activity is a table. Each command says what it does and what it checks. A ? on OK says what exit 0 means. A ? on a nonzero count says what that exit means. A missing caller label is unattributed, not a failed check."
-    breaking: false
-  - date: "2026-10-01"
-    author: "viewer_activity"
-    summary: "Activity shows last-30-day command counts, ok versus nonzero, and allowlisted caller. Each row explains itself. Copy summary copies the counts and posts nothing."
-    breaking: false
-  - date: "2026-10-01"
-    author: "viewer_change_states"
-    summary: "The Changes tab has In-flight and Archived. In-flight is the open folders. Archived is specs/changes/_archive and is not open work."
-    breaking: false
-  - date: "2026-09-28"
-    author: "viewer_projections"
-    summary: "Promoted the local viewer. It generates a readout, serves 127.0.0.1, and does not become a second product."
-    breaking: false
-
+- date: '2026-12-23'
+  author: slice2_5_export_distribution
+  summary: Support single-file offline HTML export (--export <file>.html), client-side
+    SVG and 2x Retina PNG diagram downloads with toggleable caption strip, ?embed=1
+    attribution footer, and Copy embed iframe snippet.
+  breaking: false
+  decision_ids:
+  - decision.slice2_5_export_distribution
+- date: '2026-12-22'
+  author: advisor_c_hardening
+  summary: Default --export --focus to depth 1 when --focus-depth is omitted (with
+    --focus-depth all for unbounded blast), render concise item_diffs lines in Intent-Diff
+    Before/After, and ensure .specplane/.gitignore (*) on viewer writes.
+  breaking: false
+  decision_ids:
+  - decision.advisor_c_hardening
+- date: '2026-12-22'
+  author: slice2_provenance_companion_modes
+  summary: Stream repo-local .specplane/events.jsonl (merged read-only across git
+    worktrees, tail-read limit 200) over SSE --watch into a compact 1-line live companion
+    strip, a filterable Repo Provenance feed inside Activity (leaving Copy summary
+    counts-only), and a per-change Provenance drawer inside Intent-Diff Criteria &
+    Evidence; display risk_tier pills and blast_overlaps in the Risk/Seam banner;
+    omit provenance completely from static --export.
+  breaking: false
+  decision_ids:
+  - decision.slice2_provenance_companion_modes
+- date: '2026-12-22'
+  author: slice1_5_change_flows_arch_and_quiet_disconnect
+  summary: 'Project subject specs'' architecture, user-interaction, info/trust-boundary,
+    and data-persistence diagrams conditionally into the Change Intent-Diff screen
+    as a Flows & Architecture tab (omitted when empty), with automatic Live vs. Proposed
+    previews when delta.yaml patch: edits diagram-relevant fields, and silence benign
+    browser disconnect tracebacks.'
+  breaking: false
+- date: '2026-12-22'
+  author: slice1_change_projection_intent_diff
+  summary: Render the focused Intent-Diff Change screen (color-coded affected subgraph
+    with terminal foundations, risk/seam banner, and Before/After, Criteria & Evidence,
+    Decision & Tradeoffs tabs), support --change <slug> deep-link launch, manage gitignored
+    .specplane/viewer.json runtime hint, and strip excluded ADR bodies from intent_diff
+    on --export --exclude-adr-bodies.
+  breaking: false
+- date: '2026-12-17'
+  author: wave4_polish_and_kit_verify
+  summary: Omit local command activity counts from exported static bundles.
+  breaking: false
+- date: '2026-12-17'
+  author: wave4_perf_focus_depth
+  summary: Support optional --focus-depth <n> hop bounds on --export --focus, pruning
+    nested impact perspectives to the kept subgraph and recording focus_depth in export_manifest.json.
+  breaking: false
+- date: '2026-12-17'
+  author: wave4c_projection_export_integrity
+  summary: Project explicit ER cardinalities vs neutral relationship flowcharts without
+    inventing ||--o{ (SP-05), generate collision-safe Mermaid node IDs (SP-06), project
+    stages/lifecycle/information together non-sequentially for information (SP-07),
+    unify viewer change metadata with change_ledger (SP-09), and enforce data-layer
+    --focus / --exclude-adr-bodies export scoping with export_manifest.json (SP-08).
+  breaking: false
+- date: '2026-12-16'
+  author: release_0_1_0a10
+  summary: Graduate shipped capability.specplane_viewer from planned to active for
+    0.1.0a10.
+  breaking: false
+- date: '2026-12-16'
+  author: wave3_viewer_v2
+  summary: Surface non-open changes (deferred, superseded, failed), decision.md/specs/decisions
+    ADR views, and a chronological Timeline tab; improve auto-projected lifecycle
+    flows and ER diagrams; and support --export <dir> static bundle generation with
+    ?focus=<id>&tab=<tab>&embed=1 deep links.
+  breaking: false
+- date: '2026-12-06'
+  author: release_0_1_0a8
+  summary: Package-relative import support in view.py when installed under the specplane/
+    Python package namespace; viewer behavior unchanged.
+  breaking: false
+- date: '2026-12-03'
+  author: cluster_a2_viewer_ergonomics
+  summary: Support --port (default 8765 with busy-port auto-fallback and --port 0
+    ephemeral) and --watch/--no-watch live SSE auto-reload with non-crashing YAML
+    parse-error banner recovery, instant global search (/ shortcut), 5C level filter
+    pills with live counts, sortable/filterable Changes and History tables defaulting
+    newest-first, diagram_role badges on authored diagrams, and Auto-projected fallback
+    Mermaid diagrams from structured flows, system_context.external_systems, and entities.
+  breaking: false
+- date: '2026-12-03'
+  author: wave_1b_promote_qa
+  summary: Render a local 3-dimension lifecycle table (Dimension | Value | Meaning
+    covering bit, acceptance, activation) highlighting merged-dark states in specplane
+    view.
+  breaking: false
+- date: '2026-10-05'
+  author: viewer_stills
+  summary: README Try it, docs/try.md, and the tiny-saas example README show stills
+    of Blast for capability.authentication and the open add_dunning change. specplane
+    view is unchanged.
+  breaking: false
+- date: '2026-10-02'
+  author: telemetry_share
+  summary: Activity counts the open project on this machine, not every project. Events
+    with no project attribution are omitted. After 7 days the page reminds the person
+    to paste the summary on a new GitHub issue. After 2 days it asks for a star. The
+    page shows no email address. Nothing is posted.
+  breaking: false
+- date: '2026-10-01'
+  author: activity_command_help
+  summary: Activity is a table. Each command says what it does and what it checks.
+    A ? on OK says what exit 0 means. A ? on a nonzero count says what that exit means.
+    A missing caller label is unattributed, not a failed check.
+  breaking: false
+- date: '2026-10-01'
+  author: viewer_activity
+  summary: Activity shows last-30-day command counts, ok versus nonzero, and allowlisted
+    caller. Each row explains itself. Copy summary copies the counts and posts nothing.
+  breaking: false
+- date: '2026-10-01'
+  author: viewer_change_states
+  summary: The Changes tab has In-flight and Archived. In-flight is the open folders.
+    Archived is specs/changes/_archive and is not open work.
+  breaking: false
+- date: '2026-09-28'
+  author: viewer_projections
+  summary: Promoted the local viewer. It generates a readout, serves 127.0.0.1, and
+    does not become a second product.
+  breaking: false
 responsibilities:
-  - "Generate a local readout of retrieve, impact, and list_gaps"
-  - "Serve that readout on 127.0.0.1 and print the URL"
-  - "Show one projection at a time when the record has that data: Map, Blast, Layers, Journey, Diagrams, or Data"
-  - "Render a declared diagram with the vendored Mermaid. Map, Blast, Layers, Journey, and Data stay cards and curves"
-  - "Keep an inferred record from looking live"
-  - "The Changes tab lists in-flight folders and archived folders separately. Archived folders are not open work."
-  - "Activity counts the project the viewer was opened in, on this machine, for the last 30 days. Events with no project attribution are omitted. Each command says what it does, what it checks, and how that helps. A ? on OK says what an exit of 0 means. A ? on a nonzero count says what that exit means. A missing caller label is shown as unattributed, not as a failed check. Copy summary copies the counts, not the hover text. Nothing is posted. After that project's oldest attributed event is at least 7 days old, the page links https://github.com/gauravbaruah/SpecPlane/issues/new and asks the person to paste the summary. After 2 days it links https://github.com/gauravbaruah/SpecPlane and asks for a star. The page shows no email address."
-  - "Read Blast from impact distance and from the five perspectives on that same drawing"
-  - "Render a local 3-dimension lifecycle table (Dimension | Value | Meaning covering bit, acceptance, activation) highlighting merged-dark states in specplane view."
-  - "Support --port (default 8765 with busy-port auto-fallback and --port 0 ephemeral) and --watch/--no-watch live SSE auto-reload with non-crashing YAML parse-error banner recovery, instant global search (/ shortcut), 5C level filter pills with live counts, sortable/filterable Changes and History tables defaulting newest-first, diagram_role badges on authored diagrams, and Auto-projected fallback Mermaid diagrams from structured flows, system_context.external_systems, and entities."
-  - "Package-relative import support in view.py when installed under the specplane/ Python package namespace; viewer behavior unchanged."
-  - "Surface non-open changes (deferred, superseded, failed), decision.md/specs/decisions ADR views, and a chronological Timeline tab; improve auto-projected lifecycle flows and ER diagrams; and support --export <dir> static bundle generation with ?focus=<id>&tab=<tab>&embed=1 deep links."
-  - "Graduate shipped capability.specplane_viewer from planned to active for 0.1.0a10."
-  - "Project explicit ER cardinalities vs neutral relationship flowcharts without inventing ||--o{ (SP-05), generate collision-safe Mermaid node IDs (SP-06), project stages/lifecycle/information together non-sequentially for information (SP-07), unify viewer change metadata with change_ledger (SP-09), and enforce data-layer --focus / --exclude-adr-bodies export scoping with export_manifest.json (SP-08)."
-  - "Support optional --focus-depth <n> hop bounds on --export --focus, pruning nested impact perspectives to the kept subgraph and recording focus_depth in export_manifest.json."
-  - "Omit local command activity counts from exported static bundles."
-  - "Render the focused Intent-Diff Change screen (color-coded affected subgraph with terminal foundations, risk/seam banner, and Before/After, Criteria & Evidence, Decision & Tradeoffs tabs), support --change <slug> deep-link launch, manage gitignored .specplane/viewer.json runtime hint, and strip excluded ADR bodies from intent_diff on --export --exclude-adr-bodies."
-  - "Project subject specs' architecture, user-interaction, info/trust-boundary, and data-persistence diagrams conditionally into the Change Intent-Diff screen as a Flows & Architecture tab (omitted when empty), with automatic Live vs. Proposed previews when delta.yaml patch: edits diagram-relevant fields, and silence benign browser disconnect tracebacks."
-  - "Stream repo-local .specplane/events.jsonl (merged read-only across git worktrees, tail-read limit 200) over SSE --watch into a compact 1-line live companion strip, a filterable Repo Provenance feed inside Activity (leaving Copy summary counts-only), and a per-change Provenance drawer inside Intent-Diff Criteria & Evidence; display risk_tier pills and blast_overlaps in the Risk/Seam banner; omit provenance completely from static --export."
-  - "Default --export --focus to depth 1 when --focus-depth is omitted (with --focus-depth all for unbounded blast), render concise item_diffs lines in Intent-Diff Before/After, and ensure .specplane/.gitignore (*) on viewer writes."
-
+- Generate a local readout of retrieve, impact, and list_gaps
+- Serve that readout on 127.0.0.1 and print the URL
+- 'Show one projection at a time when the record has that data: Map, Blast, Layers,
+  Journey, Diagrams, or Data'
+- Render a declared diagram with the vendored Mermaid. Map, Blast, Layers, Journey,
+  and Data stay cards and curves
+- Keep an inferred record from looking live
+- The Changes tab lists in-flight folders and archived folders separately. Archived
+  folders are not open work.
+- Activity counts the project the viewer was opened in, on this machine, for the last
+  30 days. Events with no project attribution are omitted. Each command says what
+  it does, what it checks, and how that helps. A ? on OK says what an exit of 0 means.
+  A ? on a nonzero count says what that exit means. A missing caller label is shown
+  as unattributed, not as a failed check. Copy summary copies the counts, not the
+  hover text. Nothing is posted. After that project's oldest attributed event is at
+  least 7 days old, the page links https://github.com/gauravbaruah/SpecPlane/issues/new
+  and asks the person to paste the summary. After 2 days it links https://github.com/gauravbaruah/SpecPlane
+  and asks for a star. The page shows no email address.
+- Read Blast from impact distance and from the five perspectives on that same drawing
+- Render a local 3-dimension lifecycle table (Dimension | Value | Meaning covering
+  bit, acceptance, activation) highlighting merged-dark states in specplane view.
+- Support --port (default 8765 with busy-port auto-fallback and --port 0 ephemeral)
+  and --watch/--no-watch live SSE auto-reload with non-crashing YAML parse-error banner
+  recovery, instant global search (/ shortcut), 5C level filter pills with live counts,
+  sortable/filterable Changes and History tables defaulting newest-first, diagram_role
+  badges on authored diagrams, and Auto-projected fallback Mermaid diagrams from structured
+  flows, system_context.external_systems, and entities.
+- Package-relative import support in view.py when installed under the specplane/ Python
+  package namespace; viewer behavior unchanged.
+- Surface non-open changes (deferred, superseded, failed), decision.md/specs/decisions
+  ADR views, and a chronological Timeline tab; improve auto-projected lifecycle flows
+  and ER diagrams; and support --export <dir> static bundle generation with ?focus=<id>&tab=<tab>&embed=1
+  deep links.
+- Graduate shipped capability.specplane_viewer from planned to active for 0.1.0a10.
+- Project explicit ER cardinalities vs neutral relationship flowcharts without inventing
+  ||--o{ (SP-05), generate collision-safe Mermaid node IDs (SP-06), project stages/lifecycle/information
+  together non-sequentially for information (SP-07), unify viewer change metadata
+  with change_ledger (SP-09), and enforce data-layer --focus / --exclude-adr-bodies
+  export scoping with export_manifest.json (SP-08).
+- Support optional --focus-depth <n> hop bounds on --export --focus, pruning nested
+  impact perspectives to the kept subgraph and recording focus_depth in export_manifest.json.
+- Omit local command activity counts from exported static bundles.
+- Render the focused Intent-Diff Change screen (color-coded affected subgraph with
+  terminal foundations, risk/seam banner, and Before/After, Criteria & Evidence, Decision
+  & Tradeoffs tabs), support --change <slug> deep-link launch, manage gitignored .specplane/viewer.json
+  runtime hint, and strip excluded ADR bodies from intent_diff on --export --exclude-adr-bodies.
+- 'Project subject specs'' architecture, user-interaction, info/trust-boundary, and
+  data-persistence diagrams conditionally into the Change Intent-Diff screen as a
+  Flows & Architecture tab (omitted when empty), with automatic Live vs. Proposed
+  previews when delta.yaml patch: edits diagram-relevant fields, and silence benign
+  browser disconnect tracebacks.'
+- Stream repo-local .specplane/events.jsonl (merged read-only across git worktrees,
+  tail-read limit 200) over SSE --watch into a compact 1-line live companion strip,
+  a filterable Repo Provenance feed inside Activity (leaving Copy summary counts-only),
+  and a per-change Provenance drawer inside Intent-Diff Criteria & Evidence; display
+  risk_tier pills and blast_overlaps in the Risk/Seam banner; omit provenance completely
+  from static --export.
+- Default --export --focus to depth 1 when --focus-depth is omitted (with --focus-depth
+  all for unbounded blast), render concise item_diffs lines in Intent-Diff Before/After,
+  and ensure .specplane/.gitignore (*) on viewer writes.
+- Support single-file offline HTML export (--export <file>.html), client-side SVG
+  and 2x Retina PNG diagram downloads with toggleable caption strip, ?embed=1 attribution
+  footer, and Copy embed iframe snippet.
+- Support single-file offline HTML export (--export <file>.html) reusing export privacy
+  sanitization, client-side SVG and 2x Retina PNG diagram downloads with a toggleable
+  caption strip, subtle Built with SpecPlane attribution in ?embed=1 mode, and a Copy
+  embed iframe snippet button.
 flows:
-  - "specplane view generates into .specplane/view/ and serves 127.0.0.1"
-  - "specplane view --open does the same and launches the browser"
-  - "specplane view --out DIR generates there and still serves"
-  - "A reload rebuilds the payload when the spec root is newer than the generated payload"
-  - "A reload rebuilds the payload when the local command log is newer than the generated payload"
-
+- specplane view generates into .specplane/view/ and serves 127.0.0.1
+- specplane view --open does the same and launches the browser
+- specplane view --out DIR generates there and still serves
+- A reload rebuilds the payload when the spec root is newer than the generated payload
+- A reload rebuilds the payload when the local command log is newer than the generated
+  payload
 business_value:
-  user_outcome: "A person can see what a change puts at risk without reading the YAML"
-  objective: "Give the same kernel a human projection"
-  revenue_dependency: "low"
-  strategic_priority: "core"
-
+  user_outcome: A person can see what a change puts at risk without reading the YAML
+  objective: Give the same kernel a human projection
+  revenue_dependency: low
+  strategic_priority: core
 constraints:
   legal: []
   security:
-    - "Bind 127.0.0.1 only. No API key. The page does not load Mermaid or fonts from a network"
+  - Bind 127.0.0.1 only. No API key. The page does not load Mermaid or fonts from
+    a network
   ux:
-    - "Navbar is Live, Changes, Gaps, and Activity, plus the open id, bit, and review_state. The five Blast readings are not navbar homes"
-    - "A nonzero command followed later by an ok one is that sequence. It is not a catch."
-    - "Changes has In-flight and Archived. In-flight is the open folders. Archived is specs/changes/_archive."
-    - "Sequence is a diagram type inside Diagrams, not its own tab. A projection with nothing to draw is omitted"
-    - "Empty perspective speech is not represented. It is never no security impact, no QA required, or no owner required"
-    - "Expand shows the current picture in the centre of the viewport with a 5% margin. Escape or Close leaves it. The wheel does not zoom"
-    - "A sensor sentence is not a link. The page shows the declared harness and not_run. It does not invoke the check"
-    - "Generated pages stay out of specs/. --static and a hosted share are not this command"
-  data_classification: "internal"
-
+  - Navbar is Live, Changes, Gaps, and Activity, plus the open id, bit, and review_state.
+    The five Blast readings are not navbar homes
+  - A nonzero command followed later by an ok one is that sequence. It is not a catch.
+  - Changes has In-flight and Archived. In-flight is the open folders. Archived is
+    specs/changes/_archive.
+  - Sequence is a diagram type inside Diagrams, not its own tab. A projection with
+    nothing to draw is omitted
+  - Empty perspective speech is not represented. It is never no security impact, no
+    QA required, or no owner required
+  - Expand shows the current picture in the centre of the viewport with a 5% margin.
+    Escape or Close leaves it. The wheel does not zoom
+  - A sensor sentence is not a link. The page shows the declared harness and not_run.
+    It does not invoke the check
+  - Generated pages stay out of specs/. --static and a hosted share are not this command
+  data_classification: internal
 success_metrics:
-  primary: "local_readout"
+  primary: local_readout
   targets:
-    local_readout: "specplane view prints a 127.0.0.1 URL for the generated readout"
+    local_readout: specplane view prints a 127.0.0.1 URL for the generated readout
   derived_from: {}
-
 roadmap:
-  phase: "local viewer"
-  priority: "P0"
+  phase: local viewer
+  priority: P0
   depends_on:
-    - "capability.specplane_retrieve"
-    - "capability.specplane_blast"
-    - "capability.specplane_list_gaps"
+  - capability.specplane_retrieve
+  - capability.specplane_blast
+  - capability.specplane_list_gaps
   enables: []
-
 realized_by:
   containers:
-    - "container.specplane_tools"
+  - container.specplane_tools
   components:
-    - "component.cli_view"
+  - component.cli_view

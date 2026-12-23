@@ -1169,7 +1169,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--export",
         type=Path,
         default=None,
-        help="Export a self-contained offline static viewer folder (with data.json) and exit",
+        help="Export a self-contained offline static viewer folder (with data.json) or single .html file and exit",
     )
     p_view.add_argument(
         "--focus",

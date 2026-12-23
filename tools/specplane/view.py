@@ -2109,6 +2109,75 @@ def _sanitize_export_payload(payload: dict[str, Any]) -> None:
     }
 
 
+def _inline_css_without_fonts(css_text: str) -> str:
+    """Strip external @font-face rules and escape closing style tags for single-file HTML."""
+    stripped = re.sub(r"@font-face\s*\{[^}]*\}\s*", "", css_text, flags=re.IGNORECASE)
+    return re.sub(r"</(style)", r"<\/\1", stripped, flags=re.IGNORECASE)
+
+
+def _safe_inline_script(js_text: str) -> str:
+    """Escape closing script tags inside inlined JavaScript."""
+    return re.sub(r"</(script)", r"<\/\1", js_text, flags=re.IGNORECASE)
+
+
+def _safe_inline_json(payload: dict[str, Any]) -> str:
+    """Serialize JSON safely for direct inclusion inside an HTML script tag."""
+    return (
+        json.dumps(payload, ensure_ascii=False)
+        .replace("<", "\\u003c")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
+def write_single_html(payload: dict[str, Any], out_file: Path) -> Path:
+    """Write a self-contained single-file offline HTML viewer with zero external assets."""
+    out = out_file.resolve()
+    if out.parent.name == ".specplane":
+        ensure_dot_specplane_gitignore(out.parent)
+    elif out.parent.parent.name == ".specplane":
+        ensure_dot_specplane_gitignore(out.parent.parent)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    assets = assets_dir()
+    css_text = _inline_css_without_fonts((assets / "app.css").read_text(encoding="utf-8"))
+    app_js = _safe_inline_script((assets / "app.js").read_text(encoding="utf-8"))
+    mermaid_path = assets / "vendor" / "mermaid.min.js"
+    mermaid_js = (
+        _safe_inline_script(mermaid_path.read_text(encoding="utf-8"))
+        if mermaid_path.is_file()
+        else ""
+    )
+    data_js = _safe_inline_json(payload)
+    html_parts = [
+        "<!doctype html>\n",
+        '<html lang="en">\n',
+        "<head>\n",
+        '<meta charset="utf-8">\n',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n',
+        "<title>SpecPlane</title>\n",
+        "<style>\n",
+        css_text,
+        "\n</style>\n",
+        "</head>\n",
+        "<body>\n",
+        '<div id="app"></div>\n',
+        "<script>\nwindow.SPECPLANE_VIEW = ",
+        data_js,
+        ";\n</script>\n",
+    ]
+    if mermaid_js:
+        html_parts.extend(["<script>\n", mermaid_js, "\n</script>\n"])
+    html_parts.extend([
+        "<script>\n",
+        app_js,
+        "\n</script>\n",
+        "</body>\n",
+        "</html>\n",
+    ])
+    out.write_text("".join(html_parts), encoding="utf-8")
+    return out
+
+
 def export_site(
     spec_root: Path,
     export_dir: Path,
@@ -2118,7 +2187,7 @@ def export_site(
     focus_depth: int | str | None = None,
     exclude_adr_bodies: bool = False,
 ) -> Path:
-    """Write a self-contained static viewer bundle (plus data.json and export_manifest.json) without starting a server."""
+    """Write a self-contained static viewer bundle (folder or single .html file) without starting a server."""
     parse_focus_depth(focus_depth)
     payload, _errors = build_payload_safe(spec_root, project_id, watch=False)
     filtered, manifest = _filter_payload_for_export(
@@ -2127,6 +2196,8 @@ def export_site(
         focus_depth=focus_depth,
         exclude_adr_bodies=exclude_adr_bodies,
     )
+    if export_dir.suffix.lower() in {".html", ".htm"}:
+        return write_single_html(filtered, export_dir)
     out = export_dir.resolve()
     write_site(filtered, out)
     (out / "data.json").write_text(
@@ -2621,7 +2692,7 @@ def main(argv: list[str] | None = None) -> int:
         "--export",
         type=Path,
         default=None,
-        help="Export a self-contained offline static viewer folder (with data.json) and exit",
+        help="Export a self-contained offline static viewer folder (with data.json) or single .html file and exit",
     )
     parser.add_argument(
         "--focus",
