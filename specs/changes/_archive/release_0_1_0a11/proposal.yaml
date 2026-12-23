@@ -1,0 +1,10 @@
+id: release_0_1_0a11
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-23"
+opened: "2026-12-23"
+why: "Cut pre-release 0.1.0a11 shipping Slices 1, 1.5, 2, Advisors C & G integrity hardening, and pre-a11 polish."
+promise_ids:
+  - capability.specplane_package
+  - capability.specplane_telemetry_share
+evidence_contract: required
