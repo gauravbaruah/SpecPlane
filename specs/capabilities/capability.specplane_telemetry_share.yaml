@@ -6,11 +6,15 @@ meta:
   tags: ["kernel", "cli", "telemetry", "viewer"]
   last_updated: "2026-12-23"
   status: "active"
-  version: "1.2.4"
+  version: "1.2.5"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-23"
+    author: "release_0_1_0a12"
+    summary: "Bump VERSION to 0.1.0a12 across package manifests and telemetry."
+    breaking: false
   - date: "2026-12-23"
     author: "release_0_1_0a11"
     summary: "Bump VERSION to 0.1.0a11 across package manifests and telemetry."
@@ -52,6 +56,7 @@ responsibilities:
   - "Default bare specplane usage to status, hide the backward-compatible telemetry alias from CLI help, avoid logging --help/--version/parse errors, and skip creating .specplane/project_id during uninstall."
   - "Graduate shipped capability.specplane_telemetry_share from planned to active and bump VERSION to 0.1.0a10."
   - "Bump VERSION to 0.1.0a11 across package manifests and telemetry."
+  - "Bump VERSION to 0.1.0a12 across package manifests and telemetry."
 
 flows:
   - id: record_from_the_first_command

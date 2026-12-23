@@ -1,0 +1,10 @@
+id: release_0_1_0a12
+kind: evolve
+status: "promoted"
+promoted_at: "2026-12-23"
+opened: "2026-12-23"
+why: "Cut pre-release 0.1.0a12 shipping Slice 2.5 zero-ops export distribution and PR #113 visibility-before-projection export hardening."
+promise_ids:
+  - capability.specplane_package
+  - capability.specplane_telemetry_share
+evidence_contract: required

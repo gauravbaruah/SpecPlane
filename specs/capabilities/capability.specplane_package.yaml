@@ -6,11 +6,15 @@ meta:
   tags: ["kernel", "cli", "package", "install"]
   last_updated: "2026-12-23"
   status: "active"
-  version: "1.3.11"
+  version: "1.3.12"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-23"
+    author: "release_0_1_0a12"
+    summary: "The current published pre-release is 0.1.0a12. The first publish remains 0.1.0a1."
+    breaking: false
   - date: "2026-12-23"
     author: "release_0_1_0a11"
     summary: "The current published pre-release is 0.1.0a11. The first publish remains 0.1.0a1."
@@ -98,6 +102,7 @@ responsibilities:
   - "Omit specplane/core_prompt/archived/ from the bundled kit and bundle examples/tiny-saas/{specs,src,README.md}; add --version/-V, prog=specplane, and a standing black-box wheel smoke suite."
   - "Graduate shipped capability.specplane_package from planned to active and cut pre-release 0.1.0a10 across manifests and install docs."
   - "The current published pre-release is 0.1.0a11. The first publish remains 0.1.0a1."
+  - "The current published pre-release is 0.1.0a12. The first publish remains 0.1.0a1."
 
 flows:
   - id: publish_to_pypi
