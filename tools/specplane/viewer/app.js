@@ -54,6 +54,7 @@
   let decisionStatusFilter = "all";
   let expanded = {};
   let openSections = {};
+  let exportCaptionOn = true;
   const THEME_KEY = "specplane-view-theme";
 
   function systemTheme() {
@@ -87,6 +88,9 @@
     if (p.class) node.className = p.class;
     if (p.id) node.id = p.id;
     if (p.href != null) node.setAttribute("href", p.href);
+    if (p.target) node.setAttribute("target", p.target);
+    if (p.rel) node.setAttribute("rel", p.rel);
+    if (p.title) node.setAttribute("title", p.title);
     if (p.src) node.setAttribute("src", p.src);
     if (p.alt != null) node.setAttribute("alt", p.alt);
     if (p.label) node.setAttribute("aria-label", p.label);
@@ -287,6 +291,53 @@
     ]);
   }
 
+  function copyTextToClipboard(text, btn, doneLabel) {
+    const labelOk = doneLabel || "Copied";
+    const restore = btn ? btn.textContent : "";
+    function flash() {
+      if (!btn) return;
+      btn.textContent = labelOk;
+      btn.classList.add("is-copied");
+      setTimeout(function () {
+        btn.textContent = restore;
+        btn.classList.remove("is-copied");
+      }, 1600);
+    }
+    function fallback() {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "readonly");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+        flash();
+      } catch (err) { /* ignore clipboard errors */ }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(flash, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function buildEmbedSnippet() {
+    const hash = location.hash || "#live";
+    let embedUrl;
+    if (location.protocol === "file:") {
+      embedUrl = "https://YOUR_HOST/index.html?embed=1" + hash;
+    } else {
+      const sp = new URLSearchParams(location.search || "");
+      sp.set("embed", "1");
+      embedUrl = location.origin + location.pathname + "?" + sp.toString() + hash;
+    }
+    const safeUrl = embedUrl.replace(/"/g, "&quot;");
+    return '<iframe src="' + safeUrl + '" title="SpecPlane view" width="100%" height="680" style="border:1px solid #2b2d32;border-radius:10px;" loading="lazy"></iframe>';
+  }
+
   function shell(route, body) {
     const lenses = [
       ["live", "Live"],
@@ -307,6 +358,14 @@
       label: next === "dark" ? "Dark" : "Light",
       on: { click: function () { setTheme(next); rerender(false); } },
     }, [glyph(next === "dark" ? "moon" : "sun")]);
+    const embedBtn = h("button", {
+      type: "button",
+      class: "embed-copy-btn",
+      title: "Copy embeddable iframe snippet for this view",
+      on: { click: function (ev) {
+        copyTextToClipboard(buildEmbedSnippet(), ev.currentTarget, "Copied embed");
+      } },
+    }, ["Copy embed"]);
     const ctx = DATA.context || {};
     const rootName = ctx.spec_root || "specs";
     const branch = ctx.branch || "";
@@ -324,10 +383,17 @@
       nav,
       h("div", { class: "top-end" }, [
         h("div", { class: "where" }, [where]),
+        embedBtn,
         theme,
       ]),
     ]);
-    return h("div", { class: "shell" + (isEmbedMode(route) ? " embed-mode" : "") }, [top, honesty(route), companionStrip(route), h("main", { class: "page" }, [parseErrorBanner(), starAsk(), body])]);
+    const embedFooter = isEmbedMode(route)
+      ? h("footer", { class: "embed-attribution" }, [
+        "Built with ",
+        h("a", { href: "https://specplane.dev", target: "_blank", rel: "noopener noreferrer" }, ["SpecPlane"]),
+      ])
+      : null;
+    return h("div", { class: "shell" + (isEmbedMode(route) ? " embed-mode" : "") }, [top, honesty(route), companionStrip(route), h("main", { class: "page" }, [parseErrorBanner(), starAsk(), body]), embedFooter]);
   }
 
   let provWorktreeFilter = "all";
@@ -2668,15 +2734,263 @@
     return frame;
   }
 
-  function diagramFrame(picture) {
-    const frame = expandable("diagram-frame", picture);
+  function safeExportSlug(name) {
+    const cleaned = String(name || "specplane-diagram")
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^[.-]+|[.-]+$/g, "");
+    return cleaned || "specplane-diagram";
+  }
+
+  function syncCaptionButtons() {
+    document.querySelectorAll(".caption-toggle-btn").forEach(function (btn) {
+      btn.textContent = exportCaptionOn ? "Caption: on" : "Caption: off";
+      btn.classList.toggle("on", exportCaptionOn);
+    });
+  }
+
+  function triggerDataUrlDownload(url, filename) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    triggerDataUrlDownload(url, filename);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function stripForeignObjectsToSvgText(svgNode, fallbackInk) {
+    const ns = "http://www.w3.org/2000/svg";
+    const list = Array.prototype.slice.call(svgNode.querySelectorAll("foreignObject"));
+    list.forEach(function (fo) {
+      const x = parseFloat(fo.getAttribute("x") || "0") || 0;
+      const y = parseFloat(fo.getAttribute("y") || "0") || 0;
+      const w = parseFloat(fo.getAttribute("width") || "0") || 0;
+      const hgt = parseFloat(fo.getAttribute("height") || "0") || 0;
+      const label = (fo.textContent || "").replace(/\s+/g, " ").trim();
+      const textEl = document.createElementNS(ns, "text");
+      textEl.setAttribute("x", String(x + w / 2));
+      textEl.setAttribute("y", String(y + hgt / 2));
+      textEl.setAttribute("text-anchor", "middle");
+      textEl.setAttribute("dominant-baseline", "central");
+      textEl.setAttribute("font-family", "-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif");
+      textEl.setAttribute("font-size", "13");
+      textEl.setAttribute("fill", fallbackInk || "#1d1f24");
+      textEl.textContent = label;
+      if (fo.parentNode) fo.parentNode.replaceChild(textEl, fo);
+    });
+    return svgNode;
+  }
+
+  function prepareExportSvg(svgEl, captionText, includeCaption) {
+    const ns = "http://www.w3.org/2000/svg";
+    const cloned = svgEl.cloneNode(true);
+    let w = 0;
+    let hgt = 0;
+    const vb = (svgEl.getAttribute("viewBox") || "").trim().split(/[\s,]+/);
+    if (vb.length === 4) {
+      w = Number(vb[2]);
+      hgt = Number(vb[3]);
+    }
+    if (!(w > 0) || !(hgt > 0)) {
+      const rect = svgEl.getBoundingClientRect();
+      w = Math.max(240, Math.ceil(rect.width || 640));
+      hgt = Math.max(120, Math.ceil(rect.height || 320));
+    }
+    const style = getComputedStyle(document.documentElement);
+    const bg = (style.getPropertyValue("--bg-sunken") || "").trim() || "#141517";
+    const border = (style.getPropertyValue("--border") || "").trim() || "#2b2d32";
+    const ink1 = (style.getPropertyValue("--ink-1") || "").trim() || "#ecebe7";
+    const ink3 = (style.getPropertyValue("--ink-3") || "").trim() || "#9c9da2";
+
+    const pad = 24;
+    const hasCaption = Boolean(includeCaption && captionText);
+    const captionH = hasCaption ? 34 : 0;
+    const totalW = Math.ceil(w + pad * 2);
+    const totalH = Math.ceil(hgt + pad * 2 + captionH);
+
+    const outer = document.createElementNS(ns, "svg");
+    outer.setAttribute("xmlns", ns);
+    outer.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+    outer.setAttribute("width", String(totalW));
+    outer.setAttribute("height", String(totalH));
+    outer.setAttribute("viewBox", "0 0 " + totalW + " " + totalH);
+
+    const bgRect = document.createElementNS(ns, "rect");
+    bgRect.setAttribute("x", "0");
+    bgRect.setAttribute("y", "0");
+    bgRect.setAttribute("width", String(totalW));
+    bgRect.setAttribute("height", String(totalH));
+    bgRect.setAttribute("fill", bg);
+    outer.appendChild(bgRect);
+
+    cloned.setAttribute("x", String(pad));
+    cloned.setAttribute("y", String(pad));
+    cloned.setAttribute("width", String(w));
+    cloned.setAttribute("height", String(hgt));
+    cloned.removeAttribute("style");
+    outer.appendChild(cloned);
+
+    if (hasCaption) {
+      const divY = pad + hgt + 8;
+      const line = document.createElementNS(ns, "line");
+      line.setAttribute("x1", String(pad));
+      line.setAttribute("y1", String(divY));
+      line.setAttribute("x2", String(totalW - pad));
+      line.setAttribute("y2", String(divY));
+      line.setAttribute("stroke", border);
+      line.setAttribute("stroke-width", "1");
+      outer.appendChild(line);
+
+      const textY = divY + 18;
+      const maxChars = Math.max(24, Math.floor((totalW - pad * 2 - 120) / 7));
+      const trimmedCaption = captionText.length > maxChars
+        ? captionText.slice(0, maxChars - 1) + "…"
+        : captionText;
+
+      const leftText = document.createElementNS(ns, "text");
+      leftText.setAttribute("x", String(pad));
+      leftText.setAttribute("y", String(textY));
+      leftText.setAttribute("font-family", "-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif");
+      leftText.setAttribute("font-size", "12");
+      leftText.setAttribute("font-weight", "600");
+      leftText.setAttribute("fill", ink1);
+      leftText.textContent = trimmedCaption;
+      outer.appendChild(leftText);
+
+      const rightText = document.createElementNS(ns, "text");
+      rightText.setAttribute("x", String(totalW - pad));
+      rightText.setAttribute("y", String(textY));
+      rightText.setAttribute("text-anchor", "end");
+      rightText.setAttribute("font-family", "ui-monospace, SFMono-Regular, Menlo, monospace");
+      rightText.setAttribute("font-size", "11");
+      rightText.setAttribute("fill", ink3);
+      rightText.textContent = "specplane.dev";
+      outer.appendChild(rightText);
+    }
+
+    const svgXml = new XMLSerializer().serializeToString(outer);
+    return { svgXml: svgXml, width: totalW, height: totalH, svgNode: outer, ink1: ink1, bg: bg };
+  }
+
+  function downloadDiagramSvg(host, meta) {
+    const svgEl = host && host.querySelector ? host.querySelector("svg") : null;
+    if (!svgEl) return;
+    const m = meta || {};
+    const prepared = prepareExportSvg(svgEl, m.caption || "", exportCaptionOn);
+    const filename = safeExportSlug(m.filename || "specplane-diagram") + ".svg";
+    triggerBlobDownload(new Blob([prepared.svgXml], { type: "image/svg+xml;charset=utf-8" }), filename);
+  }
+
+  function downloadDiagramPng(host, meta) {
+    const svgEl = host && host.querySelector ? host.querySelector("svg") : null;
+    if (!svgEl) return;
+    const m = meta || {};
+    const prepared = prepareExportSvg(svgEl, m.caption || "", exportCaptionOn);
+    const filename = safeExportSlug(m.filename || "specplane-diagram") + ".png";
+    const maxDim = Math.max(prepared.width, prepared.height, 1);
+    const scale = Math.min(2, 16000 / maxDim);
+
+    function renderAttempt(xmlString, allowFallback) {
+      const img = new Image();
+      img.onload = function () {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(prepared.width * scale));
+          canvas.height = Math.max(1, Math.round(prepared.height * scale));
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return;
+          ctx.scale(scale, scale);
+          ctx.fillStyle = prepared.bg;
+          ctx.fillRect(0, 0, prepared.width, prepared.height);
+          ctx.drawImage(img, 0, 0, prepared.width, prepared.height);
+          if (canvas.toBlob) {
+            canvas.toBlob(function (blob) {
+              if (blob) {
+                triggerBlobDownload(blob, filename);
+              } else if (allowFallback) {
+                stripForeignObjectsToSvgText(prepared.svgNode, prepared.ink1);
+                renderAttempt(new XMLSerializer().serializeToString(prepared.svgNode), false);
+              }
+            }, "image/png");
+          } else {
+            triggerDataUrlDownload(canvas.toDataURL("image/png"), filename);
+          }
+        } catch (err) {
+          if (allowFallback) {
+            stripForeignObjectsToSvgText(prepared.svgNode, prepared.ink1);
+            renderAttempt(new XMLSerializer().serializeToString(prepared.svgNode), false);
+          }
+        }
+      };
+      img.onerror = function () {
+        if (allowFallback) {
+          stripForeignObjectsToSvgText(prepared.svgNode, prepared.ink1);
+          renderAttempt(new XMLSerializer().serializeToString(prepared.svgNode), false);
+        }
+      };
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xmlString);
+    }
+
+    renderAttempt(prepared.svgXml, true);
+  }
+
+  function diagramFrame(picture, exportMeta) {
+    const frame = h("div", { class: "diagram-frame" });
+    frame.append(
+      h("div", { class: "diagram-bar" }, [
+        h("button", {
+          type: "button",
+          class: "diagram-action-btn caption-toggle-btn" + (exportCaptionOn ? " on" : ""),
+          title: "Include SpecPlane caption strip in downloaded SVG/PNG",
+          on: { click: function (ev) {
+            ev.stopPropagation();
+            exportCaptionOn = !exportCaptionOn;
+            syncCaptionButtons();
+          } },
+        }, [exportCaptionOn ? "Caption: on" : "Caption: off"]),
+        h("button", {
+          type: "button",
+          class: "diagram-action-btn",
+          title: "Download diagram as SVG",
+          on: { click: function (ev) {
+            ev.stopPropagation();
+            downloadDiagramSvg(picture, exportMeta);
+          } },
+        }, ["SVG"]),
+        h("button", {
+          type: "button",
+          class: "diagram-action-btn",
+          title: "Download diagram as 2× Retina PNG",
+          on: { click: function (ev) {
+            ev.stopPropagation();
+            downloadDiagramPng(picture, exportMeta);
+          } },
+        }, ["PNG 2×"]),
+        h("button", {
+          type: "button",
+          class: "expand-btn",
+          on: { click: function (ev) {
+            ev.stopPropagation();
+            toggleExpand(frame);
+          } },
+        }, ["Expand"]),
+      ]),
+      h("div", { class: "expand-stage" }, [picture])
+    );
     releaseWheel(frame);
     return frame;
   }
 
-  function diagramPicture(diagram, selected, onselect) {
+  function diagramPicture(diagram, selected, onselect, exportMeta) {
     const host = h("div", { class: "diagram" });
-    const frame = diagramFrame(host);
+    const frame = diagramFrame(host, exportMeta);
     const source = diagram.mermaid || "";
     if (source && window.mermaid && window.mermaid.render) {
       applyMermaidTheme();
@@ -2745,7 +3059,10 @@
       ]),
       diagramPicker(list, index, pick),
       diagram.description ? h("p", { class: "note" }, [diagram.description]) : null,
-      diagramPicture(diagram, selected, onselect),
+      diagramPicture(diagram, selected, onselect, {
+        filename: rec.id + "-" + (diagram.title || diagram.type || "diagram"),
+        caption: "SpecPlane · " + rec.id + (diagram.title ? " · " + diagram.title : ""),
+      }),
       mermaidSource(rec, index, source),
       why,
     ]);
@@ -3314,14 +3631,23 @@
             ? h("div", { class: "flows-compare" }, [
               h("div", { class: "flow-pane" }, [
                 h("div", { class: "kicker" }, ["Live now"]),
-                diagramPicture({ mermaid: d.live_mermaid || "" }, node, onSelectNode),
+                diagramPicture({ mermaid: d.live_mermaid || "" }, node, onSelectNode, {
+                  filename: change.id + "-" + d.spec_id + "-" + (d.title || "flow") + "-live",
+                  caption: "SpecPlane · " + change.id + " · " + d.spec_id + " · " + (d.title || "Flow") + " (Live)",
+                }),
               ]),
               h("div", { class: "flow-pane" }, [
                 h("div", { class: "kicker" }, ["Proposed (patched)"]),
-                diagramPicture({ mermaid: d.proposed_mermaid || "" }, node, onSelectNode),
+                diagramPicture({ mermaid: d.proposed_mermaid || "" }, node, onSelectNode, {
+                  filename: change.id + "-" + d.spec_id + "-" + (d.title || "flow") + "-proposed",
+                  caption: "SpecPlane · " + change.id + " · " + d.spec_id + " · " + (d.title || "Flow") + " (Proposed)",
+                }),
               ]),
             ])
-            : diagramPicture({ mermaid: d.mermaid || d.proposed_mermaid || "" }, node, onSelectNode),
+            : diagramPicture({ mermaid: d.mermaid || d.proposed_mermaid || "" }, node, onSelectNode, {
+              filename: change.id + "-" + d.spec_id + "-" + (d.title || "flow"),
+              caption: "SpecPlane · " + change.id + " · " + d.spec_id + " · " + (d.title || "Flow"),
+            }),
         ]);
       })),
     ]);
@@ -3344,6 +3670,7 @@
     const sg = idiff.subgraph || { nodes: [], edges: [], counts: {} };
     const counts = sg.counts || {};
     const prompt = idiff.review_prompt || {};
+    const riskTier = String(idiff.risk_tier || prompt.risk_tier || (prompt.tier === "warning" ? "governed" : (prompt.tier === "silent" ? "observe" : "review")));
     let tabBody;
     if (activeTab === "evidence") tabBody = intentDiffEvidenceTab(idiff, sync);
     else if (activeTab === "decision") tabBody = intentDiffDecisionTab(change, idiff);
@@ -3378,9 +3705,17 @@
           ]),
         ]),
         idiff.subgraph_mermaid
-          ? diagramPicture({ mermaid: themeSubgraphMermaid(idiff.subgraph_mermaid) }, node, function (id) {
-            if (DATA.records && DATA.records[id]) go("id/" + encodeURIComponent(id));
-          })
+          ? diagramPicture(
+            { mermaid: themeSubgraphMermaid(idiff.subgraph_mermaid) },
+            node,
+            function (id) {
+              if (DATA.records && DATA.records[id]) go("id/" + encodeURIComponent(id));
+            },
+            {
+              filename: change.id + "-affected-subgraph",
+              caption: "SpecPlane · " + change.id + " · Affected Subgraph" + (riskTier ? " · " + riskTier : ""),
+            }
+          )
           : h("div", { class: "gap-empty" }, ["No affected nodes declared."]),
         riskSeamBanner(idiff),
       ]),

@@ -60,3 +60,48 @@ The gate checks this trailer **per commit**: if a PR is mixed-impact (only some 
 ## Platform note (Windows file locking)
 
 Repo-local provenance logging (`.specplane/events.jsonl` and `.specplane/events.meta.json`) uses `fcntl.flock` on POSIX platforms to serialize concurrent appends and counter updates. On Windows, interprocess locking is best-effort; atomic metadata replacement (`os.replace`) and authoritative count recovery from `.specplane/events.jsonl` still apply.
+
+## Publish static views with GitHub Pages
+
+To publish a read-only interactive SpecPlane viewer automatically on every push to `main` (at zero hosting cost), add a GitHub Pages workflow:
+
+```yaml
+name: specplane-pages
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install specplane
+      - name: Export static viewer
+        run: specplane view --spec-root specs --export site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+```
+
+Static exports automatically omit repo-local provenance events and sibling worktree details. For scoped shares, add `--focus <id>` (defaults to depth `1`; use `--focus-depth all` for unbounded blast) and/or `--exclude-adr-bodies`. For drag-and-drop offline sharing in Slack, Jira, Linear, or email, pass a `.html` path instead of a directory (for example, `specplane view --spec-root specs --export review.html`).

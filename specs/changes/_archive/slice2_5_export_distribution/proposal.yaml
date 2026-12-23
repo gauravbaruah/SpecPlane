@@ -1,0 +1,14 @@
+id: slice2_5_export_distribution
+kind: feature
+status: "promoted"
+promoted_at: "2026-12-23"
+opened: "2026-12-23"
+evidence_contract: required
+promise_ids:
+  - capability.specplane_viewer
+  - component.cli_view
+why: "Deliver Slice 2.5 zero-ops export distribution: single-file offline HTML export (--export <file>.html), client-side SVG and 2x Retina PNG diagram downloads with toggleable caption strip, ?embed=1 attribution and Copy embed snippet, and a GitHub Pages CI template."
+scope_notes:
+  - "No user accounts, hosted upload storage, or @media print/PDF in this slice."
+  - "Reuses existing _filter_payload_for_export and _sanitize_export_payload privacy pipeline for both folder and single-file .html exports."
+  - "Pure client-side DOM/Canvas/Blob exports with zero network calls."

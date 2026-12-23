@@ -6,13 +6,18 @@ meta:
   domain: "infrastructure"
   owner: "SpecPlane"
   tags: ["kernel", "cli", "viewer"]
-  last_updated: "2026-12-22"
+  last_updated: "2026-12-23"
   status: "draft"
-  version: "1.6.13"
+  version: "1.6.14"
   review_state: "unreviewed"
   introduced_in: "1.0.0"
 
 changelog:
+  - date: "2026-12-23"
+    author: "slice2_5_export_distribution"
+    summary: "Auto-detect .html/.htm --export targets to write a self-contained single-file HTML bundle with safe inline script/JSON escaping, add client-side SVG/2x PNG diagram download and ?embed=1 attribution/Copy embed UI in app.js/app.css, and document GitHub Pages static publishing in docs/ci.md."
+    breaking: false
+    decision_ids: ["decision.slice2_5_export_distribution"]
   - date: "2026-12-22"
     author: "advisor_g_integrity"
     summary: "Pass promoted_commit; label archived diffs; sanitize worktree metadata on --export."
