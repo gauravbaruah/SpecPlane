@@ -11,10 +11,15 @@ meta:
   - init
   last_updated: '2026-12-22'
   status: draft
-  version: "1.9.15"
+  version: "1.9.16"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-22"
+  author: "pre_a11_polish"
+  summary: "Clean stale build/lib/specplane/_specplane_kit in build_backend.py."
+  breaking: false
+  decision_ids: ["decision.pre_a11_polish"]
 - date: "2026-12-22"
   author: "advisor_c_hardening"
   summary: "Lazily write self-ignoring .specplane/.gitignore (*) whenever SpecPlane creates runtime artifacts inside .specplane/ so upgraded repos never accidentally commit local state."

@@ -10,10 +10,15 @@ meta:
   - cli
   last_updated: '2026-12-22'
   status: draft
-  version: "1.9.13"
+  version: "1.9.14"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2026-12-22"
+  author: "pre_a11_polish"
+  summary: "Wire sticky pr-summary comment in specplane-gate.yml and update docs/ci.md."
+  breaking: false
+  decision_ids: ["decision.pre_a11_polish"]
 - date: "2026-12-22"
   author: "advisor_g_integrity"
   summary: "Ignore mixed-impact No-Spec-Impact trailers; reject exemptions touching specs/changes."

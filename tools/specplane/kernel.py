@@ -3908,6 +3908,26 @@ def _canonical_write_parts(parts: list[str]) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _find_duplicate_keyed_ids(items: Any) -> list[str]:
+    """Return sorted duplicate non-empty 'id' values inside a list of dicts."""
+    if not isinstance(items, list):
+        return []
+    seen: set[str] = set()
+    dups: set[str] = set()
+    for row in items:
+        if not isinstance(row, dict):
+            continue
+        raw_id = row.get("id")
+        if not isinstance(raw_id, str) or not raw_id.strip():
+            continue
+        eid = raw_id.strip()
+        if eid in seen:
+            dups.add(eid)
+        else:
+            seen.add(eid)
+    return sorted(dups)
+
+
 def _find_keyed_item(items: list[Any], key_val: str) -> tuple[int | None, dict[str, Any] | None]:
     for idx, row in enumerate(items):
         if not isinstance(row, dict):
@@ -4061,10 +4081,12 @@ def _collect_patch_write_targets(
     if not isinstance(patch, dict):
         return [f"invalid delta patch on {target_id}: expected mapping"], []
     problems: list[str] = []
-    allowed = {"set_status", "set", "append"}
+    allowed = {"set_status", "set", "append", "remove", "allow_drop"}
     for key in patch:
         if str(key) not in allowed:
             problems.append(f"unsupported patch op '{key}' on {target_id}")
+    if "allow_drop" in patch and not isinstance(patch.get("allow_drop"), bool):
+        problems.append(f"patch.allow_drop must be a boolean on {target_id}")
     write_targets: list[tuple[str, tuple[str, ...], str]] = []
     if "set_status" in patch:
         val = str(patch.get("set_status") or "").strip()
@@ -4098,6 +4120,30 @@ def _collect_patch_write_targets(
                         break
                 if reserved_hit:
                     continue
+                if len(parts) >= 2 and _split_keyed_segment(parts[-2])[1] is not None and parts[-1] == "id":
+                    problems.append(
+                        f"patch.set cannot mutate keyed item 'id' directly ('{k}') on {target_id}"
+                    )
+                    continue
+                _leaf_field, leaf_key = _split_keyed_segment(parts[-1])
+                if leaf_key is not None:
+                    if not isinstance(v, dict):
+                        problems.append(
+                            f"patch.set replacing keyed item '{k}' must be a mapping on {target_id}"
+                        )
+                        continue
+                    if "id" in v and str(v.get("id")) != leaf_key:
+                        problems.append(
+                            f"patch.set cannot rename keyed item id '{leaf_key}' to '{v.get('id')}' on {target_id}"
+                        )
+                        continue
+                elif isinstance(v, list):
+                    dups = _find_duplicate_keyed_ids(v)
+                    if dups:
+                        problems.append(
+                            f"patch.set '{k}' contains duplicate item id(s): {', '.join(dups)} on {target_id}"
+                        )
+                        continue
                 if t_parts == ("meta", "status"):
                     s_val = str(v or "").strip()
                     if s_val not in SPEC_STATUSES:
@@ -4130,8 +4176,53 @@ def _collect_patch_write_targets(
                     continue
                 if not isinstance(items, list):
                     problems.append(f"patch.append '{k}' must be a list on {target_id}")
-                else:
-                    write_targets.append(("append", t_parts, str(k)))
+                    continue
+                dups = _find_duplicate_keyed_ids(items)
+                if dups:
+                    problems.append(
+                        f"patch.append '{k}' contains duplicate item id(s): {', '.join(dups)} on {target_id}"
+                    )
+                    continue
+                write_targets.append(("append", t_parts, str(k)))
+    if "remove" in patch:
+        raw_remove = patch.get("remove")
+        if not isinstance(raw_remove, dict):
+            problems.append(f"patch.remove must be a mapping on {target_id}")
+        else:
+            for k, items in raw_remove.items():
+                parts, perr = _parse_dot_path(k)
+                if perr:
+                    problems.append(f"patch.remove {perr} on {target_id}")
+                    continue
+                _lf, leaf_key = _split_keyed_segment(parts[-1])
+                if leaf_key is not None:
+                    problems.append(
+                        f"patch.remove '{k}' cannot target a keyed item selector on {target_id}"
+                    )
+                    continue
+                t_parts = _canonical_write_parts(parts)
+                reserved_hit = False
+                for reserved in RESERVED_PATCH_PATHS:
+                    n = min(len(t_parts), len(reserved))
+                    if t_parts[:n] == reserved[:n]:
+                        problems.append(
+                            f"patch.remove cannot modify reserved field '{k}' on {target_id}"
+                        )
+                        reserved_hit = True
+                        break
+                if reserved_hit:
+                    continue
+                if not isinstance(items, list) or not items:
+                    problems.append(
+                        f"patch.remove '{k}' must be a non-empty list on {target_id}"
+                    )
+                    continue
+                if any(not isinstance(it, (str, int, float)) or isinstance(it, bool) or not str(it).strip() for it in items):
+                    problems.append(
+                        f"patch.remove '{k}' entries must be non-empty scalar keys on {target_id}"
+                    )
+                    continue
+                write_targets.append(("remove", t_parts, str(k)))
     return problems, write_targets
 
 
@@ -4182,6 +4273,21 @@ def _patch_needs_apply(loaded: dict[str, Any], patch: dict[str, Any]) -> bool:
                 continue
             for item in items:
                 if _classify_list_item(cur, item) != "exact":
+                    return True
+    raw_remove = patch.get("remove")
+    if isinstance(raw_remove, dict):
+        for dot_path, keys in raw_remove.items():
+            if not isinstance(keys, list):
+                continue
+            found, cur = _get_dot_path(loaded, dot_path)
+            if not found or not isinstance(cur, list):
+                if keys:
+                    return True
+                continue
+            for k in keys:
+                ks = str(k).strip()
+                idx, _matched = _find_keyed_item(cur, ks)
+                if idx is not None or any(not isinstance(it, dict) and str(it) == ks for it in cur):
                     return True
     return False
 
@@ -4240,6 +4346,14 @@ def _apply_delta_patch(data: dict[str, Any], patch: dict[str, Any], target_id: s
                         problems.append(
                             f"patch.set '{dot_path}' failed on {target_id}: '{leaf_field}' is not a list"
                         )
+                    elif not isinstance(val, dict):
+                        problems.append(
+                            f"patch.set replacing keyed item '{dot_path}' must be a mapping on {target_id}"
+                        )
+                    elif "id" in val and str(val.get("id")) != leaf_key:
+                        problems.append(
+                            f"patch.set cannot rename keyed item id '{leaf_key}' to '{val.get('id')}' on {target_id}"
+                        )
                     else:
                         idx, _matched = _find_keyed_item(cur[leaf_field], leaf_key)
                         if idx is None:
@@ -4249,6 +4363,27 @@ def _apply_delta_patch(data: dict[str, Any], patch: dict[str, Any], target_id: s
                         else:
                             cur[leaf_field][idx] = copy.deepcopy(val)
                 else:
+                    if len(parts) >= 2 and _split_keyed_segment(parts[-2])[1] is not None and leaf_field == "id":
+                        problems.append(
+                            f"patch.set cannot mutate keyed item 'id' directly ('{dot_path}') on {target_id}"
+                        )
+                        continue
+                    if isinstance(val, list):
+                        dups = _find_duplicate_keyed_ids(val)
+                        if dups:
+                            problems.append(
+                                f"patch.set '{dot_path}' contains duplicate item id(s): {', '.join(dups)} on {target_id}"
+                            )
+                            continue
+                        existing_list = cur.get(leaf_field)
+                        if isinstance(existing_list, list) and not bool(patch.get("allow_drop", False)):
+                            _lines, dropped = _diff_keyed_lists(existing_list, val)
+                            if dropped:
+                                problems.append(
+                                    f"patch.set '{dot_path}' on {target_id} would drop existing item(s): {', '.join(dropped)} "
+                                    "(use patch.remove or set allow_drop: true)"
+                                )
+                                continue
                     cur[leaf_field] = copy.deepcopy(val)
     raw_append = patch.get("append")
     if isinstance(raw_append, dict):
@@ -4313,6 +4448,71 @@ def _apply_delta_patch(data: dict[str, Any], patch: dict[str, Any], target_id: s
                     )
                 elif status == "absent":
                     existing.append(copy.deepcopy(item))
+    raw_remove = patch.get("remove")
+    if isinstance(raw_remove, dict):
+        for dot_path, keys in raw_remove.items():
+            if not isinstance(keys, list):
+                continue
+            parts, perr = _parse_dot_path(dot_path)
+            if perr:
+                problems.append(f"patch.remove {perr} on {target_id}")
+                continue
+            cur = data
+            for part in parts[:-1]:
+                field_name, key_val = _split_keyed_segment(part)
+                if key_val is not None:
+                    if not isinstance(cur, dict) or not isinstance(cur.get(field_name), list):
+                        problems.append(
+                            f"patch.remove '{dot_path}' failed on {target_id}: '{field_name}' is not a list"
+                        )
+                        cur = None
+                        break
+                    _idx, matched = _find_keyed_item(cur[field_name], key_val)
+                    if matched is None:
+                        problems.append(
+                            f"patch.remove '{dot_path}' failed on {target_id}: item '{key_val}' not found in '{field_name}'"
+                        )
+                        cur = None
+                        break
+                    cur = matched
+                else:
+                    if not isinstance(cur, dict) or not isinstance(cur.get(part), dict):
+                        problems.append(
+                            f"patch.remove '{dot_path}' failed on {target_id}: '{part}' is not a mapping"
+                        )
+                        cur = None
+                        break
+                    cur = cur[part]
+            if cur is None:
+                continue
+            leaf_field, leaf_key_seg = _split_keyed_segment(parts[-1])
+            if leaf_key_seg is not None:
+                problems.append(
+                    f"patch.remove '{dot_path}' cannot target a keyed item selector on {target_id}"
+                )
+                continue
+            existing = cur.get(leaf_field)
+            if not isinstance(existing, list):
+                problems.append(
+                    f"patch.remove '{dot_path}' failed on {target_id}: target is not a list"
+                )
+                continue
+            for raw_k in keys:
+                ks = str(raw_k).strip()
+                idx, _matched = _find_keyed_item(existing, ks)
+                if idx is not None:
+                    existing.pop(idx)
+                    continue
+                scalar_idx = next(
+                    (i for i, it in enumerate(existing) if not isinstance(it, dict) and str(it) == ks),
+                    None,
+                )
+                if scalar_idx is not None:
+                    existing.pop(scalar_idx)
+                    continue
+                problems.append(
+                    f"patch.remove '{dot_path}' failed on {target_id}: item '{ks}' not found"
+                )
     return problems
 
 
@@ -4357,6 +4557,25 @@ def _verify_patch_applied(loaded: dict[str, Any], patch: dict[str, Any], target_
                     problems.append(
                         f"live list '{dot_path}' missing patched item on {target_id}"
                     )
+    raw_remove = patch.get("remove")
+    if isinstance(raw_remove, dict):
+        for dot_path, keys in raw_remove.items():
+            if not isinstance(keys, list):
+                continue
+            parts, perr = _parse_dot_path(dot_path)
+            if perr:
+                problems.append(f"patch.remove {perr} on {target_id}")
+                continue
+            found, cur = _get_dot_path(loaded, ".".join(parts))
+            if not found or not isinstance(cur, list):
+                continue
+            for raw_k in keys:
+                ks = str(raw_k).strip()
+                idx, _matched = _find_keyed_item(cur, ks)
+                if idx is not None or any(not isinstance(it, dict) and str(it) == ks for it in cur):
+                    problems.append(
+                        f"live list '{dot_path}' still contains removed item '{ks}' on {target_id}"
+                    )
     return problems
 
 
@@ -4367,7 +4586,7 @@ def _patch_touches(patch: dict[str, Any], dot_path: str) -> bool:
     if terr:
         return False
     target_parts = _canonical_write_parts(raw_t)
-    for section in ("set", "append"):
+    for section in ("set", "append", "remove"):
         mapping = patch.get(section)
         if not isinstance(mapping, dict):
             continue
@@ -4680,7 +4899,9 @@ def _plan_modified(
         for rs in missing_resps:
             text = _append_responsibility(text, rs)
         if patches_needed:
-            has_nested_ops = any(bool(p.get("set") or p.get("append")) for p in patches_needed)
+            has_nested_ops = any(
+                bool(p.get("set") or p.get("append") or p.get("remove")) for p in patches_needed
+            )
             if not has_nested_ops:
                 for p in patches_needed:
                     if "set_status" in p:
@@ -8421,6 +8642,23 @@ def _compute_patch_field_diffs(
                 }
             )
 
+    raw_remove = patch.get("remove")
+    if isinstance(raw_remove, dict):
+        for dot_path, keys in raw_remove.items():
+            if not isinstance(keys, list):
+                continue
+            found_b, cur_b = _get_dot_path(before_data, dot_path)
+            before_list = copy.deepcopy(cur_b) if found_b and isinstance(cur_b, list) else []
+            diffs.append(
+                {
+                    "op": "remove",
+                    "path": str(dot_path),
+                    "before": before_list,
+                    "after": copy.deepcopy(keys),
+                    "item_diffs": [f"- {str(k).strip()}" for k in keys],
+                }
+            )
+
     problems = _apply_delta_patch(after_data, patch, target_id)
     if problems:
         for d in diffs:
@@ -8677,6 +8915,21 @@ def _compute_unavailable_patch_field_diffs(patch: dict[str, Any]) -> list[dict[s
                     "before": None,
                     "after": copy.deepcopy(items),
                     "item_diffs": [f"+ {_fmt_diff_elem(it)}" for it in items],
+                    "before_unavailable": True,
+                }
+            )
+    raw_remove = patch.get("remove")
+    if isinstance(raw_remove, dict):
+        for dot_path, keys in raw_remove.items():
+            if not isinstance(keys, list):
+                continue
+            diffs.append(
+                {
+                    "op": "remove",
+                    "path": str(dot_path),
+                    "before": None,
+                    "after": copy.deepcopy(keys),
+                    "item_diffs": [f"- {str(k).strip()}" for k in keys],
                     "before_unavailable": True,
                 }
             )
