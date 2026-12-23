@@ -63,7 +63,16 @@ Repo-local provenance logging (`.specplane/events.jsonl` and `.specplane/events.
 
 ## Publish static views with GitHub Pages
 
-To publish a read-only interactive SpecPlane viewer automatically on every push to `main` (at zero hosting cost), add a GitHub Pages workflow:
+> **Privacy warning:** On GitHub Free, Pro, and Team plans, a GitHub Pages site built from a **private repository is published publicly to the internet**. Restricting Pages visibility to repository members requires **GitHub Enterprise Cloud**. By default, a full export includes ADR bodies, security invariants, entities, and external systems.
+
+To avoid accidental disclosure:
+
+- `--public` fails closed unless `specplane.config.json` explicitly opts in with `{"export": {"public": true}}`.
+- Mark sensitive specs with `meta.visibility: internal` (or `private`) so static exports exclude them by default. (`meta.visibility` is separate from `constraints.data_classification`, which describes the runtime data a capability handles.) Excluded spec IDs are omitted from `export_manifest.json` (count only).
+- Combine `--public` with `--exclude-adr-bodies` (and optionally `--focus <id>`, which defaults to depth `1`) for public portals.
+- `--public` cannot be combined with `--include-internal`. Use `--include-internal` only for authorized internal single-file `.html` snapshots.
+
+Only add this workflow for repositories whose exported spec graph is intentionally public (or on GitHub Enterprise Cloud with private Pages enabled):
 
 ```yaml
 name: specplane-pages
@@ -87,9 +96,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install specplane
+      - run: pip install specplane==0.1.0a11
       - name: Export static viewer
-        run: specplane view --spec-root specs --export site
+        run: specplane view --spec-root specs --export site --public --exclude-adr-bodies
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -104,4 +113,4 @@ jobs:
         uses: actions/deploy-pages@v4
 ```
 
-Static exports automatically omit repo-local provenance events and sibling worktree details. For scoped shares, add `--focus <id>` (defaults to depth `1`; use `--focus-depth all` for unbounded blast) and/or `--exclude-adr-bodies`. For drag-and-drop offline sharing in Slack, Jira, Linear, or email, pass a `.html` path instead of a directory (for example, `specplane view --spec-root specs --export review.html`).
+Static exports automatically omit repo-local provenance events and sibling worktree details, hide the Activity tab, and emit native SVG text labels on SVG downloads for compatibility with design tools. For drag-and-drop offline sharing in Slack, Jira, Linear, or email, pass a `.html` path instead of a directory (for example, `specplane view --spec-root specs --export review.html`).

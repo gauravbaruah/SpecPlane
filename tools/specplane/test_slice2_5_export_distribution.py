@@ -209,6 +209,149 @@ class TestSlice25ExportDistribution(unittest.TestCase):
             self.assertTrue(parsed["provenance"]["omitted_in_export"])  # type: ignore[index]
             self.assertEqual(parsed["provenance"]["events"], [])  # type: ignore[index]
 
+    def test_public_export_requires_config_opt_in_and_rejects_include_internal(self) -> None:
+        import io
+        from contextlib import redirect_stderr
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            specs = repo / "specs"
+            shutil.copytree(TINY_SAAS, specs)
+            out_dir = repo / "site"
+
+            # Without export.public: true, --public fails closed with exit 2
+            err_buf = io.StringIO()
+            with redirect_stderr(err_buf):
+                rc = cli.main([
+                    "view",
+                    "--spec-root",
+                    str(specs),
+                    "--config-dir",
+                    str(repo),
+                    "--export",
+                    str(out_dir),
+                    "--public",
+                ])
+            self.assertEqual(rc, 2)
+            self.assertIn('{"export": {"public": true}}', err_buf.getvalue())
+            self.assertFalse(out_dir.exists())
+
+            # With export.public: true, --public succeeds
+            (repo / "specplane.config.json").write_text(
+                json.dumps({"specRoot": "specs", "export": {"public": True}}),
+                encoding="utf-8",
+            )
+            rc_ok = cli.main([
+                "view",
+                "--spec-root",
+                str(specs),
+                "--config-dir",
+                str(repo),
+                "--export",
+                str(out_dir),
+                "--public",
+            ])
+            self.assertEqual(rc_ok, 0)
+            self.assertTrue((out_dir / "index.html").is_file())
+
+            # --public combined with --include-internal fails closed with exit 2
+            err_buf2 = io.StringIO()
+            with redirect_stderr(err_buf2):
+                rc_bad = cli.main([
+                    "view",
+                    "--spec-root",
+                    str(specs),
+                    "--config-dir",
+                    str(repo),
+                    "--export",
+                    str(repo / "bad.html"),
+                    "--public",
+                    "--include-internal",
+                ])
+            self.assertEqual(rc_bad, 2)
+            self.assertIn("--include-internal", err_buf2.getvalue())
+
+    def test_meta_visibility_validation_and_default_export_exclusion(self) -> None:
+        from kernel import structural_validate
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            specs = repo / "specs"
+            shutil.copytree(TINY_SAAS, specs)
+
+            # Mark billing as internal and notifications as private
+            billing_path = specs / "capabilities" / "capability.billing.yaml"
+            billing_text = billing_path.read_text(encoding="utf-8")
+            billing_path.write_text(
+                billing_text.replace("  status:", "  visibility: internal\n  status:", 1),
+                encoding="utf-8",
+            )
+            notif_path = specs / "capabilities" / "capability.notifications.yaml"
+            notif_text = notif_path.read_text(encoding="utf-8")
+            notif_path.write_text(
+                notif_text.replace("  status:", "  visibility: private\n  status:", 1),
+                encoding="utf-8",
+            )
+            auth_path = specs / "capabilities" / "capability.authentication.yaml"
+            auth_text = auth_path.read_text(encoding="utf-8")
+            auth_path.write_text(
+                auth_text.replace("  status:", "  visibility: public\n  status:", 1),
+                encoding="utf-8",
+            )
+
+            report_ok = structural_validate(specs)
+            self.assertEqual(
+                [f for f in report_ok.errors if f.rule == "meta-visibility"],
+                [],
+            )
+
+            # Invalid meta.visibility must fail validation
+            auth_path.write_text(
+                auth_path.read_text(encoding="utf-8").replace(
+                    "  visibility: public", "  visibility: secret_only", 1
+                ),
+                encoding="utf-8",
+            )
+            report_bad = structural_validate(specs)
+            vis_errors = [f for f in report_bad.errors if f.rule == "meta-visibility"]
+            self.assertTrue(vis_errors)
+            auth_path.write_text(
+                auth_path.read_text(encoding="utf-8").replace(
+                    "  visibility: secret_only", "  visibility: public", 1
+                ),
+                encoding="utf-8",
+            )
+
+            # Default single-file .html export omits internal and private specs + IDs
+            default_html = repo / "default.html"
+            view.export_site(specs, default_html, project_id="tiny-saas")
+            default_payload = _extract_embedded_payload(default_html.read_text(encoding="utf-8"))
+            self.assertIn("capability.authentication", default_payload["records"])  # type: ignore[operator]
+            self.assertNotIn("capability.billing", default_payload["records"])  # type: ignore[operator]
+            self.assertNotIn("capability.notifications", default_payload["records"])  # type: ignore[operator]
+            manifest = default_payload["export_manifest"]
+            self.assertEqual(manifest["excluded_visibility_count"], 2)  # type: ignore[index]
+            self.assertFalse(manifest["include_internal"])  # type: ignore[index]
+            manifest_str = json.dumps(manifest)
+            self.assertNotIn("capability.billing", manifest_str)
+            self.assertNotIn("capability.notifications", manifest_str)
+
+            # Default folder export also omits internal and private specs
+            default_dir = repo / "default_dir"
+            view.export_site(specs, default_dir, project_id="tiny-saas")
+            dir_data = json.loads((default_dir / "data.json").read_text(encoding="utf-8"))
+            self.assertNotIn("capability.billing", dir_data["records"])
+            self.assertNotIn("capability.notifications", dir_data["records"])
+
+            # --include-internal brings them back for authorized internal exports
+            internal_html = repo / "internal.html"
+            view.export_site(specs, internal_html, project_id="tiny-saas", include_internal=True)
+            internal_payload = _extract_embedded_payload(internal_html.read_text(encoding="utf-8"))
+            self.assertIn("capability.billing", internal_payload["records"])  # type: ignore[operator]
+            self.assertIn("capability.notifications", internal_payload["records"])  # type: ignore[operator]
+            self.assertEqual(internal_payload["export_manifest"]["excluded_visibility_count"], 0)  # type: ignore[index]
+            self.assertTrue(internal_payload["export_manifest"]["include_internal"])  # type: ignore[index]
+
     def test_viewer_export_and_embed_wiring(self) -> None:
         js = (ROOT / "viewer" / "app.js").read_text(encoding="utf-8")
         css = (ROOT / "viewer" / "app.css").read_text(encoding="utf-8")
@@ -217,19 +360,33 @@ class TestSlice25ExportDistribution(unittest.TestCase):
         for needle in (
             "downloadDiagramSvg",
             "downloadDiagramPng",
+            "downloadGraphSvg",
+            "downloadGraphPng",
+            "serializeGraphToSvg",
+            "appendSpecPlaneLogoSvg",
+            "createSpecPlaneLogoEl",
+            "Built with SpecPlane",
             "stripForeignObjectsToSvgText",
+            "extractForeignObjectLines",
             "prepareExportSvg",
             "16000 / maxDim",
-            "Caption: on",
-            "Caption: off",
             "PNG 2×",
             "Copy embed",
             "buildEmbedSnippet",
+            "isPublicWebOrigin",
+            "omittedExport",
+            "embed ? null : honesty(route)",
+            "embed ? null : starAsk()",
             "embed-attribution",
-            "Built with ",
             "https://specplane.dev",
         ):
             self.assertIn(needle, js, needle)
+
+        self.assertNotIn("Caption: on", js)
+        self.assertNotIn("Caption: off", js)
+        self.assertNotIn("https://YOUR_HOST/index.html?embed=1", js)
+        svg_fn = js.split("function exportSvgAsSvgFile", 1)[1].split("function exportSvgAsPngFile", 1)[0]
+        self.assertIn("stripForeignObjectsToSvgText(prepared.svgNode, prepared.ink1, liveSvgEl)", svg_fn)
 
         for cls in (".diagram-action-btn", ".embed-copy-btn", ".embed-attribution"):
             self.assertIn(cls, css, cls)
@@ -251,7 +408,11 @@ class TestSlice25ExportDistribution(unittest.TestCase):
         docs_ci = (REPO_ROOT / "docs" / "ci.md").read_text(encoding="utf-8")
         self.assertIn("actions/upload-pages-artifact@v3", docs_ci)
         self.assertIn("actions/deploy-pages@v4", docs_ci)
-        self.assertIn("specplane view --spec-root specs --export site", docs_ci)
+        self.assertIn("specplane view --spec-root specs --export site --public --exclude-adr-bodies", docs_ci)
+        self.assertIn("pip install specplane==", docs_ci)
+        self.assertIn('{"export": {"public": true}}', docs_ci)
+        self.assertIn("GitHub Enterprise Cloud", docs_ci)
+        self.assertIn("meta.visibility", docs_ci)
         self.assertIn("review.html", docs_ci)
         self.assertNotIn("pip install -e .", docs_ci)
         self.assertNotIn("CI checks at the intent level", docs_ci)

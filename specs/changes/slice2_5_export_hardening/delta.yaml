@@ -1,0 +1,16 @@
+change_id: slice2_5_export_hardening
+kind: evolve
+ADDED: []
+MODIFIED:
+  - id: capability.specplane_viewer
+    summary: "Require export.public opt-in for --public exports, exclude meta.visibility internal/private specs by default, render native SVG text labels with default Built with SpecPlane logo footer on SVG/PNG exports (including Blast/Map/Layers), hide Activity tab in static exports, hide Copy embed on localhost/file://, and suppress nav/banners in ?embed=1."
+    patch:
+      append:
+        responsibilities:
+          - "Exclude specs marked meta.visibility internal or private from static exports by default (overridable with --include-internal), guard --public exports behind export.public: true in specplane.config.json, emit native SVG text labels with the SpecPlane mark and Built with SpecPlane footer by default across Mermaid and Blast/Map/Layers exports, hide Activity tab when provenance is omitted in export, hide Copy embed outside public web origins, and omit breadcrumb/star banners in ?embed=1 mode."
+  - id: component.cli_view
+    summary: "Add --public and --include-internal flags, prune meta.visibility internal/private specs without leaking excluded IDs in export_manifest, add native SVG text conversion and serializeGraphToSvg for Blast/Map/Layers exports with default logo footer, hide Copy embed on localhost/file://, suppress honesty/starAsk in ?embed=1, hide Activity in exports, and harden docs/ci.md Pages warning."
+  - id: component.cli_validate
+    summary: "Validate optional meta.visibility field against public | internal | private without altering constraints.data_classification."
+REMOVED: []
+RENAMED: []

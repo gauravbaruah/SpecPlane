@@ -54,7 +54,6 @@
   let decisionStatusFilter = "all";
   let expanded = {};
   let openSections = {};
-  let exportCaptionOn = true;
   const THEME_KEY = "specplane-view-theme";
 
   function systemTheme() {
@@ -324,48 +323,97 @@
     }
   }
 
+  function isPublicWebOrigin() {
+    const proto = String(location.protocol || "");
+    if (proto !== "http:" && proto !== "https:") return false;
+    const host = String(location.hostname || "").toLowerCase();
+    return host !== "127.0.0.1" && host !== "localhost" && host !== "::1" && host !== "[::1]";
+  }
+
+  function createSpecPlaneLogoEl(size, dark) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 64 64");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("aria-hidden", "true");
+    const paths = [
+      ["M10 14.2L27.67 4L54 4L54 14.2ZM54 49.8L36.33 60L10 60L10 49.8Z", dark ? "#F4F4F6" : "#141413"],
+      ["M10 14.2L54 39.6L54 49.8L10 24.4Z", dark ? "#9CA0A8" : "#575653"],
+      ["M36.33 14.2L54 14.2L54 24.4ZM27.67 49.8L10 49.8L10 39.6Z", dark ? "#3E424B" : "#A8A6A0"],
+    ];
+    paths.forEach(function (pair) {
+      const p = document.createElementNS(ns, "path");
+      p.setAttribute("d", pair[0]);
+      p.setAttribute("fill", pair[1]);
+      svg.appendChild(p);
+    });
+    return svg;
+  }
+
+  function appendSpecPlaneLogoSvg(parentSvg, x, y, size, dark) {
+    const ns = "http://www.w3.org/2000/svg";
+    const g = document.createElementNS(ns, "g");
+    const s = size / 64;
+    g.setAttribute("transform", "translate(" + x + "," + y + ") scale(" + s + ")");
+    const paths = [
+      ["M10 14.2L27.67 4L54 4L54 14.2ZM54 49.8L36.33 60L10 60L10 49.8Z", dark ? "#F4F4F6" : "#141413"],
+      ["M10 14.2L54 39.6L54 49.8L10 24.4Z", dark ? "#9CA0A8" : "#575653"],
+      ["M36.33 14.2L54 14.2L54 24.4ZM27.67 49.8L10 49.8L10 39.6Z", dark ? "#3E424B" : "#A8A6A0"],
+    ];
+    paths.forEach(function (pair) {
+      const p = document.createElementNS(ns, "path");
+      p.setAttribute("d", pair[0]);
+      p.setAttribute("fill", pair[1]);
+      g.appendChild(p);
+    });
+    parentSvg.appendChild(g);
+  }
+
   function buildEmbedSnippet() {
     const hash = location.hash || "#live";
-    let embedUrl;
-    if (location.protocol === "file:") {
-      embedUrl = "https://YOUR_HOST/index.html?embed=1" + hash;
-    } else {
-      const sp = new URLSearchParams(location.search || "");
-      sp.set("embed", "1");
-      embedUrl = location.origin + location.pathname + "?" + sp.toString() + hash;
-    }
+    const sp = new URLSearchParams(location.search || "");
+    sp.set("embed", "1");
+    const embedUrl = location.origin + location.pathname + "?" + sp.toString() + hash;
     const safeUrl = embedUrl.replace(/"/g, "&quot;");
     return '<iframe src="' + safeUrl + '" title="SpecPlane view" width="100%" height="680" style="border:1px solid #2b2d32;border-radius:10px;" loading="lazy"></iframe>';
   }
 
   function shell(route, body) {
+    const embed = isEmbedMode(route);
+    const omittedExport = Boolean(DATA.provenance && DATA.provenance.omitted_in_export);
     const lenses = [
       ["live", "Live"],
       ["changes", "Changes"],
       ["timeline", "Timeline"],
       ["decisions", "Decisions"],
       ["gaps", "Gaps"],
-      ["activity", "Activity"],
     ];
+    if (!omittedExport) {
+      lenses.push(["activity", "Activity"]);
+    }
     const nav = h("nav", { class: "nav" }, lenses.map(function (pair) {
       return h("a", { href: href(pair[0]), class: route.kind === pair[0] || (pair[0] === "live" && route.kind === "id") || (pair[0] === "changes" && route.kind === "change") ? "on" : "" }, [pair[1]]);
     }));
     const chosen = document.documentElement.getAttribute("data-theme") || systemTheme();
-    const next = chosen === "dark" ? "light" : "dark";
+    const isDark = chosen === "dark";
+    const next = isDark ? "light" : "dark";
     const theme = h("button", {
       type: "button",
       class: "theme-btn",
       label: next === "dark" ? "Dark" : "Light",
       on: { click: function () { setTheme(next); rerender(false); } },
     }, [glyph(next === "dark" ? "moon" : "sun")]);
-    const embedBtn = h("button", {
-      type: "button",
-      class: "embed-copy-btn",
-      title: "Copy embeddable iframe snippet for this view",
-      on: { click: function (ev) {
-        copyTextToClipboard(buildEmbedSnippet(), ev.currentTarget, "Copied embed");
-      } },
-    }, ["Copy embed"]);
+    const embedBtn = isPublicWebOrigin()
+      ? h("button", {
+        type: "button",
+        class: "embed-copy-btn",
+        title: "Copy embeddable iframe snippet for this view",
+        on: { click: function (ev) {
+          copyTextToClipboard(buildEmbedSnippet(), ev.currentTarget, "Copied embed");
+        } },
+      }, ["Copy embed"])
+      : null;
     const ctx = DATA.context || {};
     const rootName = ctx.spec_root || "specs";
     const branch = ctx.branch || "";
@@ -387,13 +435,20 @@
         theme,
       ]),
     ]);
-    const embedFooter = isEmbedMode(route)
+    const embedFooter = embed
       ? h("footer", { class: "embed-attribution" }, [
+        createSpecPlaneLogoEl(15, isDark),
         "Built with ",
         h("a", { href: "https://specplane.dev", target: "_blank", rel: "noopener noreferrer" }, ["SpecPlane"]),
       ])
       : null;
-    return h("div", { class: "shell" + (isEmbedMode(route) ? " embed-mode" : "") }, [top, honesty(route), companionStrip(route), h("main", { class: "page" }, [parseErrorBanner(), starAsk(), body]), embedFooter]);
+    return h("div", { class: "shell" + (embed ? " embed-mode" : "") }, [
+      top,
+      embed ? null : honesty(route),
+      companionStrip(route),
+      h("main", { class: "page" }, [parseErrorBanner(), embed ? null : starAsk(), body]),
+      embedFooter,
+    ]);
   }
 
   let provWorktreeFilter = "all";
@@ -1726,8 +1781,8 @@
   }
 
   function drawProjection(rec, graph, proj, selected, persp, onselect) {
-    if (proj === "map") return graphBlock(mapColumns(rec, graph), selected, onselect, mapWhy(rec, selected, graph), "derived · from declared links", "", "Where this sits: the declared links one hop out from the selected id.");
-    if (proj === "layers") return graphBlock(layerColumns(rec), selected, onselect, layerWhy(rec, selected), "derived · 5C placement", "", "The same declared links placed on the 5C axis around the selected id.");
+    if (proj === "map") return graphBlock(mapColumns(rec, graph), selected, onselect, mapWhy(rec, selected, graph), "derived · from declared links", "", "Where this sits: the declared links one hop out from the selected id.", { filename: rec.id + "-map", caption: rec.id + " · Map" });
+    if (proj === "layers") return graphBlock(layerColumns(rec), selected, onselect, layerWhy(rec, selected), "derived · 5C placement", "", "The same declared links placed on the 5C axis around the selected id.", { filename: rec.id + "-layers", caption: rec.id + " · Layers" });
     if (proj === "journey") return journeyBlock(rec, graph, selected, onselect);
     if (proj === "diagrams") return diagramBlock(rec, selected, onselect);
     if (proj === "data") return dataBlock(rec, graph);
@@ -2028,7 +2083,7 @@
     };
   }
 
-  function graphBlock(cols, selected, onselect, extra, prov, kind, caption) {
+  function graphBlock(cols, selected, onselect, extra, prov, kind, caption, exportMeta) {
     const edges = cols.edges || [];
     const graph = h("div", { class: "graph" + (kind ? " " + kind : "") + (edges.length ? " linked" : "") }, cols.map(function (col) {
       return h("div", { class: "col" }, [
@@ -2042,7 +2097,7 @@
         caption ? h("div", {}, [caption]) : null,
         prov ? h("div", { class: "mono" }, [prov]) : null,
       ]) : null,
-      expandable("graph-frame", graph),
+      expandable("graph-frame", graph, exportMeta),
       legend(edges),
       extra || null,
     ]);
@@ -2295,7 +2350,10 @@
       );
     const absence = absenceLine(graph, persp);
     const takeaway = perspectiveTakeawayBox(graph, persp);
-    return graphBlock(cols, selected, onselect, h("div", {}, [takeaway, absence, panel]), "derived · kernel impact", "blast");
+    return graphBlock(cols, selected, onselect, h("div", {}, [takeaway, absence, panel]), "derived · kernel impact", "blast", "", {
+      filename: selfId + "-blast-" + persp,
+      caption: selfId + " · Blast · " + persp,
+    });
   }
 
   function perspectiveTakeawayBox(graph, persp) {
@@ -2716,19 +2774,43 @@
     paintMapEdges();
   }
 
-  function expandable(className, picture) {
+  function expandable(className, picture, exportMeta) {
     const frame = h("div", { class: className });
-    frame.append(
-      h("div", { class: "diagram-bar" }, [
+    const barBtns = [];
+    if (exportMeta) {
+      barBtns.push(
         h("button", {
           type: "button",
-          class: "expand-btn",
+          class: "diagram-action-btn",
+          title: "Download diagram as SVG",
           on: { click: function (ev) {
             ev.stopPropagation();
-            toggleExpand(frame);
+            downloadGraphSvg(picture, exportMeta);
           } },
-        }, ["Expand"]),
-      ]),
+        }, ["SVG"]),
+        h("button", {
+          type: "button",
+          class: "diagram-action-btn",
+          title: "Download diagram as 2× Retina PNG",
+          on: { click: function (ev) {
+            ev.stopPropagation();
+            downloadGraphPng(picture, exportMeta);
+          } },
+        }, ["PNG 2×"])
+      );
+    }
+    barBtns.push(
+      h("button", {
+        type: "button",
+        class: "expand-btn",
+        on: { click: function (ev) {
+          ev.stopPropagation();
+          toggleExpand(frame);
+        } },
+      }, ["Expand"])
+    );
+    frame.append(
+      h("div", { class: "diagram-bar" }, barBtns),
       h("div", { class: "expand-stage" }, [picture])
     );
     return frame;
@@ -2741,13 +2823,6 @@
       .replace(/-+/g, "-")
       .replace(/^[.-]+|[.-]+$/g, "");
     return cleaned || "specplane-diagram";
-  }
-
-  function syncCaptionButtons() {
-    document.querySelectorAll(".caption-toggle-btn").forEach(function (btn) {
-      btn.textContent = exportCaptionOn ? "Caption: on" : "Caption: off";
-      btn.classList.toggle("on", exportCaptionOn);
-    });
   }
 
   function triggerDataUrlDownload(url, filename) {
@@ -2765,30 +2840,73 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
-  function stripForeignObjectsToSvgText(svgNode, fallbackInk) {
+  function extractForeignObjectLines(fo) {
+    const copy = fo.cloneNode(true);
+    copy.querySelectorAll("br").forEach(function (br) {
+      br.parentNode.replaceChild(document.createTextNode("\n"), br);
+    });
+    return String(copy.textContent || "")
+      .split(/\r?\n/)
+      .map(function (line) { return line.replace(/\s+/g, " ").trim(); })
+      .filter(Boolean);
+  }
+
+  function stripForeignObjectsToSvgText(svgNode, fallbackInk, liveSvgEl) {
     const ns = "http://www.w3.org/2000/svg";
+    const liveFos = liveSvgEl ? Array.prototype.slice.call(liveSvgEl.querySelectorAll("foreignObject")) : [];
     const list = Array.prototype.slice.call(svgNode.querySelectorAll("foreignObject"));
-    list.forEach(function (fo) {
+    list.forEach(function (fo, idx) {
       const x = parseFloat(fo.getAttribute("x") || "0") || 0;
       const y = parseFloat(fo.getAttribute("y") || "0") || 0;
       const w = parseFloat(fo.getAttribute("width") || "0") || 0;
       const hgt = parseFloat(fo.getAttribute("height") || "0") || 0;
-      const label = (fo.textContent || "").replace(/\s+/g, " ").trim();
+      const liveFo = liveFos[idx];
+      let fill = fallbackInk || "#1d1f24";
+      let fontSize = "13px";
+      let fontWeight = "400";
+      if (liveFo) {
+        const sample = liveFo.querySelector("span, div, p") || liveFo;
+        const cs = getComputedStyle(sample);
+        if (cs.color) fill = cs.color;
+        if (cs.fontSize) fontSize = cs.fontSize;
+        if (cs.fontWeight) fontWeight = cs.fontWeight;
+      }
+      const lines = extractForeignObjectLines(fo);
+      const cx = x + w / 2;
+      const cy = y + hgt / 2;
       const textEl = document.createElementNS(ns, "text");
-      textEl.setAttribute("x", String(x + w / 2));
-      textEl.setAttribute("y", String(y + hgt / 2));
+      textEl.setAttribute("x", String(cx));
+      textEl.setAttribute("y", String(cy));
       textEl.setAttribute("text-anchor", "middle");
       textEl.setAttribute("dominant-baseline", "central");
       textEl.setAttribute("font-family", "-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif");
-      textEl.setAttribute("font-size", "13");
-      textEl.setAttribute("fill", fallbackInk || "#1d1f24");
-      textEl.textContent = label;
+      textEl.setAttribute("font-size", fontSize);
+      textEl.setAttribute("font-weight", fontWeight);
+      textEl.setAttribute("fill", fill);
+      textEl.setAttribute("stroke", "none");
+      textEl.setAttribute("stroke-width", "0");
+      textEl.setAttribute("style", "stroke: none !important; stroke-width: 0 !important;");
+      if (lines.length <= 1) {
+        textEl.textContent = lines[0] || "";
+      } else {
+        const fontPx = parseFloat(fontSize) || 13;
+        const lineH = fontPx * 1.25;
+        const startY = cy - ((lines.length - 1) * lineH) / 2;
+        lines.forEach(function (line, li) {
+          const tspan = document.createElementNS(ns, "tspan");
+          tspan.setAttribute("x", String(cx));
+          tspan.setAttribute("y", String(startY + li * lineH));
+          tspan.setAttribute("dominant-baseline", "central");
+          tspan.textContent = line;
+          textEl.appendChild(tspan);
+        });
+      }
       if (fo.parentNode) fo.parentNode.replaceChild(textEl, fo);
     });
     return svgNode;
   }
 
-  function prepareExportSvg(svgEl, captionText, includeCaption) {
+  function prepareExportSvg(svgEl, contextLabel) {
     const ns = "http://www.w3.org/2000/svg";
     const cloned = svgEl.cloneNode(true);
     let w = 0;
@@ -2804,16 +2922,17 @@
       hgt = Math.max(120, Math.ceil(rect.height || 320));
     }
     const style = getComputedStyle(document.documentElement);
-    const bg = (style.getPropertyValue("--bg-sunken") || "").trim() || "#141517";
-    const border = (style.getPropertyValue("--border") || "").trim() || "#2b2d32";
-    const ink1 = (style.getPropertyValue("--ink-1") || "").trim() || "#ecebe7";
-    const ink3 = (style.getPropertyValue("--ink-3") || "").trim() || "#9c9da2";
+    const dark = (document.documentElement.getAttribute("data-theme") || systemTheme()) === "dark";
+    const bg = (style.getPropertyValue("--bg-sunken") || "").trim() || (dark ? "#141517" : "#f3f1ec");
+    const border = (style.getPropertyValue("--border") || "").trim() || (dark ? "#2b2d32" : "#e4e1da");
+    const ink1 = (style.getPropertyValue("--ink-1") || "").trim() || (dark ? "#ecebe7" : "#1d1f24");
+    const ink3 = (style.getPropertyValue("--ink-3") || "").trim() || (dark ? "#9c9da2" : "#62656d");
 
     const pad = 24;
-    const hasCaption = Boolean(includeCaption && captionText);
-    const captionH = hasCaption ? 34 : 0;
-    const totalW = Math.ceil(w + pad * 2);
-    const totalH = Math.ceil(hgt + pad * 2 + captionH);
+    const footerH = 38;
+    const totalW = Math.ceil(Math.max(420, w) + pad * 2);
+    const totalH = Math.ceil(hgt + pad * 2 + footerH);
+    const contentOffsetX = pad + Math.max(0, (totalW - pad * 2 - w) / 2);
 
     const outer = document.createElementNS(ns, "svg");
     outer.setAttribute("xmlns", ns);
@@ -2830,48 +2949,62 @@
     bgRect.setAttribute("fill", bg);
     outer.appendChild(bgRect);
 
-    cloned.setAttribute("x", String(pad));
+    cloned.setAttribute("x", String(contentOffsetX));
     cloned.setAttribute("y", String(pad));
     cloned.setAttribute("width", String(w));
     cloned.setAttribute("height", String(hgt));
     cloned.removeAttribute("style");
     outer.appendChild(cloned);
 
-    if (hasCaption) {
-      const divY = pad + hgt + 8;
-      const line = document.createElementNS(ns, "line");
-      line.setAttribute("x1", String(pad));
-      line.setAttribute("y1", String(divY));
-      line.setAttribute("x2", String(totalW - pad));
-      line.setAttribute("y2", String(divY));
-      line.setAttribute("stroke", border);
-      line.setAttribute("stroke-width", "1");
-      outer.appendChild(line);
+    const divY = pad + hgt + 10;
+    const line = document.createElementNS(ns, "line");
+    line.setAttribute("x1", String(pad));
+    line.setAttribute("y1", String(divY));
+    line.setAttribute("x2", String(totalW - pad));
+    line.setAttribute("y2", String(divY));
+    line.setAttribute("stroke", border);
+    line.setAttribute("stroke-width", "1");
+    outer.appendChild(line);
 
-      const textY = divY + 18;
-      const maxChars = Math.max(24, Math.floor((totalW - pad * 2 - 120) / 7));
-      const trimmedCaption = captionText.length > maxChars
-        ? captionText.slice(0, maxChars - 1) + "…"
-        : captionText;
+    const midY = divY + 18;
+    appendSpecPlaneLogoSvg(outer, pad, midY - 8, 16, dark);
 
-      const leftText = document.createElementNS(ns, "text");
-      leftText.setAttribute("x", String(pad));
-      leftText.setAttribute("y", String(textY));
-      leftText.setAttribute("font-family", "-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif");
-      leftText.setAttribute("font-size", "12");
-      leftText.setAttribute("font-weight", "600");
-      leftText.setAttribute("fill", ink1);
-      leftText.textContent = trimmedCaption;
-      outer.appendChild(leftText);
+    const brandText = document.createElementNS(ns, "text");
+    brandText.setAttribute("x", String(pad + 22));
+    brandText.setAttribute("y", String(midY));
+    brandText.setAttribute("dominant-baseline", "central");
+    brandText.setAttribute("font-family", "-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif");
+    brandText.setAttribute("font-size", "12");
+    brandText.setAttribute("font-weight", "600");
+    brandText.setAttribute("fill", ink1);
+    brandText.textContent = "Built with SpecPlane";
+    outer.appendChild(brandText);
 
+    const domainText = document.createElementNS(ns, "text");
+    domainText.setAttribute("x", String(pad + 150));
+    domainText.setAttribute("y", String(midY));
+    domainText.setAttribute("dominant-baseline", "central");
+    domainText.setAttribute("font-family", "ui-monospace, SFMono-Regular, Menlo, monospace");
+    domainText.setAttribute("font-size", "11");
+    domainText.setAttribute("fill", ink3);
+    domainText.textContent = "· specplane.dev";
+    outer.appendChild(domainText);
+
+    const cleanCtx = String(contextLabel || "").replace(/^SpecPlane\s*·\s*/i, "").trim();
+    if (cleanCtx && totalW > 380) {
+      const maxChars = Math.max(16, Math.floor((totalW - pad * 2 - 260) / 6.5));
+      const trimmedCtx = cleanCtx.length > maxChars
+        ? cleanCtx.slice(0, maxChars - 1) + "…"
+        : cleanCtx;
       const rightText = document.createElementNS(ns, "text");
       rightText.setAttribute("x", String(totalW - pad));
-      rightText.setAttribute("y", String(textY));
+      rightText.setAttribute("y", String(midY));
       rightText.setAttribute("text-anchor", "end");
+      rightText.setAttribute("dominant-baseline", "central");
       rightText.setAttribute("font-family", "ui-monospace, SFMono-Regular, Menlo, monospace");
       rightText.setAttribute("font-size", "11");
       rightText.setAttribute("fill", ink3);
-      rightText.textContent = "specplane.dev";
+      rightText.textContent = trimmedCtx;
       outer.appendChild(rightText);
     }
 
@@ -2879,20 +3012,189 @@
     return { svgXml: svgXml, width: totalW, height: totalH, svgNode: outer, ink1: ink1, bg: bg };
   }
 
-  function downloadDiagramSvg(host, meta) {
-    const svgEl = host && host.querySelector ? host.querySelector("svg") : null;
-    if (!svgEl) return;
-    const m = meta || {};
-    const prepared = prepareExportSvg(svgEl, m.caption || "", exportCaptionOn);
-    const filename = safeExportSlug(m.filename || "specplane-diagram") + ".svg";
-    triggerBlobDownload(new Blob([prepared.svgXml], { type: "image/svg+xml;charset=utf-8" }), filename);
+  function serializeGraphToSvg(graphEl) {
+    const ns = "http://www.w3.org/2000/svg";
+    drawEdges(graphEl);
+    const box = graphEl.getBoundingClientRect();
+    const ox = box.left - (graphEl.scrollLeft || 0);
+    const oy = box.top - (graphEl.scrollTop || 0);
+    const w = Math.max(1, Math.ceil(Math.max(graphEl.scrollWidth || 0, box.width || 0)));
+    const hgt = Math.max(1, Math.ceil(Math.max(graphEl.scrollHeight || 0, box.height || 0)));
+
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("xmlns", ns);
+    svg.setAttribute("width", String(w));
+    svg.setAttribute("height", String(hgt));
+    svg.setAttribute("viewBox", "0 0 " + w + " " + hgt);
+
+    const defs = document.createElementNS(ns, "defs");
+    svg.appendChild(defs);
+
+    const edgesGroup = document.createElementNS(ns, "g");
+    graphEl.querySelectorAll(".edges path").forEach(function (srcPath) {
+      const cs = getComputedStyle(srcPath);
+      const p = document.createElementNS(ns, "path");
+      p.setAttribute("d", srcPath.getAttribute("d") || "");
+      p.setAttribute("fill", "none");
+      p.setAttribute("stroke", cs.stroke || "#8a8c92");
+      p.setAttribute("stroke-width", cs.strokeWidth || "1.5");
+      if (cs.strokeDasharray && cs.strokeDasharray !== "none") {
+        p.setAttribute("stroke-dasharray", cs.strokeDasharray);
+      }
+      if (cs.opacity && cs.opacity !== "1") p.setAttribute("opacity", cs.opacity);
+      edgesGroup.appendChild(p);
+    });
+    svg.appendChild(edgesGroup);
+
+    function appendWrappedTextNodes(parent, hostEl, clipId) {
+      const g = document.createElementNS(ns, "g");
+      if (clipId) g.setAttribute("clip-path", "url(#" + clipId + ")");
+      const walker = document.createTreeWalker(hostEl, NodeFilter.SHOW_TEXT, null);
+      let node;
+      while ((node = walker.nextNode())) {
+        const raw = node.nodeValue || "";
+        if (!raw.trim()) continue;
+        const parentEl = node.parentElement;
+        if (!parentEl) continue;
+        const cs = getComputedStyle(parentEl);
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const rects = Array.prototype.slice.call(range.getClientRects()).filter(function (r) {
+          return r.width > 0.5 && r.height > 0.5;
+        });
+        if (!rects.length) continue;
+        // Group fragments that share the same visual baseline row so <wbr> splits merge cleanly.
+        const lines = [];
+        rects.forEach(function (r) {
+          const last = lines[lines.length - 1];
+          if (last && Math.abs(last.top - r.top) < 4) {
+            last.right = Math.max(last.right, r.right);
+            last.bottom = Math.max(last.bottom, r.bottom);
+          } else {
+            lines.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+          }
+        });
+        if (lines.length === 1) {
+          const r0 = lines[0];
+          const t = document.createElementNS(ns, "text");
+          t.setAttribute("x", String(Math.round((r0.left - ox) * 10) / 10));
+          t.setAttribute("y", String(Math.round(((r0.top + r0.bottom) / 2 - oy) * 10) / 10));
+          t.setAttribute("dominant-baseline", "central");
+          t.setAttribute("font-family", cs.fontFamily || "-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif");
+          t.setAttribute("font-size", cs.fontSize || "13px");
+          t.setAttribute("font-weight", cs.fontWeight || "400");
+          t.setAttribute("fill", cs.color || "#ecebe7");
+          t.textContent = raw;
+          g.appendChild(t);
+        } else {
+          // Multi-line wrapped node: measure line breaks via character ranges.
+          const chunks = [];
+          let curLine = "";
+          let curRect = null;
+          for (let i = 0; i < raw.length; i += 1) {
+            const cr = document.createRange();
+            cr.setStart(node, i);
+            cr.setEnd(node, i + 1);
+            const r = cr.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) {
+              curLine += raw[i];
+              continue;
+            }
+            if (curRect && Math.abs(r.top - curRect.top) >= 4) {
+              chunks.push({ text: curLine, rect: curRect });
+              curLine = raw[i];
+              curRect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+            } else {
+              curLine += raw[i];
+              if (!curRect) curRect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+              else {
+                curRect.right = Math.max(curRect.right, r.right);
+                curRect.bottom = Math.max(curRect.bottom, r.bottom);
+              }
+            }
+          }
+          if (curLine && curRect) chunks.push({ text: curLine, rect: curRect });
+          chunks.forEach(function (ch) {
+            const txt = ch.text.replace(/\s+$/, "");
+            if (!txt.trim()) return;
+            const t = document.createElementNS(ns, "text");
+            t.setAttribute("x", String(Math.round((ch.rect.left - ox) * 10) / 10));
+            t.setAttribute("y", String(Math.round(((ch.rect.top + ch.rect.bottom) / 2 - oy) * 10) / 10));
+            t.setAttribute("dominant-baseline", "central");
+            t.setAttribute("font-family", cs.fontFamily || "-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif");
+            t.setAttribute("font-size", cs.fontSize || "13px");
+            t.setAttribute("font-weight", cs.fontWeight || "400");
+            t.setAttribute("fill", cs.color || "#ecebe7");
+            t.textContent = txt;
+            g.appendChild(t);
+          });
+        }
+      }
+      parent.appendChild(g);
+    }
+
+    graphEl.querySelectorAll(".colhead").forEach(function (head) {
+      appendWrappedTextNodes(svg, head, "");
+    });
+
+    let clipSeq = 0;
+    graphEl.querySelectorAll("button.node, button.more").forEach(function (card) {
+      const r = card.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return;
+      const cs = getComputedStyle(card);
+      const x = Math.round((r.left - ox) * 10) / 10;
+      const y = Math.round((r.top - oy) * 10) / 10;
+      const cw = Math.round(r.width * 10) / 10;
+      const ch = Math.round(r.height * 10) / 10;
+      const rx = parseFloat(cs.borderTopLeftRadius) || 8;
+      const sw = parseFloat(cs.borderTopWidth) || 1;
+
+      const cardGroup = document.createElementNS(ns, "g");
+      if (cs.opacity && cs.opacity !== "1") cardGroup.setAttribute("opacity", cs.opacity);
+
+      const rect = document.createElementNS(ns, "rect");
+      rect.setAttribute("x", String(x));
+      rect.setAttribute("y", String(y));
+      rect.setAttribute("width", String(cw));
+      rect.setAttribute("height", String(ch));
+      rect.setAttribute("rx", String(rx));
+      rect.setAttribute("fill", cs.backgroundColor || "#1f2024");
+      rect.setAttribute("stroke", cs.borderTopColor || "#393c42");
+      rect.setAttribute("stroke-width", String(sw));
+      if (cs.borderTopStyle === "dashed") rect.setAttribute("stroke-dasharray", "5 4");
+      cardGroup.appendChild(rect);
+
+      const clipId = "spclip" + (++clipSeq);
+      const cp = document.createElementNS(ns, "clipPath");
+      cp.setAttribute("id", clipId);
+      const cr = document.createElementNS(ns, "rect");
+      cr.setAttribute("x", String(x + 2));
+      cr.setAttribute("y", String(y + 1));
+      cr.setAttribute("width", String(Math.max(1, cw - 4)));
+      cr.setAttribute("height", String(Math.max(1, ch - 2)));
+      cr.setAttribute("rx", String(Math.max(0, rx - 1)));
+      cp.appendChild(cr);
+      defs.appendChild(cp);
+
+      appendWrappedTextNodes(cardGroup, card, clipId);
+      svg.appendChild(cardGroup);
+    });
+
+    return svg;
   }
 
-  function downloadDiagramPng(host, meta) {
-    const svgEl = host && host.querySelector ? host.querySelector("svg") : null;
-    if (!svgEl) return;
+  function exportSvgAsSvgFile(svgEl, liveSvgEl, meta) {
     const m = meta || {};
-    const prepared = prepareExportSvg(svgEl, m.caption || "", exportCaptionOn);
+    const prepared = prepareExportSvg(svgEl, m.caption || "");
+    if (liveSvgEl) stripForeignObjectsToSvgText(prepared.svgNode, prepared.ink1, liveSvgEl);
+    const nativeSvgXml = new XMLSerializer().serializeToString(prepared.svgNode);
+    const filename = safeExportSlug(m.filename || "specplane-diagram") + ".svg";
+    triggerBlobDownload(new Blob([nativeSvgXml], { type: "image/svg+xml;charset=utf-8" }), filename);
+  }
+
+  function exportSvgAsPngFile(svgEl, liveSvgEl, meta) {
+    const m = meta || {};
+    const prepared = prepareExportSvg(svgEl, m.caption || "");
     const filename = safeExportSlug(m.filename || "specplane-diagram") + ".png";
     const maxDim = Math.max(prepared.width, prepared.height, 1);
     const scale = Math.min(2, 16000 / maxDim);
@@ -2914,8 +3216,8 @@
             canvas.toBlob(function (blob) {
               if (blob) {
                 triggerBlobDownload(blob, filename);
-              } else if (allowFallback) {
-                stripForeignObjectsToSvgText(prepared.svgNode, prepared.ink1);
+              } else if (allowFallback && liveSvgEl) {
+                stripForeignObjectsToSvgText(prepared.svgNode, prepared.ink1, liveSvgEl);
                 renderAttempt(new XMLSerializer().serializeToString(prepared.svgNode), false);
               }
             }, "image/png");
@@ -2923,15 +3225,15 @@
             triggerDataUrlDownload(canvas.toDataURL("image/png"), filename);
           }
         } catch (err) {
-          if (allowFallback) {
-            stripForeignObjectsToSvgText(prepared.svgNode, prepared.ink1);
+          if (allowFallback && liveSvgEl) {
+            stripForeignObjectsToSvgText(prepared.svgNode, prepared.ink1, liveSvgEl);
             renderAttempt(new XMLSerializer().serializeToString(prepared.svgNode), false);
           }
         }
       };
       img.onerror = function () {
-        if (allowFallback) {
-          stripForeignObjectsToSvgText(prepared.svgNode, prepared.ink1);
+        if (allowFallback && liveSvgEl) {
+          stripForeignObjectsToSvgText(prepared.svgNode, prepared.ink1, liveSvgEl);
           renderAttempt(new XMLSerializer().serializeToString(prepared.svgNode), false);
         }
       };
@@ -2941,20 +3243,34 @@
     renderAttempt(prepared.svgXml, true);
   }
 
+  function downloadDiagramSvg(host, meta) {
+    const svgEl = host && host.querySelector ? host.querySelector("svg") : null;
+    if (!svgEl) return;
+    exportSvgAsSvgFile(svgEl, svgEl, meta);
+  }
+
+  function downloadDiagramPng(host, meta) {
+    const svgEl = host && host.querySelector ? host.querySelector("svg") : null;
+    if (!svgEl) return;
+    exportSvgAsPngFile(svgEl, svgEl, meta);
+  }
+
+  function downloadGraphSvg(graphEl, meta) {
+    if (!graphEl) return;
+    const svgEl = serializeGraphToSvg(graphEl);
+    exportSvgAsSvgFile(svgEl, null, meta);
+  }
+
+  function downloadGraphPng(graphEl, meta) {
+    if (!graphEl) return;
+    const svgEl = serializeGraphToSvg(graphEl);
+    exportSvgAsPngFile(svgEl, null, meta);
+  }
+
   function diagramFrame(picture, exportMeta) {
     const frame = h("div", { class: "diagram-frame" });
     frame.append(
       h("div", { class: "diagram-bar" }, [
-        h("button", {
-          type: "button",
-          class: "diagram-action-btn caption-toggle-btn" + (exportCaptionOn ? " on" : ""),
-          title: "Include SpecPlane caption strip in downloaded SVG/PNG",
-          on: { click: function (ev) {
-            ev.stopPropagation();
-            exportCaptionOn = !exportCaptionOn;
-            syncCaptionButtons();
-          } },
-        }, [exportCaptionOn ? "Caption: on" : "Caption: off"]),
         h("button", {
           type: "button",
           class: "diagram-action-btn",

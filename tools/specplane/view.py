@@ -55,7 +55,7 @@ if __package__:
         write_viewer_hint,
     )
     from .telemetry import activity_mtime, activity_summary, project_root, project_token
-    from .validate import as_str_list, dig, load_specs, resolve_spec_root
+    from .validate import as_str_list, dig, load_config, load_specs, resolve_spec_root
 else:
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
@@ -87,7 +87,7 @@ else:
         write_viewer_hint,
     )
     from telemetry import activity_mtime, activity_summary, project_root, project_token  # type: ignore[no-redef]  # noqa: E402
-    from validate import as_str_list, dig, load_specs, resolve_spec_root  # type: ignore[no-redef]  # noqa: E402
+    from validate import as_str_list, dig, load_config, load_specs, resolve_spec_root  # type: ignore[no-redef]  # noqa: E402
 
 def assets_dir() -> Path:
     """Checkout keeps viewer/ beside this file. A wheel keeps it inside the bundled kit."""
@@ -1350,6 +1350,7 @@ def _record(row: dict[str, Any], doc: Any, kernel: Any) -> dict[str, Any]:
         ],
         "review_state": row.get("review_state") or "",
         "status": row.get("status") or "",
+        "visibility": str((doc.meta or {}).get("visibility") or "").strip().lower(),
         "purpose": (shown or {}).get("purpose") or "",
         "level": (shown or {}).get("level") or _level_name(row["id"]),
         "responsibilities": list((shown or {}).get("responsibilities") or []),
@@ -1818,12 +1819,48 @@ def parse_focus_depth(raw: Any) -> tuple[int | None, bool]:
     return val, False
 
 
+_EXCLUDED_VISIBILITIES = frozenset({"internal", "private"})
+
+
+def is_public_export_enabled(spec_root: Path, config_dir: Path | None = None) -> bool:
+    """Return True only when specplane.config.json explicitly sets export.public: true."""
+    cfg = load_config((config_dir or spec_root).resolve())
+    exp = cfg.get("export")
+    return isinstance(exp, dict) and exp.get("public") is True
+
+
+def _prune_delta_for_excluded(delta: Any, excluded_ids: set[str]) -> Any:
+    if not excluded_ids or not isinstance(delta, dict):
+        return delta
+    cleaned: dict[str, Any] = {}
+    for key, items in delta.items():
+        if not isinstance(items, list):
+            cleaned[key] = items
+            continue
+        kept_items: list[Any] = []
+        for item in items:
+            if isinstance(item, str) and item.strip() in excluded_ids:
+                continue
+            if isinstance(item, dict):
+                item_ids = {
+                    str(item.get(fld) or "").strip()
+                    for fld in ("id", "from", "to", "successor")
+                    if str(item.get(fld) or "").strip()
+                }
+                if item_ids & excluded_ids:
+                    continue
+            kept_items.append(item)
+        cleaned[key] = kept_items
+    return cleaned
+
+
 def _filter_payload_for_export(
     payload: dict[str, Any],
     *,
     focus_ids: list[str] | str | None = None,
     focus_depth: int | str | None = None,
     exclude_adr_bodies: bool = False,
+    include_internal: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Filter exported payload at the data layer so scoped bundles cannot disclose unrelated records."""
     parsed_depth, explicit_all = parse_focus_depth(focus_depth)
@@ -1851,22 +1888,37 @@ def _filter_payload_for_export(
     timeline = dict(payload.get("timeline") or {})
     gaps = dict(payload.get("gaps") or {})
 
-    if focus_list:
-        keep_ids: set[str] = set(focus_list)
-        for fid in focus_list:
-            imp = impacts.get(fid)
-            if isinstance(imp, dict):
-                for node in imp.get("affected") or []:
-                    if not isinstance(node, dict) or not str(node.get("id") or "").strip():
-                        continue
-                    if effective_depth is not None:
-                        try:
-                            dist = int(node.get("distance", 0))
-                        except (TypeError, ValueError):
-                            dist = 0
-                        if dist > effective_depth:
+    excluded_vis: set[str] = (
+        set()
+        if include_internal
+        else {
+            k
+            for k, v in records.items()
+            if isinstance(v, dict)
+            and str(v.get("visibility") or "").strip().lower() in _EXCLUDED_VISIBILITIES
+        }
+    )
+
+    if focus_list or excluded_vis:
+        if focus_list:
+            keep_ids: set[str] = set(focus_list)
+            for fid in focus_list:
+                imp = impacts.get(fid)
+                if isinstance(imp, dict):
+                    for node in imp.get("affected") or []:
+                        if not isinstance(node, dict) or not str(node.get("id") or "").strip():
                             continue
-                    keep_ids.add(str(node["id"]).strip())
+                        if effective_depth is not None:
+                            try:
+                                dist = int(node.get("distance", 0))
+                            except (TypeError, ValueError):
+                                dist = 0
+                            if dist > effective_depth:
+                                continue
+                        keep_ids.add(str(node["id"]).strip())
+            keep_ids -= excluded_vis
+        else:
+            keep_ids = set(records.keys()) - excluded_vis
         filtered_records: dict[str, Any] = {}
         for k, v in records.items():
             if k not in keep_ids:
@@ -1886,6 +1938,8 @@ def _filter_payload_for_export(
             if _change_spec_ids(c) & keep_ids:
                 c_copy = dict(c)
                 c_copy["promise_ids"] = [s for s in (c.get("promise_ids") or []) if s in keep_ids]
+                if excluded_vis and "delta" in c_copy:
+                    c_copy["delta"] = _prune_delta_for_excluded(c_copy.get("delta"), excluded_vis)
                 raw_idiff = c_copy.get("intent_diff")
                 if isinstance(raw_idiff, dict):
                     c_copy["intent_diff"] = _trim_intent_diff_to_keep(raw_idiff, keep_ids)
@@ -1932,7 +1986,7 @@ def _filter_payload_for_export(
                 kept_entries.append(e_copy)
         timeline = {
             **timeline,
-            "spec_id": focus_list[0] if len(focus_list) == 1 else str(timeline.get("spec_id") or ""),
+            "spec_id": focus_list[0] if len(focus_list) == 1 and focus_list[0] in keep_ids else ("" if focus_list else str(timeline.get("spec_id") or "")),
             "count": len(kept_entries),
             "entries": kept_entries,
         }
@@ -2006,6 +2060,8 @@ def _filter_payload_for_export(
         "focus_ids": focus_list,
         "focus_depth": manifest_depth,
         "exclude_adr_bodies": bool(exclude_adr_bodies),
+        "include_internal": bool(include_internal),
+        "excluded_visibility_count": len(excluded_vis),
         "included_spec_ids": sorted(records.keys()),
         "counts": {
             "records": len(records),
@@ -2186,8 +2242,18 @@ def export_site(
     focus_ids: list[str] | str | None = None,
     focus_depth: int | str | None = None,
     exclude_adr_bodies: bool = False,
+    public: bool = False,
+    include_internal: bool = False,
+    config_dir: Path | None = None,
 ) -> Path:
     """Write a self-contained static viewer bundle (folder or single .html file) without starting a server."""
+    if public and include_internal:
+        raise ValueError("--public cannot be combined with --include-internal")
+    if public and not is_public_export_enabled(spec_root, config_dir=config_dir):
+        raise ValueError(
+            'Refusing --public export: set {"export": {"public": true}} in '
+            "specplane.config.json to confirm this spec graph is safe for public hosting."
+        )
     parse_focus_depth(focus_depth)
     payload, _errors = build_payload_safe(spec_root, project_id, watch=False)
     filtered, manifest = _filter_payload_for_export(
@@ -2195,6 +2261,7 @@ def export_site(
         focus_ids=focus_ids,
         focus_depth=focus_depth,
         exclude_adr_bodies=exclude_adr_bodies,
+        include_internal=include_internal,
     )
     if export_dir.suffix.lower() in {".html", ".htm"}:
         return write_single_html(filtered, export_dir)
@@ -2713,6 +2780,18 @@ def main(argv: list[str] | None = None) -> int:
         help="Omit full Markdown ADR bodies from --export data.json and payload.js",
     )
     parser.add_argument(
+        "--public",
+        action="store_true",
+        default=False,
+        help="Assert public-hosting export; requires export.public: true in specplane.config.json",
+    )
+    parser.add_argument(
+        "--include-internal",
+        action="store_true",
+        default=False,
+        help="Include specs marked meta.visibility: internal or private (cannot combine with --public)",
+    )
+    parser.add_argument(
         "--change",
         default="",
         help="Open/print deep link focused on a specific change slug (?focus=<slug>&tab=change)",
@@ -2734,17 +2813,20 @@ def main(argv: list[str] | None = None) -> int:
         raw_depth = getattr(args, "focus_depth", None)
         try:
             parse_focus_depth(raw_depth)
+            index_path = export_site(
+                spec_root,
+                args.export,
+                project_id,
+                focus_ids=getattr(args, "focus", None),
+                focus_depth=raw_depth,
+                exclude_adr_bodies=bool(getattr(args, "exclude_adr_bodies", False)),
+                public=bool(getattr(args, "public", False)),
+                include_internal=bool(getattr(args, "include_internal", False)),
+                config_dir=args.config_dir.resolve(),
+            )
         except ValueError as exc:
             sys.stderr.write(f"{exc}\n")
             return 2
-        index_path = export_site(
-            spec_root,
-            args.export,
-            project_id,
-            focus_ids=getattr(args, "focus", None),
-            focus_depth=raw_depth,
-            exclude_adr_bodies=bool(getattr(args, "exclude_adr_bodies", False)),
-        )
         sys.stdout.write(str(index_path) + "\n")
         return 0
     out = args.out if args.out is not None else args.config_dir / ".specplane" / "view"

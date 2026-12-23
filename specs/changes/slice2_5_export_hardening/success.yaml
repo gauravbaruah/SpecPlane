@@ -1,0 +1,61 @@
+change_id: slice2_5_export_hardening
+kind: evolve
+criteria:
+  - id: criterion.public_export_opt_in_and_docs
+    promise: component.cli_view
+    outcome: "--public exports fail closed unless specplane.config.json sets export.public: true, reject --include-internal, and docs/ci.md warns clearly about public GitHub Pages on private repos with a pinned install version."
+  - id: criterion.meta_visibility_validation_and_pruning
+    promise: component.cli_validate
+    outcome: "validate accepts meta.visibility public|internal|private and rejects invalid values; static exports exclude internal/private specs by default without leaking excluded IDs in export_manifest."
+  - id: criterion.native_svg_and_tidy_export_ui
+    promise: capability.specplane_viewer
+    outcome: "Downloaded SVGs convert foreignObject labels to native SVG text with default SpecPlane mark and Built with SpecPlane footer across Mermaid and Blast/Map/Layers graphs, Activity tab is hidden in static exports, Copy embed is hidden on localhost/file://, and ?embed=1 hides honesty and starAsk."
+sensors:
+  - id: sensor_public_export_opt_in
+    criteria: [criterion.public_export_opt_in_and_docs]
+    promise: component.cli_view
+    must: "--public export fails closed without export.public: true and rejects --include-internal"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_public_export_requires_config_opt_in_and_rejects_include_internal
+  - id: sensor_docs_ci_pages_hardened
+    criteria: [criterion.public_export_opt_in_and_docs]
+    promise: component.cli_view
+    must: "docs/ci.md warns about public GitHub Pages on private repos, uses --public --exclude-adr-bodies, documents meta.visibility, and pins specplane version"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_docs_ci_github_pages_snippet
+  - id: sensor_meta_visibility_and_default_exclusion
+    criteria: [criterion.meta_visibility_validation_and_pruning]
+    promise: component.cli_validate
+    must: "validate checks meta.visibility and exports exclude internal/private specs by default without leaking excluded IDs"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_meta_visibility_validation_and_default_export_exclusion
+  - id: sensor_meta_visibility_no_leak
+    criteria: [criterion.meta_visibility_validation_and_pruning]
+    promise: component.cli_validate
+    must_not: "export_manifest and exported HTML/JSON MUST NOT leak excluded internal or private spec IDs by default"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_meta_visibility_validation_and_default_export_exclusion
+  - id: sensor_native_svg_and_tidy_ui
+    criteria: [criterion.native_svg_and_tidy_export_ui]
+    promise: capability.specplane_viewer
+    must: "app.js converts foreignObject labels, includes default SpecPlane mark footer, exports Blast/Map/Layers graphs, hides Activity in exports, hides Copy embed on localhost/file://, and suppresses honesty/starAsk in ?embed=1"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_5_export_distribution.TestSlice25ExportDistribution.test_viewer_export_and_embed_wiring
+  - id: sensor_no_network_calls
+    criteria: [criterion.native_svg_and_tidy_export_ui]
+    promise: capability.specplane_viewer
+    must_not: "view.py and viewer/app.js MUST NOT introduce network request primitives or forbidden telemetry wording"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_activity.ActivityTests.test_copy_does_not_post

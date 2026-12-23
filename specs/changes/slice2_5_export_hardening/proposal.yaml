@@ -1,0 +1,14 @@
+id: slice2_5_export_hardening
+kind: evolve
+status: in-flight
+opened: "2026-12-23"
+evidence_contract: required
+promise_ids:
+  - capability.specplane_viewer
+  - component.cli_view
+  - component.cli_validate
+why: "Harden Slice 2.5 exports per Advisor C and founder review: require explicit export.public opt-in for --public exports and warn on public GitHub Pages, exclude meta.visibility internal/private specs by default, convert downloaded SVG foreignObject labels to native SVG text, bake the SpecPlane logo + Built with SpecPlane footer into exports by default (removing Caption toggle), hide Copy embed on localhost/127.0.0.1/file:// and Activity in static exports, suppress honesty/starAsk in ?embed=1, and add SVG/PNG 2x export to 5-Perspective Blast/Map/Layers."
+scope_notes:
+  - "meta.visibility (public | internal | private) is distinct from constraints.data_classification."
+  - "Excluded spec IDs are never written to export_manifest.json (count only)."
+  - "No network calls added to view.py or viewer/app.js."
