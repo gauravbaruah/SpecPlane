@@ -9,12 +9,20 @@ meta:
   tags:
   - kernel
   - cli
-  last_updated: '2026-12-22'
+  last_updated: '2027-01-01'
   status: draft
-  version: "1.5.12"
+  version: "1.5.14"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2027-01-01"
+  author: "viewer_worktree_branch_selector"
+  summary: "Share the running viewer hint via the git common dir (<git-common-dir>/specplane-viewer.json) so sibling worktrees resolve Moment #1 deep links with ?wt=<worktree>&focus=<slug>&tab=change."
+  breaking: false
+- date: "2026-12-27"
+  author: "skip_unreadable_sibling_worktrees"
+  summary: "Guard sibling worktree Path.is_dir() and Path.is_file() checks in detect_blast_overlaps, read_provenance_events, and provenance helpers against OSError so unreadable worktrees are skipped cleanly."
+  breaking: false
 - date: "2026-12-22"
   author: "advisor_g_integrity"
   summary: "Peer-worktree graph & proposed-edge overlaps; locked meta, reverse tail, outcome helper."

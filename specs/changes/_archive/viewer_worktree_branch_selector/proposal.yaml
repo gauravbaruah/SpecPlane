@@ -1,0 +1,11 @@
+id: viewer_worktree_branch_selector
+kind: evolve
+status: "promoted"
+promoted_at: "2027-01-01"
+opened: "2027-01-01"
+why: "Support switching between active git worktrees and read-only local branch snapshots from a single specplane view server (?wt= / ?ref=), with clickable cross-worktree overlap jumps and shared Moment #1 viewer hints across sibling worktrees."
+promise_ids:
+  - capability.specplane_viewer
+  - component.cli_view
+  - component.cli_blast
+evidence_contract: required

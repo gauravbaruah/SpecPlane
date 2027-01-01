@@ -1,0 +1,15 @@
+change_id: skip_unreadable_sibling_worktrees
+kind: fix
+criteria:
+  - id: criterion.unreadable_worktree_graceful_skip
+    promise: component.cli_blast
+    outcome: "Unreadable sibling git worktrees raising OSError (including PermissionError / EPERM) on is_dir() or is_file() are skipped cleanly in detect_blast_overlaps, read_provenance_events, and viewer build_payload_safe without failing reload."
+sensors:
+  - id: sensor_unreadable_sibling_worktree_skipped
+    criteria: [criterion.unreadable_worktree_graceful_skip]
+    promise: component.cli_blast
+    must: "detect_blast_overlaps, read_provenance_events, provenance file helpers, and build_payload_safe skip sibling worktrees that raise PermissionError (EPERM) without crashing or emitting reload errors"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_slice2_provenance_companion.TestSlice2ProvenanceCompanion.test_unreadable_sibling_worktree_is_skipped_on_oserror

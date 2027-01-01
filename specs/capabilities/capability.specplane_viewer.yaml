@@ -7,12 +7,16 @@ meta:
   - kernel
   - cli
   - viewer
-  last_updated: '2026-12-23'
+  last_updated: '2027-01-01'
   status: active
-  version: 1.5.14
+  version: "1.5.15"
   review_state: unreviewed
   introduced_in: 1.0.0
 changelog:
+- date: "2027-01-01"
+  author: "viewer_worktree_branch_selector"
+  summary: "Add a Worktree & Branch Selector (?wt=<worktree> and read-only ?ref=<branch> snapshots) to the local viewer header with multi-tab SSE reload and clickable sibling-worktree overlap jumps, while keeping static --export single-worktree and sanitized."
+  breaking: false
 - date: '2026-12-23'
   author: slice2_5_export_hardening
   summary: 'Enforce visibility-before-projection across static exports (--public deny-by-default
@@ -232,6 +236,7 @@ responsibilities:
   SVG text with visual line wrapping and Built with SpecPlane logo footer across Mermaid
   and Blast/Map/Layers exports, hide Activity in exports, hide Copy embed outside
   public web origins, and suppress breadcrumb/star banners in ?embed=1.'
+- "Add a Worktree & Branch Selector (?wt=<worktree> and read-only ?ref=<branch> snapshots) to the local viewer header with multi-tab SSE reload and clickable sibling-worktree overlap jumps, while keeping static --export single-worktree and sanitized."
 flows:
 - specplane view generates into .specplane/view/ and serves 127.0.0.1
 - specplane view --open does the same and launches the browser

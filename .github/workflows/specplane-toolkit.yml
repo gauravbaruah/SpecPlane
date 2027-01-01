@@ -48,6 +48,9 @@ on:
       - "glama.json"
       - ".github/workflows/specplane-toolkit.yml"
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -88,6 +91,7 @@ jobs:
       - run: python3 tools/specplane/test_advisor_g_integrity.py
       - run: python3 tools/specplane/test_pre_a11_polish.py
       - run: python3 tools/specplane/test_slice2_5_export_distribution.py
+      - run: python3 tools/specplane/test_viewer_worktree_selector.py
       - run: python3 tools/specplane/test_telemetry.py
       - run: python3 tools/specplane/test_activity.py
       - run: python3 tools/specplane/test_receipts.py

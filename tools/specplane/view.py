@@ -12,12 +12,15 @@ import atexit
 import copy
 import dataclasses
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 import threading
 import time
 import webbrowser
@@ -48,6 +51,7 @@ if __package__:
         lifecycle_summary,
         list_gaps,
         list_git_worktrees,
+        load_changes,
         load_kernel,
         read_provenance_events,
         remove_viewer_hint,
@@ -81,6 +85,7 @@ else:
         lifecycle_summary,
         list_gaps,
         list_git_worktrees,
+        load_changes,
         load_kernel,
         read_provenance_events,
         remove_viewer_hint,
@@ -515,6 +520,7 @@ def build_payload(
     watch: bool = False,
     parse_errors: list[dict[str, str]] | None = None,
     use_kernel_archived: bool = False,
+    branch_override: str | None = None,
 ) -> dict[str, Any]:
     records: dict[str, Any] = {}
     for doc in sorted(kernel.docs, key=lambda item: item.spec_id):
@@ -567,7 +573,7 @@ def build_payload(
         "mermaid": MERMAID_VERSION,
         "context": {
             "spec_root": kernel.spec_root.name,
-            "branch": _branch(kernel.spec_root),
+            "branch": branch_override if branch_override is not None else _branch(kernel.spec_root),
             "watch": bool(watch),
         },
         "activity": activity_summary(project_id=project_id) if project_id is not None else activity_summary(),
@@ -2570,6 +2576,12 @@ def _sanitize_export_payload(payload: dict[str, Any]) -> None:
         "worktrees": [],
         "omitted_in_export": True,
     }
+    raw_ctx = payload.get("context") if isinstance(payload.get("context"), dict) else {}
+    payload["context"] = {
+        "spec_root": str(raw_ctx.get("spec_root") or "specs"),
+        "branch": str(raw_ctx.get("branch") or ""),
+        "watch": False,
+    }
 
 
 def _inline_css_without_fonts(css_text: str) -> str:
@@ -2736,6 +2748,7 @@ def _empty_payload(
     *,
     watch: bool,
     parse_errors: list[dict[str, str]],
+    branch_override: str | None = None,
 ) -> dict[str, Any]:
     return {
         "records": {},
@@ -2749,7 +2762,7 @@ def _empty_payload(
         "mermaid": MERMAID_VERSION,
         "context": {
             "spec_root": spec_root.name,
-            "branch": _branch(spec_root),
+            "branch": branch_override if branch_override is not None else _branch(spec_root),
             "watch": bool(watch),
         },
         "activity": activity_summary(project_id=project_id) if project_id is not None else activity_summary(),
@@ -2767,6 +2780,7 @@ def build_payload_safe(
     *,
     last_good: dict[str, Any] | None = None,
     watch: bool = False,
+    branch_override: str | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     """Build payload without crashing on mid-save YAML syntax errors.
 
@@ -2780,18 +2794,41 @@ def build_payload_safe(
             fallback["parse_errors"] = parse_errors
             ctx = dict(fallback.get("context") or {})
             ctx["watch"] = bool(watch)
+            if branch_override is not None:
+                ctx["branch"] = branch_override
             fallback["context"] = ctx
             return fallback, parse_errors
         try:
             kernel = load_kernel(spec_root)
-            payload = build_payload(kernel, project_id, watch=watch, parse_errors=parse_errors)
+            payload = build_payload(
+                kernel,
+                project_id,
+                watch=watch,
+                parse_errors=parse_errors,
+                branch_override=branch_override,
+            )
             return payload, parse_errors
         except Exception:
-            return _empty_payload(spec_root, project_id, watch=watch, parse_errors=parse_errors), parse_errors
+            return (
+                _empty_payload(
+                    spec_root,
+                    project_id,
+                    watch=watch,
+                    parse_errors=parse_errors,
+                    branch_override=branch_override,
+                ),
+                parse_errors,
+            )
 
     try:
         kernel = load_kernel(spec_root)
-        payload = build_payload(kernel, project_id, watch=watch, parse_errors=[])
+        payload = build_payload(
+            kernel,
+            project_id,
+            watch=watch,
+            parse_errors=[],
+            branch_override=branch_override,
+        )
         return payload, []
     except Exception as exc:
         err = [{"file": spec_root.name, "message": f"reload error: {exc}"}]
@@ -2800,9 +2837,206 @@ def build_payload_safe(
             fallback["parse_errors"] = err
             ctx = dict(fallback.get("context") or {})
             ctx["watch"] = bool(watch)
+            if branch_override is not None:
+                ctx["branch"] = branch_override
             fallback["context"] = ctx
             return fallback, err
-        return _empty_payload(spec_root, project_id, watch=watch, parse_errors=err), err
+        return (
+            _empty_payload(
+                spec_root,
+                project_id,
+                watch=watch,
+                parse_errors=err,
+                branch_override=branch_override,
+            ),
+            err,
+        )
+
+
+def _count_open_changes_safe(spec_root: Path) -> int:
+    try:
+        return sum(1 for c in load_changes(spec_root) if c.open)
+    except (OSError, ValueError, yaml.YAMLError):
+        return 0
+
+
+def _list_git_branches(
+    repo_dir: Path,
+    exclude_branches: set[str],
+    rel_spec: Path,
+    *,
+    limit: int = 50,
+) -> list[dict[str, str]]:
+    """List unchecked-out local git branches that contain rel_spec, newest first."""
+    try:
+        proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo_dir.resolve()),
+                "for-each-ref",
+                "--sort=-committerdate",
+                "--format=%(refname:short)\t%(objectname)",
+                "refs/heads",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return []
+    rel_posix = rel_spec.as_posix()
+    branches: list[dict[str, str]] = []
+    for raw_line in proc.stdout.splitlines():
+        if len(branches) >= limit:
+            break
+        parts = raw_line.split("\t", 1)
+        if len(parts) != 2:
+            continue
+        bname = parts[0].strip()
+        sha = parts[1].strip()
+        if not bname or not sha or bname in exclude_branches:
+            continue
+        try:
+            chk = subprocess.run(
+                ["git", "-C", str(repo_dir.resolve()), "rev-parse", "--verify", "-q", f"{sha}:{rel_posix}"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if chk.returncode != 0:
+            continue
+        branches.append({"name": bname, "sha": sha, "short_sha": sha[:7]})
+    return branches
+
+
+def _discover_viewer_targets(
+    primary_spec_root: Path,
+) -> tuple[list[dict[str, Any]], list[dict[str, str]], dict[str, Path], dict[str, str], str]:
+    """Discover known active worktrees and unchecked-out local branches (no filesystem paths exposed)."""
+    primary_spec = primary_spec_root.resolve()
+    primary_repo = primary_spec.parent
+    try:
+        rel_spec = primary_spec.relative_to(primary_repo)
+    except ValueError:
+        rel_spec = Path("specs")
+
+    worktrees: list[dict[str, Any]] = []
+    wt_spec_roots: dict[str, Path] = {}
+    used_ids: set[str] = set()
+    checked_out_branches: set[str] = set()
+    primary_wt_id = ""
+
+    for wt in list_git_worktrees(primary_repo):
+        try:
+            wt_path = Path(wt["path"]).resolve()
+        except OSError:
+            continue
+        wt_spec = wt_path / rel_spec
+        try:
+            if not wt_spec.is_dir():
+                continue
+        except OSError:
+            continue
+        base_id = str(wt.get("name") or wt_path.name).strip() or "worktree"
+        wt_id = base_id
+        suffix = 2
+        while wt_id in used_ids:
+            wt_id = f"{base_id}-{suffix}"
+            suffix += 1
+        used_ids.add(wt_id)
+        is_primary = wt_path == primary_repo
+        if is_primary:
+            primary_wt_id = wt_id
+        br = str(wt.get("branch") or "").strip()
+        if br and br != "detached":
+            checked_out_branches.add(br)
+        worktrees.append(
+            {
+                "id": wt_id,
+                "name": str(wt.get("name") or wt_path.name),
+                "branch": br or "detached",
+                "is_primary": is_primary,
+                "open_changes": _count_open_changes_safe(wt_spec),
+            }
+        )
+        wt_spec_roots[wt_id] = wt_spec
+
+    if not primary_wt_id:
+        fallback_id = primary_repo.name or "worktree"
+        primary_wt_id = fallback_id
+        br = _branch(primary_spec) or "detached"
+        if br and br != "detached":
+            checked_out_branches.add(br)
+        worktrees.insert(
+            0,
+            {
+                "id": fallback_id,
+                "name": fallback_id,
+                "branch": br,
+                "is_primary": True,
+                "open_changes": _count_open_changes_safe(primary_spec),
+            },
+        )
+        wt_spec_roots[fallback_id] = primary_spec
+
+    raw_branches = _list_git_branches(primary_repo, checked_out_branches, rel_spec)
+    branches = [{"name": b["name"], "short_sha": b["short_sha"]} for b in raw_branches]
+    branch_shas = {b["name"]: b["sha"] for b in raw_branches}
+    return worktrees, branches, wt_spec_roots, branch_shas, primary_wt_id
+
+
+def _materialize_ref_spec_root(
+    repo_dir: Path,
+    sha: str,
+    rel_spec: Path,
+    cache_root: Path,
+) -> Path:
+    """Safely extract rel_spec from a git commit SHA into a read-only cache via git archive."""
+    dest = cache_root / sha
+    target = dest / rel_spec
+    if target.is_dir():
+        return target
+    proc = subprocess.run(
+        ["git", "-C", str(repo_dir.resolve()), "archive", "--format=tar", sha, "--", rel_spec.as_posix()],
+        capture_output=True,
+        timeout=10,
+        check=True,
+    )
+    staging = Path(tempfile.mkdtemp(prefix=f"ref-{sha[:7]}-", dir=str(cache_root)))
+    try:
+        with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r:") as tf:
+            members = tf.getmembers()
+            for member in members:
+                if member.issym() or member.islnk() or member.isdev() or member.isfifo() or member.ischr() or member.isblk():
+                    raise ValueError(f"ref archive contains unsupported entry: {member.name}")
+                if not (member.isfile() or member.isdir()):
+                    raise ValueError(f"ref archive contains non-regular entry: {member.name}")
+                mpath = Path(member.name)
+                if mpath.is_absolute() or ".." in mpath.parts:
+                    raise ValueError(f"ref archive contains unsafe path: {member.name}")
+            if hasattr(tarfile, "data_filter"):
+                tf.extractall(path=staging, members=members, filter="data")
+            else:
+                tf.extractall(path=staging, members=members)
+        if not (staging / rel_spec).is_dir():
+            raise FileNotFoundError(f"{rel_spec.as_posix()} not found in archive for {sha[:7]}")
+        try:
+            staging.rename(dest)
+        except OSError:
+            if not target.is_dir():
+                raise
+            shutil.rmtree(staging, ignore_errors=True)
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    return target
 
 
 def current_project_id(start: Path) -> str:
@@ -2831,7 +3065,7 @@ def refresh_payload(
 
 
 class SpecWatcher:
-    """Pure-stdlib polling watcher for specs/ and .specplane/evidence/ with debounced rebuild and SSE signaling."""
+    """Pure-stdlib polling watcher for specs/, sibling worktrees, and .specplane/evidence/ with debounced SSE signaling."""
 
     def __init__(
         self,
@@ -2845,6 +3079,10 @@ class SpecWatcher:
         debounce_s: float = WATCH_DEBOUNCE_S,
     ) -> None:
         self.spec_root = spec_root.resolve()
+        try:
+            self.rel_spec = self.spec_root.relative_to(self.spec_root.parent)
+        except ValueError:
+            self.rel_spec = Path("specs")
         self.evidence_root = _evidence_root(self.spec_root)
         self.out = out.resolve()
         self.project_id = project_id
@@ -2855,14 +3093,169 @@ class SpecWatcher:
         self._cond = threading.Condition()
         self._version = 1
         self._thread: threading.Thread | None = None
+        self._ref_cache_tmp = tempfile.TemporaryDirectory(prefix="specplane-ref-cache-")
+        self._ref_cache_root = Path(self._ref_cache_tmp.name)
+        self._wt_cache: dict[str, tuple[dict[str, tuple[int, int]], dict[str, Any], dict[str, Any] | None]] = {}
+        self._ref_payload_cache: dict[tuple[str, str], dict[str, Any]] = {}
         if initial_payload is not None:
-            self._current = initial_payload
-            self._last_good = initial_payload if not initial_payload.get("parse_errors") else None
+            payload = initial_payload
+            has_errors = bool(initial_payload.get("parse_errors"))
         else:
             payload, errors = build_payload_safe(self.spec_root, self.project_id, watch=self.watch)
-            self._current = payload
-            self._last_good = payload if not errors else None
+            has_errors = bool(errors)
+        worktrees, branches, _wt_roots, _br_shas, primary_wt_id = _discover_viewer_targets(self.spec_root)
+        enriched = self._attach_live_context(
+            payload,
+            worktree_id=primary_wt_id,
+            ref_name="",
+            short_sha="",
+            worktrees=worktrees,
+            branches=branches,
+        )
+        self._current = enriched
+        self._last_good = payload if not has_errors else None
+        if self.out.is_dir():
+            try:
+                write_payload(enriched, self.out)
+            except OSError:
+                pass
         self._snapshot = _watch_snapshot(self.spec_root, self.evidence_root)
+        self._multi_snapshot = self._compute_multi_snapshot()
+
+    @staticmethod
+    def _attach_live_context(
+        payload: dict[str, Any],
+        *,
+        worktree_id: str,
+        ref_name: str,
+        short_sha: str,
+        worktrees: list[dict[str, Any]],
+        branches: list[dict[str, str]],
+    ) -> dict[str, Any]:
+        out = dict(payload)
+        ctx = dict(out.get("context") or {})
+        ctx["live_server"] = True
+        ctx["mode"] = "snapshot" if ref_name else "worktree"
+        ctx["worktree"] = worktree_id if not ref_name else ""
+        ctx["ref"] = ref_name
+        ctx["short_sha"] = short_sha
+        ctx["worktrees"] = worktrees
+        ctx["branches"] = branches
+        out["context"] = ctx
+        return out
+
+    def _compute_multi_snapshot(
+        self,
+    ) -> tuple[
+        dict[str, tuple[int, int]],
+        dict[str, dict[str, tuple[int, int]]],
+        tuple[tuple[str, str, int], ...],
+        tuple[tuple[str, str], ...],
+    ]:
+        primary_snap = _watch_snapshot(self.spec_root, self.evidence_root)
+        worktrees, branches, wt_roots, branch_shas, primary_wt_id = _discover_viewer_targets(self.spec_root)
+        wt_snaps: dict[str, dict[str, tuple[int, int]]] = {}
+        for wt_id, wt_spec in wt_roots.items():
+            if wt_id == primary_wt_id:
+                continue
+            try:
+                wt_snaps[wt_id] = _watch_snapshot(wt_spec)
+            except OSError:
+                continue
+        wt_sig = tuple((w["id"], w["branch"], int(w["open_changes"])) for w in worktrees)
+        br_sig = tuple((b["name"], branch_shas.get(b["name"], "")) for b in branches)
+        return primary_snap, wt_snaps, wt_sig, br_sig
+
+    def targets_summary(self) -> dict[str, Any]:
+        worktrees, branches, _wt_roots, _br_shas, _primary_wt_id = _discover_viewer_targets(self.spec_root)
+        return {"worktrees": worktrees, "branches": branches}
+
+    def payload_for_target(
+        self,
+        wt: str | None = None,
+        ref: str | None = None,
+    ) -> tuple[dict[str, Any] | None, int, str | None]:
+        wt_clean = str(wt or "").strip()
+        ref_clean = str(ref or "").strip()
+        if wt_clean and ref_clean:
+            return None, 400, "cannot specify both wt and ref"
+        worktrees, branches, wt_roots, branch_shas, primary_wt_id = _discover_viewer_targets(self.spec_root)
+        if not wt_clean and not ref_clean or wt_clean == primary_wt_id:
+            if not self.watch:
+                self.rebuild()
+            enriched = self._attach_live_context(
+                self.current_payload,
+                worktree_id=primary_wt_id,
+                ref_name="",
+                short_sha="",
+                worktrees=worktrees,
+                branches=branches,
+            )
+            return enriched, 200, None
+        if wt_clean:
+            wt_spec = wt_roots.get(wt_clean)
+            if wt_spec is None:
+                return None, 404, f"unknown worktree: {wt_clean}"
+            try:
+                snap = _watch_snapshot(wt_spec)
+            except OSError as exc:
+                return None, 404, f"unreadable worktree: {exc}"
+            with _refresh_lock:
+                cached = self._wt_cache.get(wt_clean)
+                if cached is not None and cached[0] == snap:
+                    payload = cached[1]
+                else:
+                    last_good = cached[2] if cached is not None else None
+                    payload, errors = build_payload_safe(
+                        wt_spec,
+                        self.project_id,
+                        last_good=last_good,
+                        watch=self.watch,
+                    )
+                    new_last_good = payload if not errors else last_good
+                    self._wt_cache[wt_clean] = (snap, payload, new_last_good)
+            enriched = self._attach_live_context(
+                payload,
+                worktree_id=wt_clean,
+                ref_name="",
+                short_sha="",
+                worktrees=worktrees,
+                branches=branches,
+            )
+            return enriched, 200, None
+
+        sha = branch_shas.get(ref_clean)
+        if not sha:
+            return None, 404, f"unknown branch: {ref_clean}"
+        cache_key = (ref_clean, sha)
+        with _refresh_lock:
+            payload = self._ref_payload_cache.get(cache_key)
+            if payload is None:
+                try:
+                    snap_spec_root = _materialize_ref_spec_root(
+                        self.spec_root.parent,
+                        sha,
+                        self.rel_spec,
+                        self._ref_cache_root,
+                    )
+                except (OSError, subprocess.SubprocessError, tarfile.TarError, ValueError) as exc:
+                    return None, 500, f"failed to read branch snapshot: {exc}"
+                payload, _errors = build_payload_safe(
+                    snap_spec_root,
+                    self.project_id,
+                    watch=False,
+                    branch_override=ref_clean,
+                )
+                self._ref_payload_cache[cache_key] = payload
+        enriched = self._attach_live_context(
+            payload,
+            worktree_id="",
+            ref_name=ref_clean,
+            short_sha=sha[:7],
+            worktrees=worktrees,
+            branches=branches,
+        )
+        return enriched, 200, None
 
     @property
     def version(self) -> int:
@@ -2882,9 +3275,18 @@ class SpecWatcher:
                 last_good=self._last_good,
                 watch=self.watch,
             )
-            write_payload(payload, self.out)
+            worktrees, branches, _wt_roots, _br_shas, primary_wt_id = _discover_viewer_targets(self.spec_root)
+            enriched = self._attach_live_context(
+                payload,
+                worktree_id=primary_wt_id,
+                ref_name="",
+                short_sha="",
+                worktrees=worktrees,
+                branches=branches,
+            )
+            write_payload(enriched, self.out)
             with self._cond:
-                self._current = payload
+                self._current = enriched
                 if not errors:
                     self._last_good = payload
                 self._version += 1
@@ -2902,19 +3304,45 @@ class SpecWatcher:
 
     def _run(self) -> None:
         while not self._stop.wait(self.poll_interval):
-            snap = _watch_snapshot(self.spec_root, self.evidence_root)
-            if snap == self._snapshot:
+            multi = self._compute_multi_snapshot()
+            if multi == self._multi_snapshot:
                 continue
             # Short debounce: wait for burst of writes to settle before rebuilding.
             while not self._stop.wait(self.debounce_s):
-                next_snap = _watch_snapshot(self.spec_root, self.evidence_root)
-                if next_snap == snap:
+                next_multi = self._compute_multi_snapshot()
+                if next_multi == multi:
                     break
-                snap = next_snap
+                multi = next_multi
             if self._stop.is_set():
                 break
-            self._snapshot = snap
-            self.rebuild()
+            prev_primary, prev_wts, _prev_wt_sig, _prev_br_sig = self._multi_snapshot
+            new_primary, new_wts, _new_wt_sig, _new_br_sig = multi
+            self._multi_snapshot = multi
+            self._snapshot = new_primary
+            if new_primary != prev_primary:
+                self.rebuild()
+            else:
+                with _refresh_lock:
+                    for wt_id in list(self._wt_cache.keys()):
+                        if wt_id not in new_wts or new_wts[wt_id] != prev_wts.get(wt_id):
+                            self._wt_cache.pop(wt_id, None)
+                    worktrees, branches, _wt_roots, _br_shas, primary_wt_id = _discover_viewer_targets(self.spec_root)
+                    enriched = self._attach_live_context(
+                        self._current,
+                        worktree_id=primary_wt_id,
+                        ref_name="",
+                        short_sha="",
+                        worktrees=worktrees,
+                        branches=branches,
+                    )
+                    try:
+                        write_payload(enriched, self.out)
+                    except OSError:
+                        pass
+                with self._cond:
+                    self._current = enriched
+                    self._version += 1
+                    self._cond.notify_all()
 
     def start(self) -> None:
         if self._thread is not None:
@@ -2929,6 +3357,10 @@ class SpecWatcher:
         if self._thread is not None:
             self._thread.join(timeout=2.0)
             self._thread = None
+        try:
+            self._ref_cache_tmp.cleanup()
+        except OSError:
+            pass
 
 
 _BENIGN_DISCONNECT_ERRORS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
@@ -2953,6 +3385,26 @@ def _bind_server(port: int, handler_cls: type[SimpleHTTPRequestHandler]) -> Thre
         return _ViewerHTTPServer(("127.0.0.1", port), handler_cls)
     except OSError:
         return _ViewerHTTPServer(("127.0.0.1", 0), handler_cls)
+
+
+def _pct_decode(raw: str) -> str:
+    data = raw.replace("+", " ").encode("utf-8")
+    decoded = re.sub(rb"%([0-9A-Fa-f]{2})", lambda m: bytes([int(m.group(1), 16)]), data)
+    return decoded.decode("utf-8", errors="replace")
+
+
+def _split_path_query(raw_path: str) -> tuple[str, dict[str, str]]:
+    path, _, query = raw_path.partition("?")
+    params: dict[str, str] = {}
+    if query:
+        for part in query.split("&"):
+            if not part:
+                continue
+            key, sep, val = part.partition("=")
+            k = _pct_decode(key).strip()
+            if k and k not in params:
+                params[k] = _pct_decode(val) if sep else ""
+    return path, params
 
 
 def create_server(
@@ -2991,20 +3443,33 @@ def create_server(
             except _BENIGN_DISCONNECT_ERRORS:
                 return
 
-        def _send_json_payload(self) -> None:
-            if watcher is not None:
-                if not watch:
-                    watcher.rebuild()
-                data = watcher.current_payload
-            else:
-                data = initial_payload or {}
+        def _send_json_bytes(self, data: Any, status: int = 200) -> None:
             body = json.dumps(data, ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
+            self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+        def _send_json_payload(self, wt: str | None = None, ref: str | None = None) -> None:
+            if watcher is not None:
+                data, status, err = watcher.payload_for_target(wt=wt, ref=ref)
+                if err is not None or data is None:
+                    self._send_json_bytes({"error": err or "not found"}, status=status)
+                    return
+                self._send_json_bytes(data, status=200)
+                return
+            if wt or ref:
+                self._send_json_bytes({"error": "target switching unavailable"}, status=404)
+                return
+            self._send_json_bytes(initial_payload or {}, status=200)
+
+        def _send_targets_json(self) -> None:
+            if watcher is not None:
+                self._send_json_bytes(watcher.targets_summary(), status=200)
+            else:
+                self._send_json_bytes({"worktrees": [], "branches": []}, status=200)
 
         def _send_sse(self) -> None:
             if not watch or watcher is None:
@@ -3037,22 +3502,60 @@ def create_server(
             except (BrokenPipeError, ConnectionResetError, OSError):
                 return
 
+        def _send_js_payload(self, wt: str | None = None, ref: str | None = None) -> None:
+            if watcher is not None:
+                data, status, err = watcher.payload_for_target(wt=wt, ref=ref)
+                if err is not None or data is None:
+                    msg = (err or "not found").encode("utf-8")
+                    self.send_response(status)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", str(len(msg)))
+                    self.end_headers()
+                    self.wfile.write(msg)
+                    return
+                body = (
+                    "window.SPECPLANE_VIEW = "
+                    + json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+                    + ";\n"
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/javascript; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self._send_json_bytes({"error": "target switching unavailable"}, status=404)
+
         def do_GET(self) -> None:
-            req_path = self.path.split("?", 1)[0]
+            req_path, qs = _split_path_query(self.path)
             if req_path == "/events":
                 self._send_sse()
                 return
+            if req_path == "/targets.json":
+                self._send_targets_json()
+                return
             if req_path == "/payload.json":
-                self._send_json_payload()
+                wt = qs.get("wt", "").strip() or None
+                ref = qs.get("ref", "").strip() or None
+                self._send_json_payload(wt=wt, ref=ref)
+                return
+            if req_path == "/payload.js" and watcher is not None:
+                wt = qs.get("wt", "").strip() or None
+                ref = qs.get("ref", "").strip() or None
+                self._send_js_payload(wt=wt, ref=ref)
                 return
             if spec_root is not None and not watch and req_path in ("/", "/index.html", "/payload.js"):
-                last_good = watcher._last_good if watcher is not None else None
-                refresh_payload(spec_root, out, project_id, watch=False, last_good=last_good)
+                if watcher is not None:
+                    watcher.rebuild()
+                else:
+                    refresh_payload(spec_root, out, project_id, watch=False, last_good=None)
             super().do_GET()
 
         def end_headers(self) -> None:
             path = self.path.split("?", 1)[0]
-            if path in ("/", "/index.html", "/payload.js", "/payload.json"):
+            if path in ("/", "/index.html", "/payload.js", "/payload.json", "/targets.json"):
                 self.send_header("Cache-Control", "no-store")
             super().end_headers()
 

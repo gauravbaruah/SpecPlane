@@ -1,0 +1,9 @@
+id: skip_unreadable_sibling_worktrees
+kind: fix
+status: "promoted"
+promoted_at: "2026-12-27"
+opened: "2026-12-26"
+why: "Skip unreadable sibling git worktrees cleanly on OSError (e.g., macOS EPERM from sandboxing) during blast overlap and provenance reads instead of aborting viewer reloads."
+promise_ids:
+  - component.cli_blast
+evidence_contract: required

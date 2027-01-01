@@ -417,7 +417,51 @@
     const ctx = DATA.context || {};
     const rootName = ctx.spec_root || "specs";
     const branch = ctx.branch || "";
-    const where = rootName + "/" + (branch ? " @ " + branch : "") + " · read-only";
+    const wts = Array.isArray(ctx.worktrees) ? ctx.worktrees : [];
+    const brs = Array.isArray(ctx.branches) ? ctx.branches : [];
+    const showSwitcher = Boolean(ctx.live_server && !embed && (wts.length > 1 || brs.length > 0));
+    let whereEl;
+    if (showSwitcher) {
+      const selectedVal = (ctx.mode === "snapshot" && ctx.ref)
+        ? ("ref:" + ctx.ref)
+        : ("wt:" + (ctx.worktree || (wts[0] && wts[0].id) || ""));
+      const wtGroup = h("optgroup", { label: "Active worktrees (live)" }, wts.map(function (wt) {
+        const val = "wt:" + wt.id;
+        const openNote = wt.open_changes ? (" (" + wt.open_changes + " open)") : "";
+        return h("option", {
+          value: val,
+          selected: val === selectedVal ? "selected" : null,
+        }, [wt.name + " @ " + wt.branch + openNote]);
+      }));
+      const brGroup = brs.length
+        ? h("optgroup", { label: "Other branches (read-only snapshot)" }, brs.map(function (br) {
+          const val = "ref:" + br.name;
+          return h("option", {
+            value: val,
+            selected: val === selectedVal ? "selected" : null,
+          }, [br.name + " (snapshot @ " + br.short_sha + ")"]);
+        }))
+        : null;
+      const selectEl = h("select", {
+        class: "wt-select",
+        "aria-label": "Switch worktree or branch",
+        on: {
+          change: function (ev) {
+            const raw = String(ev.target.value || "");
+            const cut = raw.indexOf(":");
+            if (cut <= 0) return;
+            switchTarget(raw.slice(0, cut), raw.slice(cut + 1));
+          },
+        },
+      }, [wtGroup, brGroup].filter(Boolean));
+      const modeEl = (ctx.mode === "snapshot" && ctx.short_sha)
+        ? h("span", { class: "snap-badge" }, ["snapshot @ " + ctx.short_sha])
+        : h("span", { class: "where-mode" }, ["· read-only"]);
+      whereEl = h("div", { class: "where has-switcher" }, [selectEl, modeEl]);
+    } else {
+      const where = rootName + "/" + (branch ? " @ " + branch : "") + " · read-only";
+      whereEl = h("div", { class: "where" }, [where]);
+    }
     const systems = Object.keys(DATA.records || {}).filter(function (id) {
       return (DATA.records[id] || {}).level === "system";
     }).sort();
@@ -430,7 +474,7 @@
       ]),
       nav,
       h("div", { class: "top-end" }, [
-        h("div", { class: "where" }, [where]),
+        whereEl,
         embedBtn,
         theme,
       ]),
@@ -3702,18 +3746,45 @@
         h("span", {}, [h("span", { class: "mono" }, [item.container || ""]), ": ", item.assumption || ""]),
       ]));
     });
+    const ctx = DATA.context || {};
+    const knownWts = new Set((ctx.worktrees || []).map(function (w) { return String(w.id || ""); }));
     overlaps.forEach(function (ov) {
       const isDirect = ov.overlap_kind === "direct";
       const peerSlug = ov.change_id || "";
       const peerLocal = ov.source === "local" && changeById(peerSlug);
+      const canJumpWt = Boolean(
+        ctx.live_server
+        && ov.source === "worktree"
+        && ov.worktree
+        && knownWts.has(String(ov.worktree))
+      );
       const where = (ov.source !== "local" && ov.worktree) ? (" [" + ov.worktree + (ov.branch ? " @ " + ov.branch : "") + "]") : "";
       const shared = (ov.direct_ids || []).concat(ov.indirect_ids || []);
+      let peerEl;
+      if (peerLocal) {
+        peerEl = h("a", { class: "mono", href: href("change/" + encodeURIComponent(peerSlug)) }, [peerSlug]);
+      } else if (canJumpWt) {
+        const jumpHref = "?wt=" + encodeURIComponent(String(ov.worktree)) + "#" + href("change/" + encodeURIComponent(peerSlug)).slice(1);
+        peerEl = h("a", {
+          class: "mono overlap-jump",
+          href: jumpHref,
+          on: {
+            click: function (ev) {
+              if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+              ev.preventDefault();
+              switchTarget("wt", String(ov.worktree), { targetRoute: "change/" + encodeURIComponent(peerSlug) });
+            },
+          },
+        }, [peerSlug]);
+      } else {
+        peerEl = h("span", { class: "mono" }, [peerSlug]);
+      }
       items.push(h("div", { class: "risk-row" }, [
         h("span", { class: "risk-tag " + (isDirect ? "risk-tag-overlap-direct" : "risk-tag-warn") }, [
           isDirect ? "Direct overlap" : "Blast overlap",
         ]),
         h("span", {}, [
-          peerLocal ? h("a", { class: "mono", href: href("change/" + encodeURIComponent(peerSlug)) }, [peerSlug]) : h("span", { class: "mono" }, [peerSlug]),
+          peerEl,
           where,
           shared.length ? (" · " + shared.join(", ")) : "",
         ]),
@@ -4504,26 +4575,125 @@
     paintMapEdges();
   }
 
-  function reloadPayloadScript(version) {
+  function getActiveTargetFromUrl() {
+    try {
+      const sp = new URLSearchParams(location.search || "");
+      const ref = (sp.get("ref") || "").trim();
+      if (ref) return { kind: "ref", value: ref };
+      const wt = (sp.get("wt") || "").trim();
+      if (wt) return { kind: "wt", value: wt };
+    } catch (err) { /* ignore */ }
+    return { kind: "default", value: "" };
+  }
+
+  function currentPayloadScriptUrl(kind, value, extraVersion) {
+    const q = new URLSearchParams();
+    if (kind === "ref" && value) {
+      q.set("ref", String(value));
+    } else if (kind === "wt" && value) {
+      q.set("wt", String(value));
+    }
+    q.set("v", String(extraVersion != null && extraVersion !== "" ? extraVersion : Date.now()));
+    return "payload.js?" + q.toString();
+  }
+
+  function resolveActiveTarget() {
+    const ctx = DATA.context || {};
+    if (ctx.mode === "snapshot" && ctx.ref) {
+      return { kind: "ref", value: String(ctx.ref) };
+    }
+    if (ctx.worktree) {
+      return { kind: "wt", value: String(ctx.worktree) };
+    }
+    return getActiveTargetFromUrl();
+  }
+
+  function loadPayloadScriptUrl(scriptUrl, onLoad, onError) {
     const tag = document.createElement("script");
-    tag.src = "payload.js?v=" + encodeURIComponent(String(version || Date.now()));
+    tag.src = scriptUrl;
     tag.async = false;
     tag.onload = function () {
       const next = window.SPECPLANE_VIEW;
       tag.remove();
-      if (!next || typeof next !== "object") return;
-      const keepFind = !!(document.activeElement && document.activeElement.id === "find");
-      DATA = next;
-      rerender(keepFind);
+      if (!next || typeof next !== "object") {
+        if (onError) onError();
+        return;
+      }
+      if (onLoad) onLoad(next);
     };
     tag.onerror = function () {
       tag.remove();
+      if (onError) onError();
     };
     document.body.appendChild(tag);
   }
 
+  function switchTarget(kind, value, opts) {
+    if (!location || String(location.protocol || "").indexOf("http") !== 0) return;
+    const scriptUrl = currentPayloadScriptUrl(kind, value, Date.now());
+    loadPayloadScriptUrl(scriptUrl, function (next) {
+      try {
+        const sp = new URLSearchParams(location.search || "");
+        sp.delete("wt");
+        sp.delete("ref");
+        sp.delete("focus");
+        sp.delete("tab");
+        sp.delete("itab");
+        if (kind === "ref") sp.set("ref", String(value || ""));
+        else if (kind === "wt") sp.set("wt", String(value || ""));
+        const nextSearch = sp.toString();
+        const newUrl = location.pathname + (nextSearch ? ("?" + nextSearch) : "") + (location.hash || "#live");
+        if (history && history.replaceState) history.replaceState(null, "", newUrl);
+      } catch (err) { /* ignore */ }
+      DATA = next;
+      if (opts && opts.targetRoute) {
+        location.hash = "#" + String(opts.targetRoute).replace(/^#/, "");
+        return;
+      }
+      const route = parseRoute();
+      if (route.kind === "id" && !(DATA.records && DATA.records[route.arg])) {
+        location.hash = "#live";
+        return;
+      }
+      if (route.kind === "change" && !changeById(route.arg)) {
+        location.hash = "#changes";
+        return;
+      }
+      rerender(false);
+    });
+  }
+
+  function reloadPayloadScript(version) {
+    loadPayloadScriptUrl("payload.js?v=" + encodeURIComponent(String(version || Date.now())), function (next) {
+      const keepFind = !!(document.activeElement && document.activeElement.id === "find");
+      DATA = next;
+      rerender(keepFind);
+    });
+  }
+
+  function reloadActivePayload(version) {
+    const ctx = DATA.context || {};
+    if (ctx.live_server && location && String(location.protocol || "").indexOf("http") === 0) {
+      const target = resolveActiveTarget();
+      const scriptUrl = currentPayloadScriptUrl(target.kind, target.value, version);
+      loadPayloadScriptUrl(
+        scriptUrl,
+        function (next) {
+          const keepFind = !!(document.activeElement && document.activeElement.id === "find");
+          DATA = next;
+          rerender(keepFind);
+        },
+        function () {
+          reloadPayloadScript(version);
+        }
+      );
+      return;
+    }
+    reloadPayloadScript(version);
+  }
+
   function connectLiveEvents() {
-    if (!DATA.context || !DATA.context.watch) return;
+    if (!DATA.context || (!DATA.context.watch && !DATA.context.live_server)) return;
     if (typeof EventSource === "undefined" || !location || String(location.protocol || "").indexOf("http") !== 0) return;
     let source;
     try {
@@ -4537,7 +4707,7 @@
         const meta = JSON.parse(ev.data || "{}");
         if (meta && meta.version != null) version = meta.version;
       } catch (err) { /* fallback to timestamp */ }
-      reloadPayloadScript(version);
+      reloadActivePayload(version);
     });
   }
 
@@ -4572,7 +4742,38 @@
       focusSearch();
     }
   });
-  applyInitialSearchRoute();
-  render();
-  connectLiveEvents();
+  function bootstrapViewer() {
+    const target = getActiveTargetFromUrl();
+    const ctx = DATA.context || {};
+    const needTargetLoad = Boolean(
+      ctx.live_server
+      && location
+      && String(location.protocol || "").indexOf("http") === 0
+      && (
+        target.kind === "ref"
+        || (target.kind === "wt" && target.value && target.value !== ctx.worktree)
+      )
+    );
+    function finishBootstrap() {
+      applyInitialSearchRoute();
+      render();
+      connectLiveEvents();
+    }
+    if (!needTargetLoad) {
+      finishBootstrap();
+      return;
+    }
+    loadPayloadScriptUrl(
+      currentPayloadScriptUrl(target.kind, target.value, Date.now()),
+      function (next) {
+        DATA = next;
+        finishBootstrap();
+      },
+      function () {
+        finishBootstrap();
+      }
+    );
+  }
+
+  bootstrapViewer();
 })();
