@@ -5,6 +5,7 @@ cross-change/cross-worktree blast overlap, observe/review/governed risk tiers,
 from __future__ import annotations
 
 import contextlib
+import errno
 import io
 import json
 import os
@@ -13,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent
 REPO_ROOT = ROOT.parent.parent
@@ -679,6 +681,101 @@ why: Fix auth token edge case
             joined = "\n".join(notes)
             self.assertIn("local provenance log: .specplane/events.jsonl", joined)
             self.assertIn("SPECPLANE_PROVENANCE=0", joined)
+
+    def test_unreadable_sibling_worktree_is_skipped_on_oserror(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            main_repo = base / "repo-main"
+            blocked_wt = base / "repo-wt-blocked"
+            main_repo.mkdir()
+            _build_fixture(main_repo)
+
+            _write(
+                main_repo / "specs" / "changes" / "chg_main_auth" / "proposal.yaml",
+                """id: chg_main_auth
+kind: evolve
+status: open
+opened: "2026-12-26"
+promise_ids:
+  - capability.auth
+why: Evolve auth flow
+""",
+            )
+            _write(
+                main_repo / "specs" / "changes" / "chg_local_direct" / "proposal.yaml",
+                """id: chg_local_direct
+kind: fix
+status: open
+opened: "2026-12-26"
+promise_ids:
+  - capability.auth
+why: Fix auth token edge case
+""",
+            )
+
+            blocked_prefix = str(blocked_wt.resolve())
+            orig_is_dir = Path.is_dir
+            orig_is_file = Path.is_file
+
+            def _is_blocked(p: Path) -> bool:
+                s = str(p)
+                raw_prefix = str(blocked_wt)
+                return s == raw_prefix or s.startswith(raw_prefix + os.sep) or s == blocked_prefix or s.startswith(blocked_prefix + os.sep)
+
+            def _guarded_is_dir(self: Path) -> bool:
+                if _is_blocked(self):
+                    raise PermissionError(errno.EPERM, "Operation not permitted", str(self))
+                return orig_is_dir(self)
+
+            def _guarded_is_file(self: Path) -> bool:
+                if _is_blocked(self):
+                    raise PermissionError(errno.EPERM, "Operation not permitted", str(self))
+                return orig_is_file(self)
+
+            fake_worktrees = [
+                {"path": str(main_repo.resolve()), "name": main_repo.name, "branch": "main"},
+                {"path": str(blocked_wt), "name": blocked_wt.name, "branch": "feat/blocked"},
+            ]
+
+            env_prev = os.environ.get("SPECPLANE_PROVENANCE")
+            try:
+                os.environ["SPECPLANE_PROVENANCE"] = "1"
+                K.append_provenance_event(
+                    main_repo,
+                    verb="retrieve",
+                    exit_code=0,
+                    targets=["capability.auth"],
+                    spec_root=main_repo / "specs",
+                )
+                with (
+                    mock.patch.object(K, "list_git_worktrees", return_value=fake_worktrees),
+                    mock.patch.object(view, "list_git_worktrees", return_value=fake_worktrees),
+                    mock.patch.object(Path, "is_dir", _guarded_is_dir),
+                    mock.patch.object(Path, "is_file", _guarded_is_file),
+                ):
+                    kernel = K.load_kernel(main_repo / "specs")
+                    ch_auth = K.resolve_open_change(kernel, "chg_main_auth")
+                    assert ch_auth is not None
+                    overlaps = K.detect_blast_overlaps(kernel, ch_auth, config_dir=main_repo)
+                    by_id = {o["change_id"]: o for o in overlaps}
+                    self.assertIn("chg_local_direct", by_id)
+
+                    merged = K.read_provenance_events(main_repo, limit=50, include_worktrees=True)
+                    self.assertEqual(merged["total_events"], 1)
+                    self.assertEqual(merged["events"][0]["worktree"], main_repo.name)
+
+                    self.assertIsNone(K._read_provenance_meta(blocked_wt / ".specplane" / "events.meta.json"))
+                    self.assertEqual(K._count_nonempty_lines(blocked_wt / ".specplane" / "events.jsonl"), 0)
+                    self.assertEqual(K._tail_nonempty_lines(blocked_wt / ".specplane" / "events.jsonl", 10), [])
+
+                    payload, parse_errors = view.build_payload_safe(main_repo / "specs")
+                    self.assertEqual(parse_errors, [])
+                    self.assertEqual(payload["parse_errors"], [])
+            finally:
+                if env_prev is None:
+                    os.environ.pop("SPECPLANE_PROVENANCE", None)
+                else:
+                    os.environ["SPECPLANE_PROVENANCE"] = env_prev
 
     def test_skills_parity_and_mcp_12_tools(self) -> None:
         a = (REPO_ROOT / ".agents" / "skills" / "specplane-implement" / "SKILL.md").read_text(encoding="utf-8")

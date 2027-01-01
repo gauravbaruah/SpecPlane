@@ -1,0 +1,3 @@
+MODIFIED:
+  - id: component.cli_blast
+    summary: "Guard sibling worktree Path.is_dir() and Path.is_file() checks in detect_blast_overlaps, read_provenance_events, and provenance helpers against OSError so unreadable worktrees are skipped cleanly."

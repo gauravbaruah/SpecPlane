@@ -8379,6 +8379,33 @@ def record_external_evidence(
 # ---------------------------------------------------------------------------
 
 VIEWER_HINT_REL = Path(".specplane") / "viewer.json"
+COMMON_VIEWER_HINT_NAME = "specplane-viewer.json"
+
+
+def git_common_dir(repo_dir: Path) -> Path | None:
+    """Return resolved git common dir shared across worktrees, or None outside git."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_dir.resolve()), "rev-parse", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    raw = proc.stdout.strip()
+    if not raw:
+        return None
+    cand = Path(raw)
+    if not cand.is_absolute():
+        cand = repo_dir.resolve() / cand
+    try:
+        return cand.resolve()
+    except OSError:
+        return cand
 
 
 def viewer_hint_path(config_dir: Path) -> Path:
@@ -8427,22 +8454,42 @@ def write_viewer_hint(
     pid: int,
     spec_root: Path,
 ) -> Path:
-    hint_file = viewer_hint_path(config_dir)
+    cfg = config_dir.resolve()
+    sroot = spec_root.resolve()
+    common = git_common_dir(cfg)
+    try:
+        rel_spec = sroot.relative_to(cfg).as_posix()
+    except ValueError:
+        rel_spec = "specs"
+    hint_file = viewer_hint_path(cfg)
     ensure_dot_specplane_gitignore(hint_file.parent)
     hint_file.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
+    payload: dict[str, Any] = {
         "url": str(url).rstrip("/") + "/",
         "port": int(port),
         "pid": int(pid),
-        "spec_root": str(spec_root.resolve()),
+        "spec_root": str(sroot),
+        "worktree": cfg.name,
+        "rel_spec": rel_spec,
     }
-    hint_file.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    if common is not None:
+        payload["git_common_dir"] = str(common)
+    text = json.dumps(payload, indent=2) + "\n"
+    hint_file.write_text(text, encoding="utf-8")
+    if common is not None:
+        try:
+            if common.is_dir():
+                (common / COMMON_VIEWER_HINT_NAME).write_text(text, encoding="utf-8")
+        except OSError:
+            pass
     return hint_file
 
 
-def remove_viewer_hint(config_dir: Path, *, pid: int | None = None) -> None:
-    hint_file = viewer_hint_path(config_dir)
-    if not hint_file.is_file():
+def _unlink_hint_if_pid_matches(hint_file: Path, pid: int | None) -> None:
+    try:
+        if not hint_file.is_file():
+            return
+    except OSError:
         return
     if pid is not None:
         try:
@@ -8462,16 +8509,46 @@ def remove_viewer_hint(config_dir: Path, *, pid: int | None = None) -> None:
         return
 
 
+def remove_viewer_hint(config_dir: Path, *, pid: int | None = None) -> None:
+    cfg = config_dir.resolve()
+    _unlink_hint_if_pid_matches(viewer_hint_path(cfg), pid)
+    common = git_common_dir(cfg)
+    if common is not None:
+        _unlink_hint_if_pid_matches(common / COMMON_VIEWER_HINT_NAME, pid)
+
+
 def read_active_viewer_hint(
     config_dir: Path,
     *,
     spec_root: Path | None = None,
 ) -> dict[str, Any] | None:
-    hint_file = viewer_hint_path(config_dir)
-    if not hint_file.is_file():
+    cfg = config_dir.resolve()
+    hint_file = viewer_hint_path(cfg)
+    if hint_file.is_file():
+        try:
+            stored = json.loads(hint_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            stored = None
+        if isinstance(stored, dict):
+            url = str(stored.get("url") or "").strip()
+            stored_root = str(stored.get("spec_root") or "").strip()
+            root_ok = True
+            if spec_root is not None and stored_root:
+                try:
+                    root_ok = Path(stored_root).resolve() == spec_root.resolve()
+                except OSError:
+                    root_ok = False
+            if url.startswith("http://127.0.0.1:") and _is_pid_alive(stored.get("pid")) and root_ok:
+                return stored
+
+    common = git_common_dir(cfg)
+    if common is None:
         return None
+    shared_file = common / COMMON_VIEWER_HINT_NAME
     try:
-        stored = json.loads(hint_file.read_text(encoding="utf-8"))
+        if not shared_file.is_file():
+            return None
+        stored = json.loads(shared_file.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
     if not isinstance(stored, dict):
@@ -8481,18 +8558,31 @@ def read_active_viewer_hint(
         return None
     if not _is_pid_alive(stored.get("pid")):
         return None
-    stored_root = str(stored.get("spec_root") or "").strip()
-    if spec_root is not None and stored_root:
+    if str(stored.get("git_common_dir") or "") != str(common):
+        return None
+    if spec_root is not None:
+        stored_rel = str(stored.get("rel_spec") or "specs")
         try:
-            if Path(stored_root).resolve() != spec_root.resolve():
-                return None
-        except OSError:
+            my_rel = spec_root.resolve().relative_to(cfg).as_posix()
+        except ValueError:
             return None
-    return stored
+        if my_rel != stored_rel:
+            return None
+    result = dict(stored)
+    result["shared_common_dir"] = True
+    return result
 
 
-def format_viewer_change_url(base_url: str, slug: str) -> str:
+def format_viewer_change_url(
+    base_url: str,
+    slug: str,
+    *,
+    worktree: str | None = None,
+) -> str:
     base = str(base_url).rstrip("/") + "/"
+    wt = str(worktree or "").strip()
+    if wt:
+        return f"{base}?wt={quote(wt, safe='')}&focus={quote(str(slug).strip(), safe='')}&tab=change"
     return f"{base}?focus={quote(str(slug).strip(), safe='')}&tab=change"
 
 
@@ -8506,9 +8596,13 @@ def resolve_viewer_review_link(
     hint = read_active_viewer_hint(config_dir, spec_root=spec_root)
     if hint is None:
         return {"running": False, "url": None, "command": cmd}
+    cur_wt = config_dir.resolve().name
+    wt_param: str | None = None
+    if hint.get("shared_common_dir") and str(hint.get("worktree") or "") != cur_wt:
+        wt_param = cur_wt
     return {
         "running": True,
-        "url": format_viewer_change_url(str(hint["url"]), slug),
+        "url": format_viewer_change_url(str(hint["url"]), slug, worktree=wt_param),
         "command": cmd,
     }
 
@@ -9794,10 +9888,10 @@ def _sanitize_summary(summary: dict[str, Any] | None) -> dict[str, Any] | None:
 
 
 def _count_nonempty_lines(path: Path) -> int:
-    if not path.is_file():
-        return 0
     count = 0
     try:
+        if not path.is_file():
+            return 0
         with path.open("rb") as fh:
             for raw in fh:
                 if raw.strip():
@@ -9808,9 +9902,9 @@ def _count_nonempty_lines(path: Path) -> int:
 
 
 def _read_provenance_meta(meta_path: Path) -> dict[str, int] | None:
-    if not meta_path.is_file():
-        return None
     try:
+        if not meta_path.is_file():
+            return None
         data = json.loads(meta_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
@@ -10106,9 +10200,11 @@ def append_provenance_event(
 
 def _tail_nonempty_lines(path: Path, limit: int, *, chunk_size: int = 8192) -> list[str]:
     """Read the last `limit` non-empty lines from `path` via reverse binary block seeks."""
-    if limit <= 0 or not path.is_file():
+    if limit <= 0:
         return []
     try:
+        if not path.is_file():
+            return []
         with path.open("rb") as fh:
             fh.seek(0, os.SEEK_END)
             pos = fh.tell()
@@ -10181,7 +10277,11 @@ def read_provenance_events(
         meta_path = wt_path / PROVENANCE_META_REL
         wt_bytes = 0
         wt_count = 0
-        if log_path.is_file():
+        try:
+            has_log = log_path.is_file()
+        except OSError:
+            has_log = False
+        if has_log:
             try:
                 wt_bytes = int(log_path.stat().st_size)
             except OSError:
@@ -10378,7 +10478,10 @@ def detect_blast_overlaps(
             except OSError:
                 continue
             wt_spec_root = wt_path / rel_spec
-            if not (wt_spec_root / "changes").is_dir():
+            try:
+                if not (wt_spec_root / "changes").is_dir():
+                    continue
+            except OSError:
                 continue
             try:
                 wt_changes = load_changes(wt_spec_root)

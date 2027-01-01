@@ -1,0 +1,56 @@
+change_id: viewer_worktree_branch_selector
+kind: evolve
+criteria:
+  - id: criterion.viewer_worktree_and_branch_switching
+    promise: component.cli_view
+    outcome: "A single specplane view server dynamically lists active worktrees and unchecked-out local branches containing specs/, serves allowlisted /payload.json?wt=<id> and read-only git-archive /payload.json?ref=<branch> snapshots without mutating git working trees, and rejects unknown or traversal targets."
+  - id: criterion.shared_worktree_viewer_hint
+    promise: component.cli_blast
+    outcome: "A viewer started in one git worktree shares its live hint via the git common dir so Moment #1 deep links from sibling worktrees point to the running server with ?wt=<worktree>&focus=<slug>&tab=change."
+  - id: criterion.static_export_selector_privacy
+    promise: capability.specplane_viewer
+    outcome: "Static --export (directory and single-file .html) strips worktree/branch selector metadata (worktrees, branches, worktree, ref, short_sha, mode, live_server) from payload.context."
+  - id: criterion.viewer_ui_switcher_and_overlap_jump
+    promise: capability.specplane_viewer
+    outcome: "The viewer UI renders a Worktree & Branch switcher in the header when multiple targets exist, updates URL/payload on switch with live SSE refresh per tab, and turns sibling-worktree overlap pills into clickable jumps."
+sensors:
+  - id: sensor_server_worktree_branch_endpoints
+    criteria: [criterion.viewer_worktree_and_branch_switching]
+    promise: component.cli_view
+    must: "/targets.json and /payload.json?wt=... / ?ref=... serve sibling worktrees and read-only branch snapshots cleanly"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_viewer_worktree_selector.TestViewerWorktreeSelector.test_server_worktree_and_branch_endpoints_and_allowlist
+  - id: sensor_reject_arbitrary_path_or_ref
+    criteria: [criterion.viewer_worktree_and_branch_switching]
+    promise: component.cli_view
+    must_not: "/payload.json MUST NOT accept arbitrary filesystem paths, unknown worktrees, unknown branches, or combined wt+ref parameters, and MUST NOT run git checkout or dirty any worktree"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_viewer_worktree_selector.TestViewerWorktreeSelector.test_server_worktree_and_branch_endpoints_and_allowlist
+  - id: sensor_shared_viewer_hint
+    criteria: [criterion.shared_worktree_viewer_hint]
+    promise: component.cli_blast
+    must: "Sibling git worktrees resolve Moment #1 deep links with ?wt=<worktree> against a single running viewer via the git common dir"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_viewer_worktree_selector.TestViewerWorktreeSelector.test_shared_viewer_hint_across_sibling_worktrees
+  - id: sensor_export_strips_selector_metadata
+    criteria: [criterion.static_export_selector_privacy]
+    promise: capability.specplane_viewer
+    must_not: "Static --export payloads MUST NOT include live_server, worktrees, branches, ref, short_sha, or sibling branch/worktree names in context"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_viewer_worktree_selector.TestViewerWorktreeSelector.test_static_export_strips_worktree_and_branch_selector_context
+  - id: sensor_ui_switcher_and_overlap_jump
+    criteria: [criterion.viewer_ui_switcher_and_overlap_jump]
+    promise: capability.specplane_viewer
+    must: "Viewer app.js and app.css wire the worktree/branch selector, payload.js? target switching, and clickable sibling-worktree overlap links"
+    method: automated
+    expected: "unittest passes"
+    run:
+      unittest: tools.specplane.test_viewer_worktree_selector.TestViewerWorktreeSelector.test_viewer_ui_switcher_and_overlap_jump_wiring

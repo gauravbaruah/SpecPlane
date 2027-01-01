@@ -143,14 +143,14 @@ class TelemetryTests(unittest.TestCase):
         events = self.home / "events"
         events.mkdir()
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600))
-        secret_install = "a" * 32
-        secret_project = "b" * 32
-        secret_event = "c" * 32
+        sentinel_install = "a" * 32
+        sentinel_project = "b" * 32
+        sentinel_event = "c" * 32
         base = {
             "event": "specplane.command.completed",
-            "event_id": secret_event,
-            "installation_id": secret_install,
-            "project_id": secret_project,
+            "event_id": sentinel_event,
+            "installation_id": sentinel_install,
+            "project_id": sentinel_project,
             "timestamp": stamp,
             "specplane_version": "0.1.0a1",
             "command": "validate",
@@ -158,8 +158,8 @@ class TelemetryTests(unittest.TestCase):
             "duration_ms": 12,
             "exit_code": 0,
             "result": "ok",
-            "session_id": "sess-secret",
-            "run_id": "run-secret",
+            "session_id": "sess-sentinel",
+            "run_id": "run-sentinel",
         }
         failed = dict(base)
         failed["command"] = "blast"
@@ -178,8 +178,8 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(code, 0)
         text = buf.getvalue()
         self.assertIn("Nothing is sent.", text)
-        for secret in (secret_install, secret_project, secret_event, stamp, "sess-secret", "run-secret", "repo-secret-path"):
-            self.assertNotIn(secret, text)
+        for sentinel in (sentinel_install, sentinel_project, sentinel_event, stamp, "sess-sentinel", "run-sentinel", "repo-sentinel-path"):
+            self.assertNotIn(sentinel, text)
         payload = json.loads(text.split("\n", 1)[1])
         self.assertEqual(
             set(payload),

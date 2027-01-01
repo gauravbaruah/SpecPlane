@@ -1,0 +1,7 @@
+MODIFIED:
+  - id: capability.specplane_viewer
+    summary: "Add a Worktree & Branch Selector (?wt=<worktree> and read-only ?ref=<branch> snapshots) to the local viewer header with multi-tab SSE reload and clickable sibling-worktree overlap jumps, while keeping static --export single-worktree and sanitized."
+  - id: component.cli_view
+    summary: "Discover active git worktrees and unchecked-out local branches dynamically, serve allowlisted /payload.json?wt=... / ?ref=... (via read-only SHA-cached git archive snapshots) and /targets.json, watch sibling worktrees for SSE updates, and render the header switcher and clickable overlap jumps."
+  - id: component.cli_blast
+    summary: "Share the running viewer hint via the git common dir (<git-common-dir>/specplane-viewer.json) so sibling worktrees resolve Moment #1 deep links with ?wt=<worktree>&focus=<slug>&tab=change."
